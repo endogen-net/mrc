@@ -2,9 +2,9 @@
 
 # MRC - Model Runtime Components
 
-[demo-url here]
 
-<sub><i>MRC demonstration — Installation and setup, followed by the terminal client and Wizard. A live model interaction shows model responses, tool execution, and diagnostics as the work progresses.</i></sub>
+[![Watch MRC demonstration video](https://img.youtube.com/vi/4t_Be5JLLxE/hqdefault.jpg)](https://www.youtube.com/watch?v=4t_Be5JLLxE)
+
 
 ## Features
 
