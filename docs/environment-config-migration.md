@@ -55,104 +55,16 @@ Preserve `source_identity` as the **old source config pathname**, including its 
 symlink spelling. Wizard uses it to retain the prior conversation namespace even
 when the new config path changes. Registry default changes are not identity changes.
 
-## Explicit preview/staging helper
-
-`scripts/migrate-environment-config.py` uses only Python 3's standard library. It
-accepts an explicitly reviewed JSON plan. It does not parse old YAML, infer resource
-locations, migrate profiles, copy credentials, provision services or activate a
-registry. Old files are read only for bounded hashes and metadata. JSON output is
-valid YAML accepted by MRC. A plan must not contain credential values.
-
-A synthetic plan (replace every `/example` path with an inspected absolute path):
-
-```json
-{
-  "version": 1,
-  "registry": {
-    "source": "/example/config/runtimes.yaml",
-    "stage_directory": "/example/config/registry-stage",
-    "default": "ordinary"
-  },
-  "environments": [{
-    "name": "ordinary",
-    "source": "/example/config/config.yaml",
-    "stage_directory": "/example/config/ordinary-stage",
-    "launcher": "/example/bin/mrc-cli",
-    "paths": {
-      "config": "/example/config",
-      "runtime_profile_dir": "/example/config/runtimes",
-      "tool_profile_dir": "/example/config/tools",
-      "cli_preferences": "/example/config/config.yaml"
-    },
-    "resources": {
-      "goal": {"database_path": "/example/data/goals-v4.sqlite"},
-      "state": {"database_path": "/example/data/state.sqlite"},
-      "understanding": {"database_path": "/example/data/understanding.sqlite"},
-      "auth": {"directory": "/example/config/auth"},
-      "cli": {
-        "prompt_history_dir": "/example/state/prompt-history.jsonl.goals",
-        "exec_stats_path": "/example/state/exec-stats.sqlite",
-        "last_goal_path": "/example/state/last-goal.json"
-      }
-    }
-  }],
-  "backup_inputs": ["/example/config/runtimes/development.json"]
-}
-```
-
-The example resources are not a complete service deployment. Add the inspected
-Host, Broker, Gate, Error, Flow, Artifact and Wizard resources required by the
-selected operations. No resource is guessed by the helper. Add every original
-profile/config being changed to `backup_inputs`; keep originals in place. Existing
-CLI preference files and present local command/key maps are inventoried automatically.
-
-```sh
-python3 scripts/migrate-environment-config.py /absolute/reviewed-plan.json
-python3 scripts/migrate-environment-config.py /absolute/reviewed-plan.json --stage
-```
-
-Preview writes nothing. Staging writes only new, private (0700) sibling directories
-and owner-readable (0600) files:
-
-- Each environment's `config.yaml` with its old `source_identity`.
-- `environments.yaml` in the separate registry stage, pointing to staged configs.
-- `BACKUP-MANIFEST.json`: exact input paths, resolved paths, final link targets,
-  hashes, sizes, owner/group and modes, plus output hashes and rollback selections.
-
-**The manifest is a backup inventory, not a credential backup or a copy of the
-originals.** Originals are the retained rollback copies. Keep a separately secured
-backup if needed, using the owner's operational backup procedure. No database,
-Auth file, private key or token is copied by this helper.
-
-Stage directories must neither occupy nor contain a retained runtime/tool profile
-collection, nor sit inside one. These checks use resolved paths as well, so a
-directory alias cannot bypass profile protection, even for an empty collection.
-
-All existing outputs are preflighted. Identical repeats leave bytes and timestamps
-alone. Changed sources, different occupied outputs, dangling sources, output links,
-unknown fields and nonabsolute resource paths fail rather than overwrite. Files are
-published individually using atomic no-clobber links. A late failure can leave some
-new staged files; the error lists the completed publications. It never rolls back or
-modifies originals and never retries an uncertain activation (there is no activation
-operation). Review partial staging before proceeding.
-
-### Keep map scope explicit
+## Keep map scope explicit
 
 Global maps live beside the **selected registry**. Local maps live in the selected
 CLI settings directory (beside separate CLI preferences, otherwise `paths.config`).
-The helper requires a distinct new registry stage and copies no global maps. This
-preserves existing local reach without silently promoting an ordinary-only file to
-all environments. A deliberate shared map can be added after review. Each map has
+Keep global and local maps separate when changing configuration. Do not silently
+promote an ordinary-only file to all environments. A deliberate shared map can be added after review. Each map has
 its own default `mode: merge` or explicit `mode: replace`; null disables a binding.
 See [CLI documentation](../components/cli/README.md) for precedence and canonical access paths.
 
 ## Validate, then authorize activation separately
-
-First run disposable tests, including:
-
-```sh
-python3 tests/environment-config-migration.py
-```
 
 Use the updated binaries with `--registry-path` pointing to the staged registry.
 Inspect effective owner inputs with request-capturing fixtures before touching live
@@ -169,5 +81,5 @@ Activation needs a deliberate choice of binaries, registry and service arguments
 Only publish the selected registry after its referenced files exist and have passed
 owner validation. Coordinate changes against active sessions. Preserve custom
 launchers and unrelated mappings/defaults. On rollback select the original binaries,
-original registry and original configs recorded in the manifest; no database rollback
+original registry and retained original configs; no database rollback
 should be necessary because this migration does not move or rewrite stored data.

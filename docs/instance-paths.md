@@ -89,9 +89,9 @@ Goal names and nonordinary path-based namespaces remain stable across staging.
 
 ## Migration and lifecycle
 
-Use the explicit [migration guide](environment-config-migration.md). The helper
-previews by default, stages only sibling candidates under an explicit plan, and
-never activates them or copies credential bytes. Its manifest inventories hashes,
-links and ownership of retained originals; it is not a copied backup.
+When changing configuration, follow the explicit
+[migration guidance](environment-config-migration.md): retain originals, preserve
+concrete store bindings, and validate candidate configurations before activation.
+The former one-time preview/staging helper is no longer included.
 Service configuration, installation, live cutover and provider acceptance are
 separate deliberate operations. Environment selection does not restart daemons.
