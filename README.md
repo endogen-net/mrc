@@ -6,6 +6,8 @@
 [![Watch MRC demonstration video](https://img.youtube.com/vi/4t_Be5JLLxE/hqdefault.jpg)](https://www.youtube.com/watch?v=4t_Be5JLLxE)
 
 
+[Watch a video demonstration of MRC](https://www.youtube.com/watch?v=4t_Be5JLLxE)
+
 ## Features
 
 | Feature | Description |
