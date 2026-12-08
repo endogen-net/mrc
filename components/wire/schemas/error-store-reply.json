@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "enum": [
+            "mrc-error-store"
+          ],
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        "result": {
+          "type": "object"
+        },
+        "status": {
+          "const": "ok",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "protocol",
+        "version",
+        "request_id",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "minLength": 1,
+              "type": "string",
+              "x-mrc-max-bytes": 256
+            },
+            "report_id": {
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": [
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        "protocol": {
+          "enum": [
+            "mrc-error-store"
+          ],
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        "status": {
+          "const": "error",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "protocol",
+        "version",
+        "request_id",
+        "error"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Reply"
+}

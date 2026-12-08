@@ -1,0 +1,445 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "outcome"
+                  ]
+                },
+                {
+                  "required": [
+                    "settlement"
+                  ]
+                }
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "disposition": {
+                "const": "terminal"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "level": {
+                "const": "error"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "settlement"
+            ]
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "failed",
+                  "delivery_failed"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "attachments": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "media_type": {
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_.-]+$",
+                "type": "string"
+              },
+              "representation": {
+                "enum": [
+                  "observed_bytes",
+                  "serialized_facts"
+                ],
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "transformations": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "source",
+              "media_type",
+              "representation"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array"
+          ]
+        },
+        "build_id": {
+          "minLength": 1,
+          "type": [
+            "string"
+          ],
+          "x-mrc-max-bytes": 256
+        },
+        "causes": {
+          "items": {
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          },
+          "type": [
+            "array"
+          ],
+          "uniqueItems": true
+        },
+        "code": {
+          "maxLength": 256,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "component": {
+          "minLength": 1,
+          "type": "string",
+          "x-mrc-max-bytes": 256
+        },
+        "component_version": {
+          "minLength": 1,
+          "type": "string",
+          "x-mrc-max-bytes": 256
+        },
+        "dependencies": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "component": {
+                "type": [
+                  "string"
+                ]
+              },
+              "observation_id": {
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              "request_id": {
+                "minLength": 1,
+                "type": [
+                  "string"
+                ],
+                "x-mrc-max-bytes": 256
+              }
+            },
+            "required": [
+              "observation_id"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array"
+          ]
+        },
+        "disposition": {
+          "enum": [
+            "observation",
+            "terminal"
+          ],
+          "type": "string"
+        },
+        "facts": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "facts_version": {
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "instance_id": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "error",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "type": "string",
+          "x-mrc-max-bytes": 4096
+        },
+        "operation": {
+          "minLength": 1,
+          "type": [
+            "string"
+          ],
+          "x-mrc-max-bytes": 256
+        },
+        "outcome": {
+          "enum": [
+            "rejected",
+            "failed",
+            "cancelled",
+            "limit",
+            "delivery_failed",
+            null
+          ],
+          "type": [
+            "string"
+          ]
+        },
+        "protocol": {
+          "enum": [
+            "mrc-message"
+          ],
+          "type": "string"
+        },
+        "record": {
+          "enum": [
+            "report"
+          ],
+          "type": "string"
+        },
+        "related": {
+          "items": {
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          },
+          "type": [
+            "array"
+          ],
+          "uniqueItems": true
+        },
+        "report_id": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        "request_id": {
+          "minLength": 1,
+          "type": [
+            "string"
+          ],
+          "x-mrc-max-bytes": 256
+        },
+        "settlement": {
+          "enum": [
+            "uncertain",
+            null
+          ],
+          "type": [
+            "string"
+          ]
+        },
+        "timestamp_ms": {
+          "maximum": 9223372036854775807,
+          "minimum": -9223372036854775808,
+          "type": "integer",
+          "x-mrc-runtime-constraints": [
+            {
+              "description": "Signed 64-bit JSON integer token for Unix epoch milliseconds; no floating-point/exponent notation or string coercion.",
+              "id": "signed-integer-token"
+            }
+          ]
+        },
+        "trace_id": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": [
+            "string"
+          ]
+        },
+        "version": {
+          "const": 2,
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "protocol",
+        "version",
+        "record",
+        "report_id",
+        "instance_id",
+        "component",
+        "component_version",
+        "timestamp_ms",
+        "level",
+        "disposition",
+        "code",
+        "message",
+        "facts_version",
+        "facts"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "data_base64": {
+          "contentEncoding": "base64",
+          "maxLength": 43692,
+          "minLength": 4,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.-]+$",
+          "type": "string"
+        },
+        "offset": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "protocol": {
+          "enum": [
+            "mrc-message"
+          ],
+          "type": "string"
+        },
+        "record": {
+          "enum": [
+            "evidence"
+          ],
+          "type": "string"
+        },
+        "report_id": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        "version": {
+          "const": 2,
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "protocol",
+        "version",
+        "record",
+        "report_id",
+        "name",
+        "offset",
+        "data_base64"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "bytes_emitted": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ended_by": {
+          "enum": [
+            "eof",
+            "read_failure",
+            "source_limit",
+            "cancelled",
+            "unavailable"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.-]+$",
+          "type": "string"
+        },
+        "protocol": {
+          "enum": [
+            "mrc-message"
+          ],
+          "type": "string"
+        },
+        "record": {
+          "enum": [
+            "evidence_end"
+          ],
+          "type": "string"
+        },
+        "report_id": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "source_bytes_observed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer"
+          ]
+        },
+        "source_complete": {
+          "type": "boolean"
+        },
+        "version": {
+          "const": 2,
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "protocol",
+        "version",
+        "record",
+        "report_id",
+        "name",
+        "bytes_emitted",
+        "sha256",
+        "source_complete",
+        "ended_by"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Frame"
+}

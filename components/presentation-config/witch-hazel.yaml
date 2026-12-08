@@ -1,0 +1,34 @@
+# Winter bark, lichen and ribbons of yellow on charcoal.
+heading: {foreground: '#f2cc50', background: '#151813', bold: true}
+pending_heading: {foreground: '#a8b394', background: '#151813'}
+rules:
+  - {role: body, style: {foreground: '#eee9d9'}}
+  - {role: description, style: {foreground: '#cecdbb'}}
+  - {role: metadata, style: {foreground: '#a8b394'}}
+  - {role: marker, style: {foreground: '#a29b78'}}
+  - {role: separator, style: {foreground: '#979a85'}}
+  - {role: label, style: {foreground: '#ced8b5', bold: true}}
+  - {role: value, style: {foreground: '#f5e6b5'}}
+  - {role: unit, style: {foreground: '#b5bd9c'}}
+  - {role: code, style: {foreground: '#e5dcc5', background: '#292b23'}}
+  - {role: path, style: {foreground: '#bbd6b2'}}
+  - {role: link, style: {foreground: '#c4dbc7', underline: true}}
+  - {role: quote, style: {foreground: '#bfc7ac', italic: true}}
+  - {role: emphasis, style: {foreground: '#e7deb3', italic: true}}
+  - {role: strong, style: {foreground: '#fff7dd', bold: true}}
+  - {role: strike, style: {foreground: '#b3b19d', strikethrough: true}}
+  - {origin: user, purpose: input, role: body, style: {foreground: '#f2e2a9'}}
+  - {origin: user, purpose: message, style: {foreground: '#7dcfff'}}
+  - {purpose: commentary, role: body, style: {foreground: '#bfcaaf'}}
+  - {purpose: reasoning, role: body, style: {foreground: '#b6b9a7'}}
+  - {purpose: success, role: label, style: {foreground: '#b3d596', bold: true}}
+  - {purpose: warning, role: label, style: {foreground: '#ffbf6b', bold: true}}
+  - {purpose: warning, style: {foreground: '#ffbf6b'}}
+  - {origin: system, purpose: result, style: {foreground: '#ffbf6b'}}
+  - {purpose: error, style: {foreground: '#f7768e'}}
+  - {purpose: error, role: label, style: {foreground: '#f7768e', background: '#321923', bold: true}}
+  - {role: prompt, style: {foreground: '#ffdc54', bold: true}}
+  - {role: completion, style: {foreground: '#182018', background: '#c8d6aa'}}
+
+  - {origin: assistant, purpose: model_note, role: label, style: {foreground: '#ffdc54', bold: true}}
+  - {origin: assistant, purpose: model_note, role: body, style: {foreground: '#fff1ad'}}

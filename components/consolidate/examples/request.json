@@ -1,0 +1,110 @@
+{
+  "protocol": "mrc-component",
+  "version": 1,
+  "trace_id": "11111111-1111-4111-8111-111111111111",
+  "operation": "consolidate",
+  "input": {
+    "scope_id": "REPLACE_WITH_SCOPE",
+    "instructions": "Preserve project requirements and verified outcomes"
+  },
+  "config": {
+    "context": {
+      "endpoint": {
+        "command": "/usr/local/bin/mrc-context",
+        "args": [
+          "invoke"
+        ]
+      },
+      "policies": [],
+      "config": {
+        "state": {
+          "endpoint": {
+            "command": "/usr/local/bin/mrc-state",
+            "args": [
+              "invoke"
+            ]
+          },
+          "config": {
+            "database_path": "/absolute/mrc/state.sqlite"
+          }
+        },
+        "policy": {
+          "endpoint": {
+            "command": "/usr/local/bin/mrc-policy",
+            "args": [
+              "invoke"
+            ]
+          },
+          "config": {
+            "database_path": "/absolute/mrc/policy.sqlite"
+          }
+        },
+        "understanding": {
+          "endpoint": {
+            "command": "/usr/local/bin/mrc-understanding",
+            "args": [
+              "invoke"
+            ]
+          },
+          "config": {
+            "database_path": "/absolute/mrc/understanding.sqlite"
+          }
+        },
+        "replay_format": "openai_responses_v1",
+        "budget_bytes": 8388608,
+        "max_source_bytes": 33554432,
+        "history_page_size": 100,
+        "max_history_interactions": 10000,
+        "source_timeout_seconds": 0,
+        "build_timeout_seconds": 0,
+        "history_projection": "conversation_v1"
+      }
+    },
+    "run_endpoint": {
+      "command": "/usr/local/bin/mrc-run",
+      "args": [
+        "invoke"
+      ]
+    },
+    "credentials": {
+      "type": "auth",
+      "source": {
+        "endpoint": {
+          "command": "/usr/local/bin/mrc-auth",
+          "args": [
+            "invoke"
+          ]
+        },
+        "account_id": "REPLACE_WITH_ACCOUNT"
+      }
+    },
+    "execution": {
+      "settings": {
+        "model": "REPLACE_WITH_MODEL",
+        "instructions": "",
+        "reasoning_effort": "medium",
+        "reasoning_summary": "none",
+        "reasoning_context": "current_turn"
+      },
+      "turn_endpoint": {
+        "command": "/usr/local/bin/mrc-turn",
+        "args": [
+          "invoke"
+        ]
+      },
+      "execute_endpoint": {
+        "command": "/usr/local/bin/mrc-execute",
+        "args": [
+          "invoke"
+        ]
+      },
+      "tool_binaries": [],
+      "tool_config": {},
+      "max_turns": 256,
+      "max_tool_calls": 100,
+      "request_timeout_seconds": 0,
+      "tool_timeout_seconds": 0
+    },
+    "cwd": null
+  }
+}

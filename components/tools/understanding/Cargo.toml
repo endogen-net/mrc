@@ -1,0 +1,20 @@
+[package]
+name = "mrc-tool-understanding"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[dependencies]
+mrc-invocation = { path = "../../invocation" }
+mrc-reporting = { path = "../../reporting" }
+mrc-output = { path = "../../output" }
+base64 = "0.22"
+protocol = { package = "mrc-discovery-protocol", path = "../../wire" }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"
+
+[dev-dependencies]
+tempfile = "3"

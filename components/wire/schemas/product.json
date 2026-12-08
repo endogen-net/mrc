@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The same envelope may carry an owner-declared partial result on nonzero exit.\nIt contains no failure/status fields. Consumers must also check completion.",
+  "properties": {
+    "protocol": {
+      "enum": [
+        "mrc-component"
+      ],
+      "type": "string"
+    },
+    "request_id": {
+      "minLength": 1,
+      "type": [
+        "string"
+      ],
+      "x-mrc-max-bytes": 256
+    },
+    "result": {
+      "type": "object"
+    },
+    "trace_id": {
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "trace_id",
+    "protocol",
+    "version",
+    "result"
+  ],
+  "title": "Product",
+  "type": "object"
+}

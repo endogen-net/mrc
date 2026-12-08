@@ -1,0 +1,21 @@
+[package]
+name = "mrc-understanding"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+mrc-entry-config = { path = "../entry-config" }
+mrc-reporting = { path = "../reporting", features = ["sqlite"] }
+mrc-output = { path = "../output" }
+mrc-discovery-protocol = { path = "../wire" }
+schemars = "1"
+libc = "0.2"
+rustix = { version = "1", features = ["net", "event"] }
+rusqlite = { version = "0.38", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"

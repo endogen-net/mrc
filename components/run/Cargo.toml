@@ -1,0 +1,24 @@
+[package]
+name = "mrc-run"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+uuid = { version = "1", features = ["v4"] }
+mrc-invocation = { path = "../invocation", features = ["forward", "exchange"] }
+mrc-auth-client = { path = "../auth/client" }
+mrc-reporting = { path = "../reporting" }
+mrc-output = { path = "../output" }
+libc = "0.2"
+protocol = { package = "mrc-discovery-protocol", version = "0.1.0", path = "../wire" }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+nix = { version = "0.30", features = ["signal", "process"] }
+zeroize = "1"
+[dev-dependencies]
+base64 = "0.22"
+mrc-mailbox = { path = "../mailbox" }
+tempfile = "3"

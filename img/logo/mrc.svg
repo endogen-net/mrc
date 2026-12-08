@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 130" width="290" height="130">
+  <title>MRC — Model Runtime Components</title>
+  <g transform="translate(15 15)">
+    <path d="M0 0 H34 V17 H44 V32 H56 V17 H66 V0 H100 V100 H75 V51 H64 V74 H36 V51 H25 V100 H0 Z" fill="#A9B6C2" />
+    <path d="M100 0 H182 V58 H165 V75 H182 V100 H148 V78 H139 V64 H125 V100 H100 Z M125 21 H156 V42 H125 Z" fill-rule="evenodd" fill="#CF554F" />
+    <path d="M182 0 H260 V32 H235 V21 H208 V76 H235 V65 H260 V100 H182 Z" fill="#647585" />
+    <rect x="0" y="0" width="25" height="100" fill="#CF554F" />
+    <rect x="100" y="0" width="25" height="100" fill="#647585" />
+    <rect x="182" y="0" width="26" height="100" fill="#A9B6C2" />
+  </g>
+</svg>

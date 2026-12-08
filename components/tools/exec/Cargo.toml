@@ -1,0 +1,18 @@
+[package]
+name = "mrc-tool-exec"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+mrc-reporting = { path = "../../reporting" }
+mrc-output = { path = "../../output" }
+libc = "0.2"
+mrc-discovery-protocol = { path = "../../wire" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+tokio = { version = "1", features = ["full"] }
+nix = { version = "0.30", features = ["signal", "process", "socket"] }
+uuid = { version = "1", features = ["v4"] }
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,95 @@
+{
+  "auth_endpoint": {
+    "command": "/home/me/.cargo/bin/mrc-auth",
+    "args": [
+      "invoke"
+    ]
+  },
+  "account": "REPLACE_WITH_ACCOUNT_ID",
+  "run_endpoint": {
+    "command": "/home/me/.cargo/bin/mrc-run",
+    "args": [
+      "invoke"
+    ]
+  },
+  "launch_cwd": "/home/me/src/app",
+  "execution": {
+    "settings": {
+      "model": "REPLACE_WITH_MODEL",
+      "instructions": "",
+      "reasoning_effort": "medium",
+      "reasoning_summary": "none",
+      "reasoning_context": "current_turn"
+    },
+    "turn_endpoint": {
+      "command": "/home/me/.cargo/bin/mrc-turn",
+      "args": [
+        "invoke"
+      ]
+    },
+    "execute_endpoint": {
+      "command": "/home/me/.cargo/bin/mrc-execute",
+      "args": [
+        "invoke"
+      ]
+    },
+    "max_turns": 256,
+    "max_tool_calls": 100,
+    "request_timeout_seconds": 0,
+    "tool_timeout_seconds": 0,
+    "runtime": {
+      "gate_sockets": {}
+    }
+  },
+  "context": {
+    "endpoint": {
+      "command": "/home/me/.cargo/bin/mrc-context",
+      "args": [
+        "invoke"
+      ]
+    },
+    "policies": [],
+    "config": {
+      "state": {
+        "endpoint": {
+          "command": "/home/me/.cargo/bin/mrc-state",
+          "args": [
+            "invoke"
+          ]
+        },
+        "config": {
+          "database_path": "/home/me/.local/share/mrc/state.sqlite"
+        }
+      },
+      "policy": {
+        "endpoint": {
+          "command": "/home/me/.cargo/bin/mrc-policy",
+          "args": [
+            "invoke"
+          ]
+        },
+        "config": {
+          "database_path": "/home/me/.local/share/mrc/policy.sqlite"
+        }
+      },
+      "understanding": {
+        "endpoint": {
+          "command": "/home/me/.cargo/bin/mrc-understanding",
+          "args": [
+            "invoke"
+          ]
+        },
+        "config": {
+          "database_path": "/home/me/.local/share/mrc/understanding.sqlite"
+        }
+      },
+      "replay_format": "openai_responses_v1",
+      "budget_bytes": 8388608,
+      "max_source_bytes": 33554432,
+      "history_page_size": 100,
+      "max_history_interactions": 10000,
+      "source_timeout_seconds": 0,
+      "build_timeout_seconds": 0
+    }
+  }
+}

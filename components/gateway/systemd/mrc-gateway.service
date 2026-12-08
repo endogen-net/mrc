@@ -1,0 +1,21 @@
+[Unit]
+Description=MRC Gateway
+Wants=mrcd.service mrc-broker.service mrc-runtime-gate.service mrc-gateway-tunnel.service
+After=mrcd.service mrc-broker.service mrc-runtime-gate.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=%h
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+ExecStart=/usr/local/bin/mrc-gateway %h/.config/mrc/gateway/gateway.json
+Restart=on-failure
+RestartSec=5
+# Gateway allows up to 40 seconds to finish admitted local exchanges.
+TimeoutStopSec=50
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

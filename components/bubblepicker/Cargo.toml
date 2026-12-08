@@ -1,0 +1,20 @@
+[package]
+name = "mrc-bubblepicker"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Terminal picker for MRC goal selection"
+
+[dependencies]
+crossterm = "0.28"
+fs2 = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+signal-hook = "0.3"
+tempfile = "3"
+unicode-width = "0.2"
+
+[profile.release]
+lto = "thin"
+strip = true

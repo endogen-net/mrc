@@ -1,0 +1,69 @@
+{
+  "auth_endpoint": {
+    "command": "/home/me/.cargo/bin/mrc-auth",
+    "args": [
+      "invoke"
+    ]
+  },
+  "account": "REPLACE_WITH_ACCOUNT_ID",
+  "run_endpoint": {
+    "command": "/home/me/.cargo/bin/mrc-run",
+    "args": [
+      "invoke"
+    ]
+  },
+  "launch_cwd": null,
+  "execution": {
+    "settings": {
+      "model": "REPLACE_WITH_MODEL",
+      "instructions": "",
+      "reasoning_effort": "medium",
+      "reasoning_summary": "none",
+      "reasoning_context": "current_turn"
+    },
+    "turn_endpoint": {
+      "command": "/home/me/.cargo/bin/mrc-turn",
+      "args": [
+        "invoke"
+      ]
+    },
+    "execute_endpoint": {
+      "command": "/opt/mrc/bin/mrc-execute",
+      "args": [
+        "invoke"
+      ],
+      "ssh": {
+        "ssh_binary": "/usr/bin/ssh",
+        "destination": "server1",
+        "config_file": "/home/me/.ssh/config"
+      }
+    },
+    "max_turns": 256,
+    "max_tool_calls": 100,
+    "request_timeout_seconds": 0,
+    "tool_timeout_seconds": 0,
+    "runtime": {
+      "gate_sockets": {}
+    },
+    "gate": {
+      "control_socket_path": "/run/user/1000/mrc/gate-control.sock",
+      "targets": [
+        "runtime"
+      ]
+    }
+  },
+  "context": null,
+  "recording": null,
+  "output_locations": {
+    "mrc-execute": {
+      "ssh_binary": "/usr/bin/ssh",
+      "config_file": "/home/me/.ssh/config",
+      "destination": "server1"
+    },
+    "mrc-tool-exec": {
+      "ssh_binary": "/usr/bin/ssh",
+      "config_file": "/home/me/.ssh/config",
+      "destination": "server1"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "mrc-gateway"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+
+[dependencies]
+protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "signal", "time", "net"] }
+tokio-util = "0.7"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+rcgen = { version = "0.14.10", default-features = false, features = ["ring"] }
+opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255", "argon2"] }
+rand = "0.8"
+base64 = "0.22"
+zeroize = "1.8"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+rand_chacha = "0.3"
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }

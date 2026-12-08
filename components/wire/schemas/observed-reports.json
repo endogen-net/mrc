@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "acknowledged_bytes": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "observation_ref": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "type": [
+            "string"
+          ]
+        },
+        "observation_id": {
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "type": "string"
+        },
+        "request_id": {
+          "minLength": 1,
+          "type": [
+            "string"
+          ],
+          "x-mrc-max-bytes": 256
+        }
+      },
+      "required": [
+        "observation_id"
+      ],
+      "type": "object"
+    },
+    "observed_bytes": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "report_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 16,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "reporting_state": {
+      "enum": [
+        "valid",
+        "malformed",
+        "incomplete",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "retention_state": {
+      "enum": [
+        "disabled",
+        "not_required",
+        "pending",
+        "durable",
+        "failed",
+        "unconfirmed"
+      ],
+      "type": "string"
+    },
+    "terminal_summary": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "settlement"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "outcome": {
+                    "enum": [
+                      "failed",
+                      "delivery_failed"
+                    ]
+                  }
+                }
+              }
+            }
+          ],
+          "properties": {
+            "code": {
+              "maxLength": 256,
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            "component": {
+              "minLength": 1,
+              "type": "string",
+              "x-mrc-max-bytes": 256
+            },
+            "instance_id": {
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": "string"
+            },
+            "outcome": {
+              "enum": [
+                "rejected",
+                "failed",
+                "cancelled",
+                "limit",
+                "delivery_failed"
+              ],
+              "type": "string"
+            },
+            "report_id": {
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": "string"
+            },
+            "request_id": {
+              "minLength": 1,
+              "type": [
+                "string"
+              ],
+              "x-mrc-max-bytes": 256
+            },
+            "settlement": {
+              "enum": [
+                "uncertain",
+                null
+              ],
+              "type": [
+                "string"
+              ]
+            },
+            "trace_id": {
+              "format": "uuid",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "type": [
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "report_id",
+            "instance_id",
+            "component",
+            "code",
+            "outcome"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "observation_ref",
+    "report_refs",
+    "reporting_state",
+    "retention_state",
+    "observed_bytes",
+    "acknowledged_bytes"
+  ],
+  "title": "ObservedReports",
+  "type": "object"
+}

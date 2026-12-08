@@ -1,0 +1,14 @@
+{
+  "submission": {
+    "runtime": "default",
+    "scope_id": "review",
+    "prompt": "Review the project and queue the next useful work."
+  },
+  "schedule": {
+    "type": "interval",
+    "seconds": 3600
+  },
+  "enabled": true,
+  "skip_if_queued": true,
+  "queue_id": "QUEUE-ID"
+}

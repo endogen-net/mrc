@@ -1,0 +1,14 @@
+{
+  "warning": "TEST ONLY. Never use these phrase, randomness or keys in a deployment.",
+  "protocol": "mrc-gateway",
+  "version": 2,
+  "suite": "opaque-ristretto255-sha512-argon2id-v1",
+  "phrase": "MRC test phrase — never use in deployment",
+  "rng": "rand_chacha 0.3 ChaCha20Rng::from_seed([seed_byte;32]); seeds setup=1, registration_start=2, registration_finish=3, client_login=4, server_login=5, client_finish=6",
+  "tls_exporter_base64": "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=",
+  "context_base64": "bXJjLWdhdGV3YXkvMi9vcGFxdWUtcmlzdHJldHRvMjU1LXNoYTUxMi1hcmdvbjJpZC12MQBCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQg==",
+  "ke1": "VPyU23PHqJSRHLGY9Z4BBYxFPT16XKbw9dhURQ1oQgT/Kz7KvUjfkm+n300PW/SOx7WHWeLKLUHiJsZ0Nxr3pBS5UBuUkRXecZyc+6aTXWKjdQtmaKkYVykaioStApox",
+  "ke2": "WPryMT/K7kFpZRwAkPcoHzQlf845ieEzM33wI2R26DDRNp4lrikVNYT08uMujxbWacvv6ZfL5spgNnZ6wYzZs4Yl43/vmAW43miMDo9EqSqqvxOAqIlypRbdaZ+iOjNa1srgf9Y8CZvM0EMdexMD8h/TZkqpbYDi52/B0EHC5JKZpSfPq6lzPmt6N/6mCAr23cNSarEBC2hpmP0JwLC1745rBBo97aQTZnTKLnOX3XWEC99gzudqeen7BbbVszV+HKwbuSuvlY7FfsxUuGhRc1yuTx/R5Yrhw/6yiALLdB3YqQ7NUnC8SSKNdCpK35EiEr8rd2CkP6/N2Swsz2IZBQnosfKoGBqbWtzI35L4C27fqtqB+pRcuWJefn1WA2MWfe592SBGG17LZvh0nisC7PEJ3clIXnhvnJYVYg5JU28=",
+  "ke3": "0uNp1Qx78HXdHp3v5nutaqMlcjpSiJfF0BXRQVs/94RY2zNUbKEl39LQofT6fErmSXhr65VFseZT66H4Yuhaqg==",
+  "session_key_sha256_base64": "QU8wfYY+YCbgz/58ujEnnGpMdmKhtYFPNnEy5IMRxzs="
+}

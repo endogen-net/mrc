@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "component": {
+      "description": "Component.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "type": "string",
+      "x-mrc-sensitive": false
+    },
+    "instance_id": {
+      "description": "Instance id.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "type": "string",
+      "x-mrc-sensitive": false
+    },
+    "kind": {
+      "const": "diagnostic"
+    },
+    "protocol": {
+      "description": "Protocol.",
+      "enum": [
+        "mrc-output"
+      ],
+      "type": "string",
+      "x-mrc-sensitive": false
+    },
+    "surface": {
+      "description": "Owner-defined source surface.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "type": "string",
+      "x-mrc-sensitive": false
+    },
+    "target_id": {
+      "description": "Target id.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.-]+$",
+      "type": "string",
+      "x-mrc-sensitive": false
+    },
+    "timestamp_ms": {
+      "description": "Timestamp ms.",
+      "format": "int64",
+      "type": "integer",
+      "x-mrc-sensitive": false
+    },
+    "trace_id": {
+      "description": "Trace id.",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "type": "string",
+      "x-mrc-sensitive": false
+    },
+    "values": {
+      "additionalProperties": true,
+      "description": "Selected native values keyed by JSON pointer.",
+      "type": "object",
+      "x-mrc-sensitive": true
+    },
+    "version": {
+      "const": 2,
+      "description": "Version.",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer",
+      "x-mrc-sensitive": false
+    }
+  },
+  "required": [
+    "protocol",
+    "version",
+    "trace_id",
+    "timestamp_ms",
+    "target_id",
+    "component",
+    "instance_id",
+    "kind",
+    "surface",
+    "values"
+  ],
+  "title": "Record",
+  "type": "object"
+}

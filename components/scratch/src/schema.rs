@@ -1,0 +1,63 @@
+use serde_json::{json, Value};
+
+pub fn definitions(component: &str) -> Vec<Value> {
+    let integer = json!({"type":"integer","minimum":1});
+    let title = json!({"type":"string","maxLength":160});
+    let summary = json!({"type":"string","maxLength":480});
+    let body = json!({"type":"string","maxLength":16384});
+    let tool = |name: &str, description: &str, props: Value, required: &[&str]| {
+        json!({"version":1,"name":name,"description":description,
+               "parameters":{"type":"object","properties":props,"required":required,"additionalProperties":false}})
+    };
+    if component == "mrc-tool-compare" {
+        let reference = json!({"type":"object","properties":{"pad":{"type":"string","enum":["run","goal"]},
+            "id":integer,"revision":integer,"field":{"type":"string","enum":["title","summary","body","progress","prospect"]}},
+            "required":["pad","id"],"additionalProperties":false});
+        let artifact = protocol::interfaces::artifact::retrieval_arguments(true).schema();
+        let operand = json!({"anyOf":[
+            {"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false},
+            {"type":"object","properties":{"scratch":reference},"required":["scratch"],"additionalProperties":false},
+            {"type":"object","properties":{"artifact":artifact},"required":["artifact"],"additionalProperties":false}
+        ]});
+        return vec![tool("compare","Compare two text values, Scratch fields at chosen revisions, or bounded Artifact text ranges. Returns equality, changed line ranges and a bounded excerpt.",json!({"left":operand,"right":operand}),&["left","right"])];
+    }
+    let goal = component == "mrc-goal-scratch";
+    let prefix = if goal {"goal_scratch"} else {"run_scratch"};
+    let use_case = if goal {
+        "Leave a finding for later Runs on this Goal. Give it a searchable title and a one- or two-sentence summary. Put deeper evidence or Artifact references in the optional body. Use for self-initiated handoffs."
+    } else {
+        "Keep a working value, finding, or open question that you expect to use again in this Run. This is especially useful when you would otherwise need to reconstruct it from several tool results. The current entry appears in each subsequent Turn."
+    };
+    let mut fields = json!({"title":title,"body":body});
+    let required = if goal { fields["summary"]=summary; vec!["title","summary"] } else {vec!["title","body"]};
+    let mut result = vec![tool(&format!("{prefix}_write"),use_case,fields.clone(),&required)];
+    if !goal {
+        let field = json!({"type":"string","maxLength":16384});
+        let mut update = tool("run_progress_update",
+            "Keep your place on a Run when it helps. Progress records what is settled for the requested outcome. Prospect holds as much of the route ahead as is useful now. Replace either field as the work changes. Omit a field to keep it or send an empty string to clear it. Later Turns see the latest entry. Use its ID with run_scratch_read or run_scratch_history for earlier versions.",
+            json!({"progress":field,"prospect":field}), &[]);
+        update["parameters"]["anyOf"] = json!([{"required":["progress"]},{"required":["prospect"]}]);
+        result.push(update);
+    }
+    fields["id"]=integer.clone(); fields["expected_revision"]=integer.clone();
+    let revise_description = if goal {
+        "Update one or more fields of an existing entry and preserve omitted fields. Supply the revision you read. Earlier versions remain accessible."
+    } else {
+        "When new evidence changes a working note, update the affected fields using the ID and revision already shown in context. The revised note appears on the next Turn. Earlier versions remain available through history."
+    };
+    let mut revise=tool(&format!("{prefix}_revise"),revise_description,fields,&["id","expected_revision"]);
+    let editable=if goal {vec!["title","summary","body"]} else {vec!["title","body"]};
+    revise["parameters"]["anyOf"]=Value::Array(editable.iter().map(|field|json!({"required":[field]})).collect());
+    result.push(revise);
+    result.push(tool(&format!("{prefix}_retire"),"Remove this entry from the current view. Prior revisions stay available.",json!({"id":integer,"expected_revision":integer}),&["id","expected_revision"]));
+    let mut read=json!({"id":integer,"revision":integer});
+    if !goal { read["pad_revision"]=integer.clone(); read["turn"]=integer.clone(); }
+    result.push(tool(&format!("{prefix}_read"),if goal {"Read the full Goal entry by ID, optionally at an exact entry revision."}
+        else {"Read one Run entry, or omit ID for the whole pad. Choose revision for one entry, pad_revision for the exact pad sequence, or turn for the end of a Turn."},read,if goal {&["id"]} else {&[]}));
+    result.push(tool(&format!("{prefix}_history"),"List an entry's revisions, origin and retirement. Page backwards using before_revision.",json!({"id":integer,"before_revision":integer}),&["id"]));
+    if goal {
+        result.push(tool("goal_scratch_list","Browse current or explicitly retired entries by most recent change. Pass next_cursor as before to page.",json!({"before":integer,"retired":{"type":"boolean"}}),&[]));
+        result.push(tool("goal_scratch_search","Find findings anywhere in this Goal, including outside the initial index. Matches literal terms across title, summary and body. Pass next_cursor as before to page.",json!({"query":{"type":"string","minLength":1,"maxLength":256},"before":integer,"retired":{"type":"boolean"}}),&["query"]));
+    }
+    result
+}

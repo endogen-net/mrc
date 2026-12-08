@@ -1,0 +1,178 @@
+# Tokyo Night — semantic foreground colors; terminal background stays unchanged.
+# More-specific rules follow general rules. Pending/empty headings stay gray.
+heading:
+  foreground: '#7aa2f7'
+  attributes: [bold]
+pending_heading:
+  foreground: '#565f89'
+  attributes: [bold]
+
+rules:
+  - role: body
+    style:
+      foreground: '#c0caf5'
+  - role: label
+    style:
+      foreground: '#bb9af7'
+  - role: marker
+    style:
+      foreground: '#7aa2f7'
+  - role: strong
+    style:
+      foreground: '#c0caf5'
+      attributes: [bold]
+  - role: emphasis
+    style:
+      foreground: '#bb9af7'
+      attributes: [italic]
+  - role: strike
+    style:
+      foreground: '#9aa5ce'
+      attributes: [strike]
+  - role: code
+    style:
+      foreground: '#9ece6a'
+  - role: quote
+    style:
+      foreground: '#9aa5ce'
+  - role: link
+    style:
+      foreground: '#7dcfff'
+      attributes: [underline]
+
+  # Message context changes body/label colors, not Markdown semantics.
+  - origin: user
+    role: body
+    style:
+      foreground: '#7dcfff'
+  - origin: user
+    role: label
+    style:
+      foreground: '#7dcfff'
+      attributes: [bold]
+  - origin: assistant
+    role: label
+    style:
+      foreground: '#bb9af7'
+      attributes: [bold]
+  - origin: assistant
+    purpose: reasoning
+    role: body
+    style:
+      foreground: '#9aa5ce'
+  - origin: assistant
+    purpose: commentary
+    role: body
+    style:
+      foreground: '#9aa5ce'
+  - origin: assistant
+    purpose: commentary
+    role: heading
+    ready: true
+    style:
+      foreground: '#bb9af7'
+
+  - purpose: status
+    role: body
+    style:
+      foreground: '#c0caf5'
+  - purpose: notice
+    role: body
+    style:
+      foreground: '#7aa2f7'
+  - origin: assistant
+    purpose: reasoning
+    role: label
+    style:
+      foreground: '#bb9af7'
+      bold: true
+  - origin: system
+    purpose: status
+    role: label
+    style:
+      foreground: '#7aa2f7'
+
+  # Successful run completion, separate from muted routine status.
+  - origin: system
+    purpose: success
+    style:
+      foreground: 10
+
+  # Warnings (including retries and handled operation rejections) use orange
+  # across labels and diagnostic fields, never the generic purple label.
+  - origin: system
+    purpose: warning
+    style:
+      foreground: '#ff9e64'
+      bold: false
+      dim: false
+
+  # Readable, soft Tokyo Night colors for append-only runtime facts.
+  - origin: system
+    purpose: status
+    style:
+      foreground: '#a9b1d6'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: label
+    style:
+      foreground: '#89a1c7'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: description
+    style:
+      foreground: '#a9b1d6'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: value
+    style:
+      foreground: '#86b9b0'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: unit
+    style:
+      foreground: '#9aabd0'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: metadata
+    style:
+      foreground: '#929bb8'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: separator
+    style:
+      foreground: '#7986a5'
+      bold: false
+      dim: false
+
+  # Paths stand apart from numeric values, in answers and runtime diagnostics.
+  - role: path
+    style:
+      foreground: '#e0af68'
+      bold: false
+      dim: false
+
+  # Severity applies to whole diagnostics, including otherwise amber paths.
+  - {origin: system, purpose: result, style: {foreground: 11}}
+  - {purpose: warning, style: {foreground: '#ff9e64'}}
+  - {purpose: error, style: {foreground: '#f7768e'}}
+
+  # Keep the newer draft/received distinction while restoring the original palette.
+  - {origin: user, purpose: input, role: body, style: {foreground: default}}
+  - {origin: user, purpose: message, role: body, style: {foreground: '#7dcfff', bold: false, dim: false}}
+  - {origin: user, purpose: message, role: label, style: {foreground: '#7dcfff', bold: true, dim: false}}
+
+  - {origin: assistant, purpose: model_note, role: label, style: {foreground: '#7dcfff', bold: true}}
+  - {origin: assistant, purpose: model_note, role: body, style: {foreground: '#b9efff'}}

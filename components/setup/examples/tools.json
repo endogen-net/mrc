@@ -1,0 +1,14 @@
+{
+  "tool_binaries": [
+    "/home/me/.cargo/bin/mrc-tool-exec",
+    "/home/me/.cargo/bin/mrc-tool-files"
+  ],
+  "tool_config": {
+    "/home/me/.cargo/bin/mrc-tool-exec": {
+      "default_cwd": "/home/me/src/app"
+    },
+    "/home/me/.cargo/bin/mrc-tool-files": {
+      "cwd": "/home/me/src/app"
+    }
+  }
+}

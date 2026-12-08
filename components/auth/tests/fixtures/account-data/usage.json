@@ -1,0 +1,18 @@
+{
+  "plan_type": "future_plan",
+  "account_id": "synthetic-provider-account",
+  "user_id": "synthetic-provider-user",
+  "rate_limit": {
+    "allowed": false,
+    "limit_reached": true,
+    "primary_window": {"used_percent": 105, "limit_window_seconds": 127, "reset_after_seconds": 60, "reset_at": 100},
+    "secondary_window": null
+  },
+  "additional_rate_limits": [
+    {"limit_name": "extra", "metered_feature": "synthetic", "rate_limit": {"allowed": true, "limit_reached": false, "primary_window": {"used_percent": 0, "limit_window_seconds": 3600, "reset_at": 4000}}}
+  ],
+  "credits": {"has_credits": false, "unlimited": false, "balance": "0.0000"},
+  "spend_control": {"reached": false, "individual_limit": {"source": "synthetic", "limit": "100", "used": "0", "remaining": "100", "used_percent": 0, "remaining_percent": 100, "reset_at": 4000}},
+  "rate_limit_reset_credits": {"available_count": 0},
+  "future": {"explicit_null": null, "bool": false, "zero": 0, "unknown_enum": "future", "array": [1, "two", null, true], "precise": 123456789012345678901234567890}
+}

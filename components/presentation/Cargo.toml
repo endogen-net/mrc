@@ -1,0 +1,16 @@
+[package]
+name = "mrc-presentation"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "mrc_presentation"
+
+[dependencies]
+serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
+
+pulldown-cmark = { version = "0.13", default-features = false }
+
+unicode-width = "0.2"
+unicode-segmentation = "1.12"

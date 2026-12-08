@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320" role="img" aria-labelledby="title">
+  <title id="title">MRC fox</title>
+  <!-- Signal Red palette from the canonical MRC lettermark; darker slate for facial details. -->
+  <defs>
+    <path id="head" d="M52 22 Q55 18 61 22 L119 87 Q160 82 201 87 L259 22 Q265 18 268 22 Q289 66 289 122 Q289 146 272 165 L300 177 L272 198 L293 224 L269 226 L250 243 L228 246 Q202 272 160 299 Q118 272 92 246 L70 243 L51 226 L27 224 L48 198 L20 177 L48 165 Q31 146 31 122 Q31 66 52 22 Z"/>
+    <clipPath id="head-clip"><use href="#head"/></clipPath>
+    <path id="eye" d="M86 207 L104 191 H120 L138 207 L125 203 L123 213 L112 219 L101 213 L99 203 Z"/>
+  </defs>
+  <!-- One silhouette, with the red fur and pale facial markings underneath. -->
+  <use href="#head" fill="#CF554F"/>
+  <g clip-path="url(#head-clip)">
+    <path fill="#A9B6C2" d="M47 227 Q64 222 72 202 Q83 180 104 178 Q124 175 139 194 L160 216 L181 194 Q196 175 216 178 Q237 180 248 202 Q256 222 273 227 L249 237 L230 241 Q199 272 160 301 Q121 272 90 241 L71 237 Z"/>
+    <!-- Dark-slate contour only along the upper edge of the pale face. -->
+    <path d="M47 227 Q64 222 72 202 Q83 180 104 178 Q124 175 139 194 L160 216 L181 194 Q196 175 216 178 Q237 180 248 202 Q256 222 273 227" fill="none" stroke="#485866" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- Small angled red fur tips along the lower jaw. -->
+    <path fill="#CF554F" d="M58 224 L91 227 L83 236 L105 245 L91 253 L69 242 Z M262 224 L229 227 L237 236 L215 245 L229 253 L251 242 Z"/>
+  </g>
+  <!-- Inner ears and a connected, swept forelock. -->
+  <g stroke="#647585" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M59 49 Q50 88 51 120 Q51 138 65 150 L98.4 111 Z" fill="#394753" stroke-width="10"/>
+    <path d="M261 49 Q270 88 269 120 Q269 138 255 150 L221.6 111 Z" fill="#394753" stroke-width="10"/>
+    <path d="M119 87 L65 150 M201 87 L255 150" fill="none" stroke-width="10"/>
+    <path d="M65 150 Q106 142 150 125 L148 164 Q173 124 201 87" fill="none" stroke-width="10"/>
+    <path d="M201 87 Q171 126 148 164 L155 183 Q185 148 222 116 L208 98 Z" fill="#647585" stroke="none"/>
+    <use href="#head" fill="none" stroke-width="11"/>
+  </g>
+  <!-- Complete the dark contour of the main red forehead, excluding both ears and the forelock. -->
+  <path id="forehead-frame" d="M55.88 222.98 Q53.85 221.3 51.96 220.58 L37.8 219.38 L52.60 201.01 Q54.85 197.32 51.72 193.95 L30.91 178.31 L51.12 169.53 C56.5 167.19 53.5 156.3 55 150 C58.2 151.8 61.5 155.83 65.86 154.92 Q105.9 146.6 144.61 132.39 L143.14 165.20 Q143.9 170.4 149.73 168.69 L155 183 Q185 148 220.44 117.36 L251.54 153.61 C254.7 157.29 261.8 151.8 265 150 C266.5 156.3 263.5 167.19 268.88 169.53 L289.09 178.31 L268.28 193.95 Q265.15 197.32 267.40 201.01 L282.20 219.38 L268.04 220.58 Q266.15 221.3 264.12 222.98" fill="none" stroke="#485866" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- Mirrored eyes, a compact nose and a gentle double-curve smile. -->
+  <g fill="#485866">
+    <use href="#eye"/>
+    <use href="#eye" transform="translate(320 0) scale(-1 1)"/>
+    <path d="M147 230 Q145 228 148 228 H172 Q175 228 173 230 L163 242 Q160 245 157 242 Z"/>
+    <path d="M131 248 Q141 261 152 255 Q157 252 160 250 Q163 252 168 255 Q179 261 189 248" fill="none" stroke="#485866" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

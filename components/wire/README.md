@@ -1,0 +1,117 @@
+# Wire
+
+Protocol-only Rust dependency for independent executable components. Owns public
+types, strict structural validation, correlation, error vocabulary and schema
+projections. Contains no sockets, publication workers, clocks, stores or orchestrator.
+
+Use `codec::decode` / `codec::encode` and the named interface types at real
+boundaries. Owners validate operation semantics and effects. `describe --json`
+projects these definitions; checked-in schemas are reproducible assets:
+
+```sh
+cargo run --manifest-path components/wire/Cargo.toml --example schemas
+cargo test --manifest-path components/wire/Cargo.toml
+cargo test --manifest-path components/wire/tests/fixture/Cargo.toml
+```
+
+- `component`: common mrc-component/1 one-request and product envelopes.
+- `output`: target selections, result-delivery choice, framed mrc-output/2 records.
+- `report`: mrc-message/2 headers and evidence frames; `message` retains outcome/code vocabulary.
+- `observation` and `error_store`: bounded completion summaries and private retention/query API.
+- `interfaces::host`: mrc-host/8 socket-keyed registrations, actions, process status, mailboxes.
+- `interfaces::broker`: mrc-broker/6 receiving endpoints and live attachment.
+- Named owner interfaces: Goal, Setup, Submit, Run, Turn, Execute, stores and tools.
+
+Common request optional fields are request_id, output_targets and result_delivery.
+Old observation/error_socket and per-dependency channel configuration are rejected.
+An omitted output_targets list is empty. result_delivery defaults to stdout for
+required internal products; Host selects targets for the admitted outer action.
+The envelope retains version 1 for this coordinated source replacement, which is
+intentionally incompatible with older installed binaries. Host protocol is v8; Broker is v6; Gate invocation/control are v2.
+
+Output target lists are bounded, IDs unique, kinds explicit. Components, surfaces
+and RFC 6901 field pointers are optional selections. Unknown names and missing
+fields are accepted and silent. The transport-only output package implements
+publication without moving I/O into Wire.
+Every output record includes protocol/version, trace_id, timestamp_ms, target_id,
+component, instance_id, kind, surface and a values map keyed by selected JSON
+pointers. Values retain their native JSON types. Timestamps come from producers.
+Result payloads keep owner-specific product contracts. Auth credential products
+are private dependency results and never eligible for publication.
+
+The [output types](src/output.rs) define selections and framing. [Communication](../../docs/communication.md) explains receiver lifetime and delivery.
+One-shot invocation, messages and required dependency consumption are also described
+in the [Invocation contract](../invocation/README.md). Schema cannot express all
+byte/OS bounds or duplicate-key rejection; the authoritative codecs enforce them.
+
+Runtime transport is defined in interfaces/runtime_gate.rs (routes, protected
+binding, service/config/request/reply and adapter input), interfaces/ssh.rs
+(explicit export deployment data), and interfaces/tool_queue.rs. Wire owns no
+socket/SSH/process implementation. `cargo run --manifest-path components/wire/Cargo.toml
+--example schemas` regenerates the checked-in assets. Tool descriptions preserve
+optional runtime_target in the trusted catalog; Run projects only model-visible
+name/description/parameters. Endpoint discovery metadata is explicit launcher
+configuration, never inferred from an executable name.
+
+Goal's optional `runtime_workdir` is frozen into Run's `config.workdir`, then forwarded
+to Execute's `config.workdir`. These are absolute tool-execution-host paths, not local
+launch directories. Tool descriptions expose optional `working_directory_config` so
+Execute can bind that value into each opted-in tool's existing configuration without
+owning tool-specific config vocabulary. These fields are not model-visible parameters.
+
+Error reporting and retention: [common architecture](../../docs/error-architecture.md).
+
+## Component command descriptions
+
+An owner can opt an operation into independent generic command clients by marking
+its existing request variant's input schema with `x-mrc-command: true`. For tagged
+Rust operations this is `#[schemars(extend("x-mrc-command" = true))]` on the variant.
+The variant's doc comment supplies help; the ordinary input/configuration fields
+specify arguments and resource targets. No parallel command arguments schema or
+frontend name registry is needed. Unannotated operations are not implicitly exposed.
+
+Discovery **v2** adds explicit semantic `Contract.owner` metadata and a separate
+`live_interfaces` list of supported `LiveDescription` contracts. Exposed independent
+operations require an owner; informational contracts may omit it. Ownership is
+never inferred from executable names, roles, or adapter suffixes. V1 advertisements
+are rejected by V2 readers; update discovery producers and consumers together.
+Component invocation, Host, Mailbox, and Gate wire versions are unchanged here.
+
+`Contract::capabilities()` and `LiveDescription::capabilities()` are borrowed
+projections of the existing schemas: owner, access mode, interface/version, target
+requirement, bounds, and current outcome contract. Independent outcomes refer to
+the process response/execution contract; live operations explicitly promise either
+receipts or correlated owner replies through Mailbox v4. Run controls remain
+receipt-only. Supported-live descriptions contain no instances
+or routes. Runtime availability must come from exact live bindings, never static
+metadata. The former `x-mrc-mailbox` request-schema extension is rejected.
+
+`Contract::commands()` returns borrowed operation descriptions; `request_schema()`
+materializes a request schema narrowed to that operation while retaining root
+definitions. Listing/validation does not duplicate full schemas per command. Results still use
+the owner's existing `Contract.response`. Discovery rejects malformed annotations,
+ambiguous command identities and duplicate exposed names. Exposure is description,
+not authorization, current applicability, execution success or a tool permission.
+State's first adopters are `database_status`, `interaction_get`, `history_index`
+and `history_read`; UI statistics are separately owned by `interfaces::cli`.
+
+`interfaces::invocation::Endpoint.client` is an optional, nonrecursive independent
+client address, defaulting to the execution address only when omitted. Both routes
+use the same owner configuration/resource references. Context sources reuse this
+endpoint type rather than dropping its client/discovery metadata. Existing relative
+local Context source paths retain their operation-specific validation policy.
+
+## Owner text projection
+
+`commands::text::Mapping` reads optional `x-mrc-text` metadata on each exposed
+input schema. Unique scalar positional fields and named options are checked at
+discovery; generic JSON remains complete. `Command::text_input` preserves JSON
+string quoting, rejects duplicate fields/options and malformed scalar tokens,
+and produces input fields for normal owner request validation. No shell expansion,
+envelope/configuration mapping, domain switch or runtime registry is introduced.
+CLI session contracts are `cli-session/4`; independent observations remain v1.
+`environment_switch` accepts an optional registered name (omitted/null selects
+through the picker). `spawn` and `wizard_open` request a temporary visit. All
+three return `handoff_requested` (boolean), not a child exit status; an accepted
+transition detaches the originating UI before launching another client.
+The `last_answer` answer result includes its recorded native `output_format`.

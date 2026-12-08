@@ -1,0 +1,51 @@
+{
+  "tool_binaries": [
+    "/usr/local/bin/mrc-flow"
+  ],
+  "tool_config": {
+    "/usr/local/bin/mrc-flow": {
+      "flow": {
+        "database_path": "/home/me/.local/share/mrc/flows.sqlite",
+        "worker_endpoint": {
+          "command": "/usr/local/bin/mrc-flow",
+          "args": [
+            "invoke"
+          ]
+        },
+        "runtime": {
+          "host_socket_path": "/run/user/1000/mrc/host.sock",
+          "broker_socket_path": "/run/user/1000/mrc/broker.sock",
+          "submit_endpoint": {
+            "command": "/usr/local/bin/mrc-submit",
+            "args": [
+              "invoke"
+            ]
+          },
+          "submission": {
+            "setup_endpoint": {
+              "command": "/usr/local/bin/mrc-setup",
+              "args": [
+                "invoke"
+              ]
+            },
+            "auth_endpoint": {
+              "command": "/usr/local/bin/mrc-auth",
+              "args": [
+                "invoke"
+              ]
+            },
+            "consolidate_endpoint": {
+              "command": "/usr/local/bin/mrc-consolidate",
+              "args": [
+                "invoke"
+              ]
+            }
+          },
+          "runtime_directory": "/home/me/.config/mrc/runtime",
+          "actor_id": "flow-model",
+          "timeout_seconds": 10
+        }
+      }
+    }
+  }
+}

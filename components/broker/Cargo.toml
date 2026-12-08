@@ -1,0 +1,21 @@
+[package]
+name = "mrc-broker"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+mrc-emergency = { path = "../emergency" }
+mrc-reporting = { path = "../reporting" }
+mrc-invocation = { path = "../invocation", features = ["forward"] }
+output-registration = { package = "mrc-output-registration", path = "../output-registration" }
+clap = { version = "4", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "net", "sync", "signal", "time", "process"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+uuid = { version = "1", features = ["v4"] }
+
+libc = "0.2"
+protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+
+tempfile = "3"
+base64 = "0.22"

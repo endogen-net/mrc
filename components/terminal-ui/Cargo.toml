@@ -1,0 +1,17 @@
+[package]
+name = "mrc-terminal-ui"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "mrc_terminal_ui"
+
+[dependencies]
+presentation = { package = "mrc-presentation", path = "../presentation" }
+crossterm = "0.29"
+unicode-width = "0.2"
+unicode-segmentation = "1.12"
+
+[dev-dependencies]
+vt100 = "0.16"

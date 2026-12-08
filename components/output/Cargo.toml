@@ -1,0 +1,11 @@
+[package]
+name = "mrc-output"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+mrc-reporting = { path = "../reporting" }
+protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+serde = "1"
+serde_json = "1"
+libc = "0.2"

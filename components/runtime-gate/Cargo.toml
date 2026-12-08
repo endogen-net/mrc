@@ -1,0 +1,19 @@
+[package]
+name = "mrc-runtime-gate"
+license = "Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+mrc-emergency = { path = "../emergency" }
+mrc-reporting = { path = "../reporting" }
+mrc-invocation = { path = "../invocation", features = ["forward"] }
+mrc-output = { path = "../output" }
+protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+libc = "0.2"
+base64 = "0.22"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }

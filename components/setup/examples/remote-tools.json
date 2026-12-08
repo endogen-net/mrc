@@ -1,0 +1,11 @@
+{
+  "tool_binaries": [
+    "/usr/local/bin/mrc-tool-queue"
+  ],
+  "tool_config": {
+    "/usr/local/bin/mrc-tool-queue": {
+      "database_path": "/home/me/.local/share/mrc/queue.sqlite",
+      "goal": "REPLACE_WITH_GOAL_ASSOCIATION"
+    }
+  }
+}

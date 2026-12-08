@@ -1,0 +1,81 @@
+{
+  "auth_endpoint": {
+    "command": "${auth}",
+    "args": [
+      "invoke"
+    ]
+  },
+  "account": "${account}",
+  "run_endpoint": {
+    "command": "${bin}/mrc-run",
+    "args": [
+      "invoke"
+    ]
+  },
+  "execution": {
+    "provider_continuation_window": 32,
+    "provider_continuation_bytes": 262144,
+    "settings": {
+      "model": "gpt-6.1-sol",
+      "instructions": "",
+      "reasoning_effort": "medium",
+      "reasoning_summary": "detailed",
+      "reasoning_context": "all_turns"
+    },
+    "turn_endpoint": {
+      "command": "${bin}/mrc-turn",
+      "args": [
+        "invoke"
+      ]
+    },
+    "execute_endpoint": {
+      "command": "${bin}/mrc-execute",
+      "args": [
+        "invoke"
+      ]
+    },
+    "runtime": {
+      "gate_sockets": {}
+    },
+    "request_timeout_seconds": 0,
+    "tool_timeout_seconds": 0
+  },
+  "launch_cwd": "${cwd}",
+  "recording": {
+    "state_endpoint": {
+      "command": "${bin}/mrc-state",
+      "args": [
+        "invoke"
+      ]
+    },
+    "database_path": "${history}",
+    "timeout_seconds": 30
+  },
+  "context": {
+    "endpoint": {
+      "command": "${bin}/mrc-context",
+      "args": [
+        "invoke"
+      ]
+    },
+    "policies": [],
+    "config": {
+      "state": {
+        "endpoint": {
+          "command": "${bin}/mrc-state",
+          "args": [
+            "invoke"
+          ]
+        },
+        "config": {
+          "database_path": "${history}"
+        }
+      },
+      "replay_format": "openai_responses_v1",
+      "budget_bytes": 8388608,
+      "max_source_bytes": 33554432,
+      "history_page_size": 100,
+      "max_history_interactions": 10000
+    }
+  }
+}

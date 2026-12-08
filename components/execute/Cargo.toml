@@ -1,0 +1,22 @@
+[package]
+name = "mrc-execute"
+license = "Apache-2.0"
+default-run = "mrc-execute"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+mrc-invocation = { path = "../invocation", features = ["forward"] }
+mrc-reporting = { path = "../reporting" }
+mrc-output = { path = "../output" }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+nix = { version = "0.30", features = ["signal", "process"] }
+base64 = "0.22"
+protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+getrandom = "0.4"
+uuid = "1"
+[dev-dependencies]
+tempfile = "3"

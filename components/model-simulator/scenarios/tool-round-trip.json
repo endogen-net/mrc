@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "name": "tool-round-trip",
+  "exchanges": [
+    {
+      "name": "request-known-value",
+      "expect": [
+        { "check": "equals", "path": "/model", "value": "simulated" },
+        { "check": "equals", "path": "/store", "value": false },
+        {
+          "check": "array_item", "path": "/tools",
+          "matching": { "/type": "namespace", "/name": "mrc" },
+          "expect": [
+            {
+              "check": "array_item", "path": "/tools",
+              "matching": { "/type": "function", "/name": "known_value" },
+              "expect": [ { "check": "equals", "path": "/parameters/type", "value": "object" } ]
+            }
+          ]
+        }
+      ],
+      "reply": {
+        "kind": "function_call", "call_id": "call_known_37", "name": "known_value",
+        "namespace": "mrc", "arguments": { "key": "answer" }
+      }
+    },
+    {
+      "name": "check-known-value",
+      "expect": [
+        {
+          "check": "array_item", "path": "/input",
+          "matching": { "/type": "function_call", "/call_id": "call_known_37" },
+          "expect": [ { "check": "equals", "path": "/name", "value": "known_value" } ]
+        },
+        {
+          "check": "array_item", "path": "/input",
+          "matching": { "/type": "function_call_output", "/call_id": "call_known_37" },
+          "expect": [
+            {
+              "check": "json_string", "path": "/output",
+              "expect": [ { "check": "equals", "path": "/value", "value": 37 } ]
+            }
+          ]
+        }
+      ],
+      "reply": { "kind": "text", "text": "The tool returned the expected value." }
+    }
+  ]
+}

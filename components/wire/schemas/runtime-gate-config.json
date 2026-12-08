@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "control_socket_path": {
+      "description": "Local-only provisioning interface. Never export this listener.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "exports": {
+      "default": [],
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "config_file": {
+            "description": "Absolute path to the caller-selected SSH configuration file.",
+            "type": "string",
+            "x-mrc-sensitive": false
+          },
+          "control_path": {
+            "type": "string"
+          },
+          "destination": {
+            "description": "OpenSSH host alias or destination; connection credentials remain in SSH configuration.",
+            "type": "string",
+            "x-mrc-sensitive": false
+          },
+          "remote_socket": {
+            "type": "string"
+          },
+          "ssh_binary": {
+            "description": "Absolute path to the selected OpenSSH executable.",
+            "type": "string",
+            "x-mrc-sensitive": false
+          }
+        },
+        "required": [
+          "ssh_binary",
+          "destination",
+          "config_file",
+          "control_path",
+          "remote_socket"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "max_connections": {
+      "format": "uint",
+      "maximum": 32,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "max_timeout_seconds": {
+      "description": "Optional administrator policy. Incompatible requests are rejected before dispatch, never clamped.",
+      "format": "uint64",
+      "minimum": 1,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "socket_path": {
+      "type": "string"
+    },
+    "targets": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "command": {
+            "type": "string"
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ssh": {
+            "additionalProperties": false,
+            "description": "Connection requirements shared by invocation transport and Broker exports. No transient socket paths.",
+            "properties": {
+              "config_file": {
+                "description": "Absolute path to the caller-selected SSH configuration file.",
+                "type": "string",
+                "x-mrc-sensitive": false
+              },
+              "destination": {
+                "description": "OpenSSH host alias or destination; connection credentials remain in SSH configuration.",
+                "type": "string",
+                "x-mrc-sensitive": false
+              },
+              "ssh_binary": {
+                "description": "Absolute path to the selected OpenSSH executable.",
+                "type": "string",
+                "x-mrc-sensitive": false
+              }
+            },
+            "required": [
+              "ssh_binary",
+              "destination",
+              "config_file"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "command",
+          "args"
+        ],
+        "type": "object"
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "socket_path",
+    "targets",
+    "max_connections"
+  ],
+  "title": "Config",
+  "type": "object"
+}

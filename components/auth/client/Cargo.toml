@@ -1,0 +1,12 @@
+[package]
+name = "mrc-auth-client"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Private credential exchange through Auth's public invocation contract"
+
+[dependencies]
+protocol = { package = "mrc-discovery-protocol", path = "../../wire" }
+mrc-invocation = { path = "../../invocation", features = ["exchange"] }
+mrc-reporting = { path = "../../reporting" }
+tokio-util = { version = "0.7", features = ["rt"] }

@@ -1,0 +1,35 @@
+# Warm paper, flowering branches, tea leaves, and plum ink.
+heading: {foreground: '#ffb1ce', background: '#532440', bold: true}
+pending_heading: {foreground: '#d6afbc', italic: true}
+rules:
+  - {role: body, style: {foreground: '#ffe8de'}}
+  - {role: marker, style: {foreground: '#c58399'}}
+  - {role: metadata, style: {foreground: '#c8acb2'}}
+  - {role: label, style: {foreground: '#ffb1ce', bold: true}}
+  - {role: value, style: {foreground: '#ffd4a4'}}
+  - {role: unit, style: {foreground: '#ccb6a8'}}
+  - {role: separator, style: {foreground: '#a37487'}}
+  - {role: path, style: {foreground: '#c7dd9d'}}
+  - {role: code, style: {foreground: '#d4e7ad', background: '#29352b'}}
+  - {role: quote, style: {foreground: '#e2b7c6', italic: true}}
+  - {role: link, style: {foreground: '#ffcf95', underline: true}}
+  - {role: emphasis, style: {foreground: '#f5bcda', italic: true}}
+  - {role: strong, style: {foreground: '#fff0dc', bold: true}}
+  - {role: strike, style: {foreground: '#c0a6a8', strikethrough: true}}
+  - {origin: user, purpose: input, role: body, style: {foreground: '#ffd4dc'}}
+  - {origin: user, purpose: message, style: {foreground: '#7dcfff'}}
+  - {purpose: commentary, role: body, style: {foreground: '#dfbacd', italic: true}}
+  - {purpose: reasoning, role: body, style: {foreground: '#dbb9d8'}}
+  - {purpose: success, style: {foreground: '#d7efa8', background: '#334529'}}
+  - {purpose: confirmation, role: label, style: {foreground: '#daefa6', bold: true}}
+  - {purpose: progress, role: label, style: {foreground: '#ffdbb9', background: '#683745'}}
+  - {purpose: error, style: {foreground: '#f7768e'}}
+  - {purpose: warning, style: {foreground: '#ffe2a9'}}
+  - {origin: system, purpose: result, style: {foreground: '#ffe2a9'}}
+  - {purpose: error, role: label, style: {foreground: '#f7768e', background: '#321923', bold: true}}
+  - {purpose: warning, role: label, style: {foreground: '#ffe2a9', background: '#6e4930'}}
+  - {role: prompt, style: {foreground: '#ffe3eb', background: '#773652', bold: true}}
+  - {role: completion, style: {foreground: '#3a2633', background: '#f0acc3'}}
+
+  - {origin: assistant, purpose: model_note, role: label, style: {foreground: '#ffd4e5', background: '#683745', bold: true}}
+  - {origin: assistant, purpose: model_note, role: body, style: {foreground: '#ffe6f0'}}
