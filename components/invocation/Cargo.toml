@@ -25,3 +25,19 @@ exchange = ["forward", "dep:tokio-util", "dep:nix", "dep:zeroize", "dep:serde"]
 
 [dev-dependencies]
 mrc-wire-session = { path = "../wire/session" }
+
+[[test]]
+name = "client_commands"
+path = "../../tests/components/invocation/client_commands.rs"
+
+[[test]]
+name = "observation"
+path = "../../tests/components/invocation/observation.rs"
+
+[[test]]
+name = "retention_failure"
+path = "../../tests/components/invocation/retention_failure.rs"
+
+[[test]]
+name = "root"
+path = "../../tests/components/invocation/root.rs"

@@ -22,3 +22,23 @@ getrandom = "0.4"
 uuid = "1"
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "cli"
+path = "../../tests/components/execute/cli.rs"
+
+[[test]]
+name = "core"
+path = "../../tests/components/execute/core.rs"
+
+[[test]]
+name = "discovery"
+path = "../../tests/components/execute/discovery.rs"
+
+[[test]]
+name = "session_binding"
+path = "../../tests/components/execute/session_binding.rs"
+
+[[test]]
+name = "workdir"
+path = "../../tests/components/execute/workdir.rs"

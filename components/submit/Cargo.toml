@@ -26,3 +26,7 @@ libc = "0.2"
 zeroize = "1"
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "transfer"
+path = "../../tests/components/submit/transfer.rs"

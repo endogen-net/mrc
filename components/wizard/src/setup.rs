@@ -2,6 +2,90 @@ use super::*;
 use crate::{exchange, frame, product, reports};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+// Fixed built-in definition; user overrides are loaded separately.
+const BUNDLED_PROFILE: &str = r###"{
+  "auth_endpoint": {
+    "command": "${auth}",
+    "args": [
+      "invoke"
+    ]
+  },
+  "account": "${account}",
+  "run_endpoint": {
+    "command": "${bin}/mrc-run",
+    "args": [
+      "invoke"
+    ]
+  },
+  "execution": {
+    "provider_continuation_window": 32,
+    "provider_continuation_bytes": 262144,
+    "settings": {
+      "model": "gpt-6.1-sol",
+      "instructions": "",
+      "reasoning_effort": "medium",
+      "reasoning_summary": "detailed",
+      "reasoning_context": "all_turns"
+    },
+    "turn_endpoint": {
+      "command": "${bin}/mrc-turn",
+      "args": [
+        "invoke"
+      ]
+    },
+    "execute_endpoint": {
+      "command": "${bin}/mrc-execute",
+      "args": [
+        "invoke"
+      ]
+    },
+    "runtime": {
+      "gate_sockets": {}
+    },
+    "request_timeout_seconds": 0,
+    "tool_timeout_seconds": 0
+  },
+  "launch_cwd": "${cwd}",
+  "recording": {
+    "state_endpoint": {
+      "command": "${bin}/mrc-state",
+      "args": [
+        "invoke"
+      ]
+    },
+    "database_path": "${history}",
+    "timeout_seconds": 30
+  },
+  "context": {
+    "endpoint": {
+      "command": "${bin}/mrc-context",
+      "args": [
+        "invoke"
+      ]
+    },
+    "policies": [],
+    "config": {
+      "state": {
+        "endpoint": {
+          "command": "${bin}/mrc-state",
+          "args": [
+            "invoke"
+          ]
+        },
+        "config": {
+          "database_path": "${history}"
+        }
+      },
+      "replay_format": "openai_responses_v1",
+      "budget_bytes": 8388608,
+      "max_source_bytes": 33554432,
+      "history_page_size": 100,
+      "max_history_interactions": 10000
+    }
+  }
+}
+"###;
+
 #[derive(Debug)]
 pub(super) struct SignInDeferred;
 impl std::fmt::Display for SignInDeferred {
@@ -117,7 +201,35 @@ pub fn account(bin: &Path, dir: &Path, setup: bool, title: &str) -> Result<Strin
     Ok(id)
 }
 pub fn bundled_profile() -> Result<Value> {
-    Ok(serde_json::from_str(include_str!("../runtime.json"))?)
+    Ok(serde_json::from_str(BUNDLED_PROFILE)?)
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+
+    #[test]
+    fn bundled_profile_expands_and_saved_override_remains_authoritative() {
+        let cfg = tempfile::tempdir().unwrap();
+        let bundled = bundled_profile().unwrap();
+        assert_eq!(profile(cfg.path()).unwrap(), bundled);
+        let expanded = expand(bundled.clone(), &json!({"bin":"/test/bin","account":"test-account"}));
+        assert_eq!(expanded["run_endpoint"]["command"], "/test/bin/mrc-run");
+        assert_eq!(expanded["account"], "test-account");
+
+        let path = cfg.path().join("runtime.json");
+        let mut custom = bundled.clone();
+        custom["execution"]["settings"]["model"] = json!("custom-model");
+        std::fs::write(&path, serde_json::to_vec(&custom).unwrap()).unwrap();
+        assert_eq!(profile(cfg.path()).unwrap(), custom);
+        assert_eq!(bundled_profile().unwrap(), bundled);
+
+        custom["execution"]["settings"]["model"] = json!("");
+        std::fs::write(&path, serde_json::to_vec(&custom).unwrap()).unwrap();
+        assert!(profile(cfg.path()).is_err());
+        std::fs::write(&path, "{").unwrap();
+        assert!(profile(cfg.path()).is_err());
+    }
 }
 
 pub fn profile(cfg: &Path) -> Result<Value> {

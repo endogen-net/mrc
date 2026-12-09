@@ -19,7 +19,7 @@ use tokio::{
 };
 use url::Url;
 
-const TEST_KEY: &[u8] = include_bytes!("../tests/fixtures/test-only-rsa.pem");
+const TEST_KEY: &[u8] = include_bytes!("../../../tests/components/auth/fixtures/test-only-rsa.pem");
 const REQUIRED: &str =
     "openid email profile offline_access resource.invoke chatgpt.tokens.use.direct";
 #[derive(Clone, Default)]
@@ -110,7 +110,7 @@ impl Mock {
                         let (code, body) = config.quota_reply.clone().unwrap();
                         status = code; body
                     } else if path == "/.well-known/jwks.json" {
-                        include_str!("../tests/fixtures/jwks.json").to_owned()
+                        include_str!("../../../tests/components/auth/fixtures/jwks.json").to_owned()
                     } else if path == "/.well-known/openid-configuration" {
                         json!({"issuer":base,"revocation_endpoint":format!("{base}/revoke")})
                             .to_string()

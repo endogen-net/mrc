@@ -18,3 +18,11 @@ unicode-width = "0.2"
 [profile.release]
 lto = "thin"
 strip = true
+
+[[test]]
+name = "cli"
+path = "../../tests/components/bubblepicker/cli.rs"
+
+[[test]]
+name = "terminal"
+path = "../../tests/components/bubblepicker/terminal.rs"

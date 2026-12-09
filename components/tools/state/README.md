@@ -104,7 +104,7 @@ services/configuration.
 cargo test --manifest-path components/tools/state/Cargo.toml --locked
 cargo test --manifest-path components/wire/Cargo.toml --locked
 # Build tools/state, state, runtime-gate, execute in debug, then:
-python3 components/tools/state/tests/acceptance.py
+python3 tests/components/tools/state/acceptance.py
 ```
 
 Acceptance uses private temporary storage and a private Gate; it seeds history

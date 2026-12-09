@@ -93,8 +93,8 @@ cargo test --manifest-path components/wire/Cargo.toml --test component_commands
 cargo test --manifest-path components/invocation/Cargo.toml --test client_commands
 MRC_TEST_STATE_BIN=/absolute/mrc-state cargo test --manifest-path components/invocation/Cargo.toml \
   --test client_commands real_state -- --ignored
-python3 components/invocation/tests/client_commands_ssh_check.py --state-bin /absolute/mrc-state
-python3 components/invocation/tests/client_commands_ssh_check.py --state-bin /absolute/mrc-state --cli-commands --goal-bin /absolute/mrc-goal
+python3 tests/components/invocation/client_commands_ssh_check.py --state-bin /absolute/mrc-state
+python3 tests/components/invocation/client_commands_ssh_check.py --state-bin /absolute/mrc-state --cli-commands --goal-bin /absolute/mrc-goal
 ```
 
 The last command starts and stops a private loopback SSH server with synthetic keys

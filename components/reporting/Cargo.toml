@@ -15,3 +15,11 @@ rusqlite = { version = "0.38", optional = true, features = ["bundled"] }
 
 [features]
 sqlite = ["dep:rusqlite"]
+
+[[example]]
+name = "failed_attempts"
+path = "../../tests/components/reporting/helpers/failed_attempts.rs"
+
+[[test]]
+name = "reporting"
+path = "../../tests/components/reporting/reporting.rs"

@@ -166,7 +166,7 @@ mod tests {
         let trace =
             mrc_discovery_protocol::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap();
         let payload: Value =
-            serde_json::from_str(include_str!("../tests/fixtures/account-data/usage.json"))
+            serde_json::from_str(include_str!("../../../tests/components/auth/fixtures/account-data/usage.json"))
                 .unwrap();
         let product = MachineProduct(component::Product {
             protocol: component::ComponentProtocol::Component,

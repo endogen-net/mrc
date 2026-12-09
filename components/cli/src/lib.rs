@@ -40,7 +40,7 @@ pub mod scratch;
 pub mod goal_commands;
 pub mod state_commands;
 #[cfg(test)]
-#[path = "../tests/common/mod.rs"]
+#[path = "../../../tests/components/cli/common/mod.rs"]
 mod test_discovery;
 pub mod live;
 pub mod live_discovery;
@@ -50,7 +50,6 @@ pub mod operator_terminal;
 pub mod progress;
 
 
-pub mod exec_stats;
 
 
 pub mod wizard;

@@ -81,7 +81,7 @@ interprets model success. Only Host owns draining and activity lifetime.
 ```sh
 cargo test --manifest-path components/tools/runtime/Cargo.toml
 # Build Host, Gate, Execute, tools/runtime and tools/queue into a common target directory:
-python3 components/tools/queue/tests/acceptance.py --bins /absolute/target/debug
+python3 tests/components/tools/queue/acceptance.py --bins /absolute/target/debug
 ```
 
 Acceptance uses private real Gate/Host processes and a deterministic Submit/control

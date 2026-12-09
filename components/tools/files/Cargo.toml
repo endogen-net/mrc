@@ -19,3 +19,15 @@ uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 tempfile = "3"
 jsonschema = { version = "0.33", default-features = false }
+
+[[test]]
+name = "execute"
+path = "../../../tests/components/tools/files/execute.rs"
+
+[[test]]
+name = "operations"
+path = "../../../tests/components/tools/files/operations.rs"
+
+[[test]]
+name = "protocol"
+path = "../../../tests/components/tools/files/protocol.rs"

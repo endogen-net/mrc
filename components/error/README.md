@@ -43,16 +43,16 @@ acceptance harness, build Error, Invocation's `mrc-observe`, and Reporting's
 `failed_attempts` example into one shared Cargo target directory, then run:
 
 ```sh
-python3 components/error/tests/error_chain.py /absolute/target/debug/mrc-error /absolute/target/debug/mrc-observe /absolute/target/debug/examples/failed_attempts
+python3 tests/components/error/error_chain.py /absolute/target/debug/mrc-error /absolute/target/debug/mrc-observe /absolute/target/debug/examples/failed_attempts
 ```
 
 Additional public acceptance harnesses, using only temporary synthetic resources:
 
 ```sh
-python3 components/error/tests/runtime_chain.py /absolute/target/debug
-python3 components/error/tests/retention_acceptance.py /absolute/target/debug
-python3 components/error/tests/runtime_boundaries.py /absolute/target/debug
-python3 components/error/tests/host_adapter_boundaries.py /absolute/target/debug
+python3 tests/components/error/runtime_chain.py /absolute/target/debug
+python3 tests/components/error/retention_acceptance.py /absolute/target/debug
+python3 tests/components/error/runtime_boundaries.py /absolute/target/debug
+python3 tests/components/error/host_adapter_boundaries.py /absolute/target/debug
 ```
 
 `runtime_boundaries.py` additionally requires current Turn and Runtime Gate binaries.

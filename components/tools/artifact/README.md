@@ -46,7 +46,7 @@ must remain explicit and are not automatically replayed. Settings and the tool
 catalog are frozen for a prepared interaction, so profile changes apply to future
 submissions, not a currently running model interaction.
 
-`components/run/tests/artifact_window.rs` exercises the unmodified default window across 34
+`tests/components/run/artifact_window.rs` exercises the unmodified default window across 34
 real command results, reads an older original through the model tool and private
 Gate, and verifies that the no-retrieval-tool case retains full results.
 

@@ -2,7 +2,6 @@
 resolver = "3"
 members = ["artifact", "automation", "broker", "context", "entry", "error", "execute", "files", "host", "knowledge", "management", "provider", "routing", "scratch", "session", "shell"]
 default-members = [".", "artifact", "automation", "broker", "context", "entry", "error", "execute", "files", "host", "knowledge", "management", "provider", "routing", "scratch", "session", "shell"]
-exclude = ["tests/fixture"]
 
 [package]
 name = "mrc-discovery-protocol"
@@ -36,3 +35,215 @@ mrc-wire-routing = { path = "routing" }
 mrc-wire-scratch = { path = "scratch" }
 mrc-wire-session = { path = "session" }
 mrc-wire-shell = { path = "shell" }
+
+[[example]]
+name = "schemas"
+path = "src/schema_export.rs"
+
+[[test]]
+name = "access_descriptions"
+path = "../../tests/components/wire/access_descriptions.rs"
+
+[[test]]
+name = "active_interfaces"
+path = "../../tests/components/wire/active_interfaces.rs"
+
+[[test]]
+name = "auth_interface"
+path = "../../tests/components/wire/auth_interface.rs"
+
+[[test]]
+name = "broker_collection"
+path = "../../tests/components/wire/broker_collection.rs"
+
+[[test]]
+name = "broker_receiver_count"
+path = "../../tests/components/wire/broker_receiver_count.rs"
+
+[[test]]
+name = "command_text"
+path = "../../tests/components/wire/command_text.rs"
+
+[[test]]
+name = "component_commands"
+path = "../../tests/components/wire/component_commands.rs"
+
+[[test]]
+name = "correlation"
+path = "../../tests/components/wire/correlation.rs"
+
+[[test]]
+name = "discovery"
+path = "../../tests/components/wire/discovery.rs"
+
+[[test]]
+name = "error_codes"
+path = "../../tests/components/wire/error_codes.rs"
+
+[[test]]
+name = "error_store_v1"
+path = "../../tests/components/wire/error_store_v1.rs"
+
+[[test]]
+name = "execute_interface"
+path = "../../tests/components/wire/execute_interface.rs"
+
+[[test]]
+name = "generated_schemas"
+path = "../../tests/components/wire/generated_schemas.rs"
+
+[[test]]
+name = "goal_interface"
+path = "../../tests/components/wire/goal_interface.rs"
+
+[[test]]
+name = "goal_paths"
+path = "../../tests/components/wire/goal_paths.rs"
+
+[[test]]
+name = "handoff"
+path = "../../tests/components/wire/handoff.rs"
+
+[[test]]
+name = "history_defaults"
+path = "../../tests/components/wire/history_defaults.rs"
+
+[[test]]
+name = "history_reader_usability"
+path = "../../tests/components/wire/history_reader_usability.rs"
+
+[[test]]
+name = "inline_tool_profiles"
+path = "../../tests/components/wire/inline_tool_profiles.rs"
+
+[[test]]
+name = "mailbox_binding"
+path = "../../tests/components/wire/mailbox_binding.rs"
+
+[[test]]
+name = "messages"
+path = "../../tests/components/wire/messages.rs"
+
+[[test]]
+name = "observation_summary"
+path = "../../tests/components/wire/observation_summary.rs"
+
+[[test]]
+name = "output_surfaces"
+path = "../../tests/components/wire/output_surfaces.rs"
+
+[[test]]
+name = "output_targets"
+path = "../../tests/components/wire/output_targets.rs"
+
+[[test]]
+name = "product_boundaries"
+path = "../../tests/components/wire/product_boundaries.rs"
+
+[[test]]
+name = "provider_endpoint"
+path = "../../tests/components/wire/provider_endpoint.rs"
+
+[[test]]
+name = "queue_collections"
+path = "../../tests/components/wire/queue_collections.rs"
+
+[[test]]
+name = "queue_interface"
+path = "../../tests/components/wire/queue_interface.rs"
+
+[[test]]
+name = "references"
+path = "../../tests/components/wire/references.rs"
+
+[[test]]
+name = "report_v2"
+path = "../../tests/components/wire/report_v2.rs"
+
+[[test]]
+name = "request_boundaries"
+path = "../../tests/components/wire/request_boundaries.rs"
+
+[[test]]
+name = "run_streaming"
+path = "../../tests/components/wire/run_streaming.rs"
+
+[[test]]
+name = "run_submission_origin"
+path = "../../tests/components/wire/run_submission_origin.rs"
+
+[[test]]
+name = "runtime_consolidation"
+path = "../../tests/components/wire/runtime_consolidation.rs"
+
+[[test]]
+name = "runtime_gate"
+path = "../../tests/components/wire/runtime_gate.rs"
+
+[[test]]
+name = "runtime_gate_budgets"
+path = "../../tests/components/wire/runtime_gate_budgets.rs"
+
+[[test]]
+name = "runtime_tool"
+path = "../../tests/components/wire/runtime_tool.rs"
+
+[[test]]
+name = "state_busy_timeout"
+path = "../../tests/components/wire/state_busy_timeout.rs"
+
+[[test]]
+name = "submission_interfaces"
+path = "../../tests/components/wire/submission_interfaces.rs"
+
+[[test]]
+name = "tool_broker"
+path = "../../tests/components/wire/tool_broker.rs"
+
+[[test]]
+name = "tool_error"
+path = "../../tests/components/wire/tool_error.rs"
+
+[[test]]
+name = "tool_goal_selection"
+path = "../../tests/components/wire/tool_goal_selection.rs"
+
+[[test]]
+name = "tool_host"
+path = "../../tests/components/wire/tool_host.rs"
+
+[[test]]
+name = "tool_output_encoding"
+path = "../../tests/components/wire/tool_output_encoding.rs"
+
+[[test]]
+name = "tool_rejections"
+path = "../../tests/components/wire/tool_rejections.rs"
+
+[[test]]
+name = "tool_state"
+path = "../../tests/components/wire/tool_state.rs"
+
+[[test]]
+name = "tools"
+path = "../../tests/components/wire/tools.rs"
+
+[[test]]
+name = "turn_interface"
+path = "../../tests/components/wire/turn_interface.rs"
+
+[[test]]
+name = "turn_streaming"
+path = "../../tests/components/wire/turn_streaming.rs"
+
+[[test]]
+name = "validation"
+path = "../../tests/components/wire/validation.rs"
+
+[[test]]
+name = "wizard_controls"
+path = "../../tests/components/wire/wizard_controls.rs"
+
+[[test]]
+name = "workdir"
+path = "../../tests/components/wire/workdir.rs"

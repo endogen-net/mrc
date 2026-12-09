@@ -274,7 +274,7 @@ mod numbering_tests {
  }
  #[test]
  fn recording_placement_checks_only_active_recording_callers() {
-  let example:Value=serde_json::from_str(include_str!("../examples/standalone.json")).unwrap();
+  let example:Value=serde_json::from_str(include_str!("../../../tests/components/submit/fixtures/standalone.json")).unwrap();
   let mut value=example["input"]["runtime"]["definition"].clone();
   value["run_endpoint"]["ssh"]=json!({"ssh_binary":"/usr/bin/ssh","config_file":"/dev/null","destination":"remote"});
   let remote_without_recording:api::RuntimeDefinition=serde_json::from_value(value.clone()).unwrap();

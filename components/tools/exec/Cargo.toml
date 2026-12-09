@@ -17,3 +17,23 @@ nix = { version = "0.30", features = ["signal", "process", "socket"] }
 uuid = { version = "1", features = ["v4"] }
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "activity"
+path = "../../../tests/components/tools/exec/activity.rs"
+
+[[test]]
+name = "channels"
+path = "../../../tests/components/tools/exec/channels.rs"
+
+[[test]]
+name = "cli"
+path = "../../../tests/components/tools/exec/cli.rs"
+
+[[test]]
+name = "discovery"
+path = "../../../tests/components/tools/exec/discovery.rs"
+
+[[test]]
+name = "trace"
+path = "../../../tests/components/tools/exec/trace.rs"

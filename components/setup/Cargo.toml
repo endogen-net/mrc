@@ -34,3 +34,23 @@ tempfile = "3"
 [[bin]]
 name = "mrc-setup"
 path = "src/main.rs"
+
+[[test]]
+name = "optional_queue"
+path = "../../tests/components/setup/optional_queue.rs"
+
+[[test]]
+name = "profile_protocol"
+path = "../../tests/components/setup/profile_protocol.rs"
+
+[[test]]
+name = "resources"
+path = "../../tests/components/setup/resources.rs"
+
+[[test]]
+name = "runtime_files"
+path = "../../tests/components/setup/runtime_files.rs"
+
+[[test]]
+name = "setup"
+path = "../../tests/components/setup/setup.rs"

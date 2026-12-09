@@ -18,3 +18,15 @@ uuid = { version = "1", features = ["v4"] }
 mrc-invocation = { path = "../invocation" }
 
 mrc-output = { path = "../output" }
+
+[[test]]
+name = "query"
+path = "../../tests/components/error/query.rs"
+
+[[test]]
+name = "queue_evidence"
+path = "../../tests/components/error/queue_evidence.rs"
+
+[[test]]
+name = "store"
+path = "../../tests/components/error/store.rs"

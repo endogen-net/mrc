@@ -1,7 +1,0 @@
-{
-  "ssh_binary": "/usr/bin/ssh",
-  "destination": "execute-host",
-  "config_file": "/home/me/.ssh/mrc.conf",
-  "control_path": "/run/user/1000/mrc/gate-export.ctl",
-  "remote_socket": "/run/user/1000/mrc/gate.sock"
-}

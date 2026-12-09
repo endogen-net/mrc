@@ -23,3 +23,47 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "actors"
+path = "../../tests/components/state/actors.rs"
+
+[[test]]
+name = "busy_timeout"
+path = "../../tests/components/state/busy_timeout.rs"
+
+[[test]]
+name = "goals"
+path = "../../tests/components/state/goals.rs"
+
+[[test]]
+name = "history_projection"
+path = "../../tests/components/state/history_projection.rs"
+
+[[test]]
+name = "interactions"
+path = "../../tests/components/state/interactions.rs"
+
+[[test]]
+name = "legacy_goals"
+path = "../../tests/components/state/legacy_goals.rs"
+
+[[test]]
+name = "legacy_queues"
+path = "../../tests/components/state/legacy_queues.rs"
+
+[[test]]
+name = "protocol"
+path = "../../tests/components/state/protocol.rs"
+
+[[test]]
+name = "runtime_migration"
+path = "../../tests/components/state/runtime_migration.rs"
+
+[[test]]
+name = "scopes"
+path = "../../tests/components/state/scopes.rs"
+
+[[test]]
+name = "trace"
+path = "../../tests/components/state/trace.rs"

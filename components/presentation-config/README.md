@@ -20,17 +20,19 @@ complement Markdown's existing roles without reinterpreting paths as links.
 
 ## Built-in Tokyo Nights
 
-Two palettes are embedded at compile time, with no exported personal file:
+The built-in palettes are Rust string constants in `src/lib.rs`, parsed by the
+same theme parser as personal overrides. They have no separate YAML source or
+installed files. The two Tokyo Nights choices are:
 
 - **Tokyo Nights** (`--theme tokyo-nights`), restores the
   recovered original palette: lavender body, blue headings, violet assistant
   labels, muted blue-gray reasoning/commentary, amber paths, and soft contextual
   runtime facts with non-bold labels and teal values. Warning/error diagnostics
-  use orange/shared red. `tokyo_nights()` applies `tokyo-nights.yaml` over ordinary
+  use orange/shared red. `tokyo_nights()` applies its internal palette over ordinary
   presentation defaults, just as the original personal file did; unspecified
   roles retain their original fallback rather than silently taking Bright rules.
 - **Tokyo Nights Bright** (`--theme tokyo-nights-bright`, `tokyo_nights_bright()`)
-  preserves the newer ordinary palette in `tokyo-nights-bright.yaml`: cyan paths,
+  preserves the newer ordinary palette: cyan paths,
   orange values, stronger violet labels/reasoning and cyan italic commentary.
   Like the other standalone palettes, it defines roles without default-role styling.
 
@@ -62,7 +64,7 @@ marker colour.
 The label is bold; the body is regular, without background or dimming. Silver
 Ash is otherwise neutral: its coloured user-message accent deliberately marks
 the draft-to-transcript transition. Values belong to the default theme and
-bundled theme YAML files, not CLI mode branches. Personal overrides can configure
+internal palette constants, not CLI mode branches. Personal overrides can configure
 the contexts independently:
 
 ```yaml

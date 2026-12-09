@@ -39,7 +39,6 @@ resources:
     socket_path: /run/user/1000/mrc/broker/control.sock
   cli:
     prompt_history_dir: /storage/existing/prompt-history.goals
-    exec_stats_path: /storage/existing/exec-stats.sqlite
 ```
 
 All path values are literal absolute paths. `paths.data`, `paths.state` and

@@ -26,3 +26,27 @@ uuid = { version = "1", features = ["v4"] }
 libc = "0.2"
 rusqlite = { version = "0.38", features = ["bundled"] }
 base64 = "0.22"
+
+[[test]]
+name = "channels"
+path = "../../tests/components/flow/channels.rs"
+
+[[test]]
+name = "control"
+path = "../../tests/components/flow/control.rs"
+
+[[test]]
+name = "driver"
+path = "../../tests/components/flow/driver.rs"
+
+[[test]]
+name = "protocol"
+path = "../../tests/components/flow/protocol.rs"
+
+[[test]]
+name = "run_endpoint"
+path = "../../tests/components/flow/run_endpoint.rs"
+
+[[test]]
+name = "tool_boundary"
+path = "../../tests/components/flow/tool_boundary.rs"

@@ -19,3 +19,11 @@ tree-sitter-rust = "=0.24.2"
 [dev-dependencies]
 tempfile = "3"
 jsonschema = { version = "0.33", default-features = false }
+
+[[test]]
+name = "execute"
+path = "../../../tests/components/tools/code/execute.rs"
+
+[[test]]
+name = "navigation"
+path = "../../../tests/components/tools/code/navigation.rs"

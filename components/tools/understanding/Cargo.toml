@@ -19,3 +19,19 @@ schemars = "1"
 
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "channels"
+path = "../../../tests/components/tools/understanding/channels.rs"
+
+[[test]]
+name = "composition"
+path = "../../../tests/components/tools/understanding/composition.rs"
+
+[[test]]
+name = "executable"
+path = "../../../tests/components/tools/understanding/executable.rs"
+
+[[test]]
+name = "storage_boundary"
+path = "../../../tests/components/tools/understanding/storage_boundary.rs"

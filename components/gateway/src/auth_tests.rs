@@ -205,7 +205,7 @@ fn opaque_interoperability_vector() {
         "ke3":auth::encode(&client.message.serialize()),
         "session_key_sha256_base64":auth::encode(&Sha256::digest(&client.session_key)),
     });
-    let expected: serde_json::Value = serde_json::from_str(include_str!("../tests/auth-v2.json")).unwrap();
+    let expected: serde_json::Value = serde_json::from_str(include_str!("../../../tests/components/gateway/fixtures/auth-v2.json")).unwrap();
     assert_eq!(vector, expected);
 }
 

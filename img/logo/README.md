@@ -30,7 +30,7 @@ The brighter variant is particularly suited to dark backgrounds. Its pale M has 
 
 ## Alternatives
 
-`alternatives/palettes.txt` records the exact colors and descriptions of the original twelve palette studies (01–12), together with the cyclic left-pillar rule. Recreate an alternative by recoloring the canonical SVG; duplicate SVG artwork is not stored. `alternatives/mrc-palette-studies.png` is the original numbered comparison sheet, retained byte-for-byte.
+[The alternatives README](alternatives/README.md) records the exact colors and descriptions of the original twelve palette studies (01–12), together with the cyclic left-pillar rule and the original numbered comparison sheet. Recreate an alternative by recoloring the canonical SVG; duplicate SVG artwork is not stored. The comparison image is retained byte-for-byte.
 
 ## Repository policy
 

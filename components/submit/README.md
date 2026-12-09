@@ -14,7 +14,8 @@ optional expected revision, or a complete explicit snapshot. It also contains a
 prompt, explicit account/model/effort/summary overrides and optional Run-owned
 carry-forward. `config` selects Setup, nonsecret Auth-default lookup, Consolidate,
 output mode and optional control mailbox. The common envelope supplies output targets.
-See `examples/standalone.json`; its absolute paths and account are placeholders.
+The [standalone contract-test fixture](../../tests/components/submit/fixtures/standalone.json)
+contains placeholder absolute paths and an account, not installation defaults.
 
 Each selected runtime/tool profile is read once through Setup. A stale captured revision rejects with
 `conflict` before transfer. Model and reasoning effort are selected independently: explicit submission override,
@@ -144,14 +145,14 @@ Viewer loss does not cancel the accepted host activity. Host restart is not dura
 recovery. `tests/transfer.rs` exercises synthetic exec, 512 KiB input, exact PID/exit,
 stale profile rejection and cancellation cleanup without a provider or daemon.
 
-The cross-owner synthetic check `python3 tests/ownership-check.py` (from the repository root) exercises real Goal, Setup, State, Context, Submit and Run with isolated stores and synthetic Auth/Turn. It verifies exact prompts, selection guards, Goal authority, carry-forward and prevention of model effects after a racing history append. Select a shared build directory with `--bin-dir`.
+The cross-owner synthetic check `python3 tests/integration/ownership-check.py` (from the repository root) exercises real Goal, Setup, State, Context, Submit and Run with isolated stores and synthetic Auth/Turn. It verifies exact prompts, selection guards, Goal authority, carry-forward and prevention of model effects after a racing history append. Select a shared build directory with `--bin-dir`.
 
 The optional provider check uses a real saved profile, Setup, Submit, Run, Turn,
 Execute and Exec with an HTTP/SSE simulator. Only Auth is a synthetic fixture;
 Host, State and VM provisioning are not exercised. With the named binaries built:
 
 ```sh
-python3 components/submit/tests/provider_endpoint_check.py \
+python3 tests/components/submit/provider_endpoint_check.py \
   --bin-dir "$HOME/.cache/mrc/target/debug" \
   --simulator-bin "$HOME/.cache/mrc/target/debug/mrc-model-simulator"
 ```
@@ -268,7 +269,7 @@ Execute, Gate and Gateway need no Goal-specific catalogue or execution path.
 Configuration values stay out of selection diagnostics and model instructions.
 
 Real executable regression without providers or live services:
-`python3 components/submit/tests/tool-profiles.py` (build debug Setup/Submit first).
+`python3 tests/components/submit/tool-profiles.py` (build debug Setup/Submit first).
 
 ## Goal-local inline profiles
 

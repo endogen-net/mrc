@@ -141,7 +141,7 @@ mod tests {
  #[test]
  fn caller_mapping_is_optional_strict_and_cannot_enable_a_disabled_archive(){
   use protocol::validation::Validate;
-  let base:serde_json::Value=serde_json::from_str(include_str!("../../setup/examples/runtime.json")).unwrap();
+  let base:serde_json::Value=serde_json::from_str(include_str!("../../../tests/components/setup/fixtures/runtime.json")).unwrap();
   let mut mapped=base.clone();mapped["error_socket"]=json!("/preparation/error.sock");mapped["caller_error_socket"]=json!("/caller/error.sock");
   let parsed:mrc_wire_session::submit::RuntimeDefinition=serde_json::from_value(mapped).unwrap();parsed.validate().unwrap();
   for value in [serde_json::Value::Null,json!("relative.sock"),json!("/bad\u{0}socket")]{
@@ -154,7 +154,7 @@ mod tests {
  }
  #[test]
  fn profile_selection_is_optional_strict_and_part_of_the_public_schema(){
-  let original:serde_json::Value=serde_json::from_str(include_str!("../../setup/examples/runtime.json")).unwrap();
+  let original:serde_json::Value=serde_json::from_str(include_str!("../../../tests/components/setup/fixtures/runtime.json")).unwrap();
   let absent:mrc_wire_session::submit::RuntimeDefinition=serde_json::from_value(original.clone()).unwrap();
   absent.validate().unwrap();assert!(absent.error_socket.is_none());
   for value in [json!("/private/error.sock"),json!("relative.sock"),serde_json::Value::Null,json!(42)]{

@@ -125,8 +125,9 @@ claiming uncertain effects; it is rejected before any operation is dispatched.
 Model arguments cannot inject a store path, endpoint, or actor. Worker/model
 interactions use the configured model identity, never a synthesized user identity.
 Direct non-tool callers supply `CLIENT_CONFIG` without Gate. See
-[client configuration](examples/client.json), [tool profile](examples/tools.json),
-and [Gate target](examples/gate.json).
+[client configuration](#client-configuration-example),
+[tool-profile fixture](../../tests/components/flow/fixtures/tools.json),
+and [Gate target](#gate-configuration-example).
 
 The worker endpoint must be local to Flow's database. Submit/Run/tool placements
 retain ordinary remote semantics. Host counts the worker and its sequential child
@@ -231,3 +232,79 @@ child request is checked against Flow's 4 MiB input bound before Host admission.
 The Flow executable adapter separately observes process exit and pipe EOF. If a
 launcher exits while a descendant retains its output pipe, settlement is bounded
 and reported uncertain rather than leaving the worker waiting indefinitely.
+
+## Client configuration example
+
+```json
+{
+  "database_path": "/home/me/.local/share/mrc/flows.sqlite",
+  "worker_endpoint": {
+    "command": "/usr/local/bin/mrc-flow",
+    "args": [
+      "invoke"
+    ]
+  },
+  "runtime": {
+    "host_socket_path": "/run/user/1000/mrc/host.sock",
+    "broker_socket_path": "/run/user/1000/mrc/broker.sock",
+    "submit_endpoint": {
+      "command": "/usr/local/bin/mrc-submit",
+      "args": [
+        "invoke"
+      ]
+    },
+    "submission": {
+      "setup_endpoint": {
+        "command": "/usr/local/bin/mrc-setup",
+        "args": [
+          "invoke"
+        ]
+      },
+      "auth_endpoint": {
+        "command": "/usr/local/bin/mrc-auth",
+        "args": [
+          "invoke"
+        ]
+      },
+      "consolidate_endpoint": {
+        "command": "/usr/local/bin/mrc-consolidate",
+        "args": [
+          "invoke"
+        ]
+      }
+    },
+    "runtime_directory": "/home/me/.config/mrc/runtime",
+    "tools": {
+      "type": "profiles",
+      "directory": "/home/me/.config/mrc/tools",
+      "profiles": [
+        {
+          "name": "default",
+          "expected_revision": null
+        }
+      ]
+    },
+    "actor_id": "flow-model",
+    "timeout_seconds": 10
+  }
+}
+```
+
+## Gate configuration example
+
+```json
+{
+  "socket_path": "/run/user/1000/mrc/gate.sock",
+  "targets": {
+    "flow": {
+      "command": "/usr/local/bin/mrc-flow",
+      "args": [
+        "invoke"
+      ],
+      "cwd": null
+    }
+  },
+  "max_connections": 16,
+  "max_timeout_seconds": 300
+}
+```

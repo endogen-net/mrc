@@ -29,3 +29,7 @@ path = "src/main.rs"
 [[bin]]
 name = "mrc-host-client"
 path = "src/client.rs"
+
+[[test]]
+name = "rejection"
+path = "../../../tests/components/tools/host/rejection.rs"

@@ -47,7 +47,8 @@ never starts/restarts services. Use coordinated Host clients: this adds **Host
 protocol v21**. Cron protocol and private store are format v2; earlier formats
 are rejected without migration. Omitted origin IDs mean unmarked Queue work.
 
-Adapt `examples/daemon.json` to the intended installation. Its runtime block is
+Configure the daemon for the intended installation using its current owner
+configuration contract (`mrc-crond describe --json` and `mrc-cron describe --json`). Its runtime block is
 ordinary runtime-client configuration, not a resolved runtime or live resources.
 The daemon's configured model ID is captured when an entry is created and stored
 with it. Model arguments cannot select user attribution, executables, databases,
@@ -143,7 +144,7 @@ For private executable acceptance, build cron, Host, Gate and Execute to one
 absolute `CARGO_TARGET_DIR`, then:
 
 ```sh
-python3 components/cron/tests/acceptance.py --bins "$CARGO_TARGET_DIR/debug"
+python3 tests/components/cron/acceptance.py --bins "$CARGO_TARGET_DIR/debug"
 ```
 
 The fixture uses private sockets/databases/XDG state and checks Gate-routed CRUD,
@@ -154,7 +155,7 @@ For focused public archive retrieval checks, build Cron, the Broker tools, Error
 and Invocation's `mrc-observe` into one target directory, then run:
 
 ```sh
-python3 -B components/error/tests/cron_broker_boundaries.py "$CARGO_TARGET_DIR/debug"
+python3 -B tests/components/error/cron_broker_boundaries.py "$CARGO_TARGET_DIR/debug"
 ```
 
 This uses private services and controlled Host/Broker peers, and retrieves evidence

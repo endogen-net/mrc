@@ -107,7 +107,7 @@ tool configuration are reused; tool profiles/routes are not changed automaticall
 There is no Host protocol or storage version change for this addition.
 
 Verification: `cargo test --manifest-path components/tools/host/Cargo.toml`, Wire tests,
-and `python3 components/tools/host/tests/steering.py --bins /absolute/private/bin`.
+and `python3 tests/components/tools/host/steering.py --bins /absolute/private/bin`.
 The acceptance test starts private Host/Gate processes and uses a deterministic
 mailbox-consumption fixture, not a provider/model interaction.
 
@@ -246,8 +246,8 @@ detached confirmation task; inspect from another activity/controller if needed.
 cargo test --locked --manifest-path components/tools/host/Cargo.toml
 cargo test --locked --manifest-path components/wire/Cargo.toml
 # Also build host/, runtime-gate/, and execute/ in debug, then:
-python3 tests/runtime-host.py
-sh tests/make-install.sh
+python3 tests/integration/runtime/runtime-host.py
+sh tests/installation/make-install.sh
 ```
 
 The acceptance harness uses private temporary sockets and actual Host, Gate,

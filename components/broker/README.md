@@ -217,12 +217,12 @@ forward setup. Gate callback exports and component invocation endpoints are
 separate concerns.
 
 To exercise export loss with a temporary Broker and synthetic SSH peers, run
-`python3 tests/broker-export-loss.py --broker /path/to/mrc-broker`.
+`python3 tests/components/broker/broker-export-loss.py --broker /path/to/mrc-broker`.
 
 An opt-in isolated real-SSH test (requires Python 3 on the remote) is:
 
 ```sh
-python3 tests/broker-routes.py --broker /path/to/mrc-broker \
+python3 tests/ssh/broker-routes.py --broker /path/to/mrc-broker \
   --submit /path/to/mrc-submit --ssh-config /path/to/ssh-config \
   --destination server1
 ```

@@ -179,10 +179,10 @@ cargo test --manifest-path components/wire/Cargo.toml --test tool_broker
 cargo test --manifest-path components/tools/broker/Cargo.toml
 cargo test --manifest-path components/broker/Cargo.toml
 # Build tools/broker, broker, runtime-gate and execute into one CARGO_TARGET_DIR:
-python3 components/tools/broker/tests/collection_reads.py --bins /absolute/target/debug
+python3 tests/components/tools/broker/collection_reads.py --bins /absolute/target/debug
 # After debug builds of Broker, Host, Gate, Execute (both binaries) and this tool:
-python3 tests/runtime-broker.py
-sh tests/make-install.sh
+python3 tests/integration/runtime/runtime-broker.py
+sh tests/installation/make-install.sh
 ```
 
 Acceptance uses isolated temporary services, including real Execute discovery,

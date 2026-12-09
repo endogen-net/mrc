@@ -116,8 +116,8 @@ cargo test --locked --manifest-path components/goal/Cargo.toml
 cargo test --locked --manifest-path components/tools/goal/Cargo.toml
 cargo test --locked --manifest-path components/wire/Cargo.toml --test goal_paths
 # With debug builds of Goal, tool, Execute/adapter and Gate:
-python3 tests/runtime-goal.py
-sh tests/make-install.sh
+python3 tests/integration/runtime/runtime-goal.py
+sh tests/installation/make-install.sh
 ```
 
 The real-process harness uses a temporary database and Gate/socket, performs CRUD,

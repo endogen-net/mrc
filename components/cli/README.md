@@ -26,7 +26,7 @@ Editable input and the immediate local submission echo retain their typing colou
 
 Run `mrc-cli init-config` to create the ordinary entry, then start `mrc-cli`. Select another instance with `mrc-cli --environment-config /absolute/path/to/config.yaml`. The selected file must exist and name absolute config, data and state directories. See [instance paths](../../docs/instance-paths.md).
 
-CLI preferences may follow the `paths` and `resources` mappings in the same file, or reside in the selected `paths.cli_preferences` file. Retained paths are concrete environment resources: `resources.cli.prompt_history_dir` and `resources.cli.exec_stats_path`. Statistics collection and the `exec_history` query share that selected database. Preferences may repeat those paths only when they agree. Legacy `prompt_history_path` is accepted only when its `.goals` directory agrees with the environment; there is no derived state-root fallback.
+CLI preferences may follow the `paths` and `resources` mappings in the same file, or reside in the selected `paths.cli_preferences` file. Prompt history uses the concrete environment resource `resources.cli.prompt_history_dir`. Preferences may repeat that path only when they agree. Legacy `prompt_history_path` is accepted only when its `.goals` directory agrees with the environment; there is no derived state-root fallback. The obsolete `exec_stats_path` preference and resource are ignored; existing statistics databases are not opened, migrated or deleted. After entry selection, emergency journaling uses the parent of the prompt-history directory rather than the retired statistics path.
 
 ### Environment navigation
 
@@ -79,7 +79,7 @@ disables that spelling alone. Ctrl-E retains end-of-line editing.
 
 ## UI commands
 
-Default command bindings live in `data/commands.yaml.in`. Shorthands with argument grammars use `src/ui_commands.rs`. They translate UI
+Default command bindings live in `src/aliases.rs`; built-in keybindings and vocabulary live in `src/config.rs` and `src/completion.rs`. Shorthands with argument grammars use `src/ui_commands.rs`. They translate UI
 syntax and the selected context into canonical requests, then use the same
 invocation and owner handlers as the full structured interface:
 
@@ -98,7 +98,7 @@ invocation and owner handlers as the full structured interface:
 /wizard [global|NAME|ID]
 /consolidate
 /last
-/stats [context|history|consolidation|run|turn|exec]
+/stats [context|history|consolidation|run|turn]
 /detach
 ```
 
@@ -251,8 +251,6 @@ Key targets use the same command line as the prompt. Flat key maps still apply i
 /cli measurement history
 /cli future_reasoning_set high
 /cli future_reasoning_reset
-/cli exec_snapshot
-/bin cli exec_history GOAL_ID
 /cli last_answer GOAL_ID
 /cli consolidate GOAL_ID
 /cli queue_append {"goal_id":"GOAL_ID","queue_id":"QUEUE_ID","prompt":"work"}
@@ -354,10 +352,14 @@ the same document for routing, target selection and the supported single-hop lim
 
 `measurement` returns the exact retained producer measurement (or absence), its
 source and timestamp. History/consolidation measurements describe the prepared
-snapshot, not fresh State totals. `exec_snapshot` is this UI's best-effort observed
-shell use; `exec_history` independently queries CLI's own explicitly selected
-statistics database and Goal. Missing storage remains distinct from corrupt
-storage; observation completeness is never invented. Retention remains 90 days.
+snapshot, not fresh State totals. Observation completeness is never invented.
+
+Shell-command counting and its separate statistics database have been removed.
+For occasional investigation, inspect retained tool requests in State history
+and their available artifacts instead of maintaining another derived store.
+This does not add an on-demand counter or promise complete historical coverage;
+submitted shell text is not proof that every command ran or succeeded. Producer
+measurements and execution-size reporting are independent and remain available.
 
 A plain prompt submits when idle and steers the active Run when one is selected.
 Immediately before handling a plain prompt, the CLI refreshes Host's coherent

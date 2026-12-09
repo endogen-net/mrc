@@ -558,7 +558,7 @@ impl c::ToolHost for ExecuteEndpoint {
 }
 
 #[cfg(test)]
-#[path="../../../tests/verification/test-support/error_isolation.rs"]
+#[path="../../../tests/support/error_isolation.rs"]
 mod error_isolation;
 
 #[cfg(test)]

@@ -1,0 +1,30 @@
+{
+  "include_patterns": [
+    "publication.json",
+    "README.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "NOTICE",
+    "Makefile",
+    "rust-toolchain.toml",
+    "components/**/src/**/*.rs",
+    "components/**/Cargo.toml",
+    "components/**/Cargo.lock",
+    "components/**/build.rs",
+    "components/**/README.md",
+    "tests/**/*.rs",
+    "tests/**/*.py",
+    "tests/**/*.sh",
+    "tests/**/Cargo.toml",
+    "tests/**/Cargo.lock",
+    "tests/**/build.rs",
+    "tests/**/Makefile",
+    "tests/**/README.md",
+    "tests/**/fixtures/**/*.json",
+    "tests/**/fixtures/**/*.pem",
+    "docs/**/*.md",
+    "img/**/*.svg",
+    "img/**/*.png",
+    "img/**/README.md"
+  ]
+}

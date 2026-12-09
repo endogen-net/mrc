@@ -126,10 +126,8 @@ enum Operation {
  Environments,
  /// Print effective layered key bindings without contacting services.
  Keybindings { #[arg(long)] json:bool },
- /// Describe CLI-owned independent and supported live observation contracts.
+ /// Describe CLI-owned supported live session capabilities.
  Describe { #[arg(long,required=true)] json:bool },
- /// One structured CLI-owned query on stdin; no Host or Goal service required.
- Invoke,
  /// Connect directly to the standalone wizard, without Host or Goal resolution.
  Wizard { #[arg(long)] binary:Option<PathBuf> },
  /// Commission a service-owned output exposure before registering/presenting it.
@@ -166,7 +164,7 @@ impl DeferredTurnStats {
   Ok(())
  }
 }
-struct Transcript {deferred_turn_stats:DeferredTurnStats,unit_active:bool,exec_stats:mrc_cli::exec_stats::ExecStats,execution_sizes:bool,progress:mrc_cli::progress::Progress,reattached:bool,carry:Option<run::CarryForward>,selected:Option<TraceId>,product_received:bool,settled_received:bool,diagnostics:bool,stats:mrc_cli::stats::Stats,text:mrc_cli::text::Text}
+struct Transcript {deferred_turn_stats:DeferredTurnStats,unit_active:bool,execution_sizes:bool,progress:mrc_cli::progress::Progress,reattached:bool,carry:Option<run::CarryForward>,selected:Option<TraceId>,product_received:bool,settled_received:bool,diagnostics:bool,stats:mrc_cli::stats::Stats,text:mrc_cli::text::Text}
 impl Transcript {
  fn turn_stats_boundary(&mut self,output:&mut Console,record:&Record)->Result<(),Failure>{
   if record.component!="mrc-run" || record.kind!=Kind::Data || record.surface!="progress" {return Ok(());}
@@ -214,7 +212,6 @@ impl Transcript {
  }
  fn record(&mut self,output:&mut Console,record:Record)->Result<(),Failure>{
   self.stats.record(&record);
-  self.exec_stats.record(&record);
   let Some(payload)=record.values.get("") else{return Ok(())};
   if record.component=="mrcd" && record.surface=="queue.stop" {
    let event:mrc_wire_host::host::QueueStopEvent=serde_json::from_value(payload.clone()).map_err(|_|fail())?;
@@ -361,19 +358,11 @@ async fn submit(options:&Options,goals:&Goals,current:&mut CurrentGoal,prompt:Op
   .map_err(|error|error.context("invocation_id",id).context("goal_id",&goal.id))?;
  if !matches!(reply,Reply::Submitted{invocation_id} if invocation_id==id){return Err(Failure::new("dependency_error",true).context("invocation_id",id).context("goal_id",&goal.id));}
  transcript.deferred_turn_stats=Default::default();
- transcript.reattached=false;transcript.selected=Some(id);transcript.stats.select(id);transcript.exec_stats.select(id,false);transcript.product_received=false;transcript.settled_received=false;if prompt.is_some(){transcript.carry=None;}
+ transcript.reattached=false;transcript.selected=Some(id);transcript.stats.select(id);transcript.product_received=false;transcript.settled_received=false;if prompt.is_some(){transcript.carry=None;}
  transcript.text.set_schema(None);transcript.text.defer_answer(true);
 
  if prompt.is_some() {transcript.progress=Default::default();}
  Ok(id)
-}
-fn save_exec_stats(goal:&goal::Goal,transcript:&Transcript,output:&mut Console,path:Option<&std::path::Path>)->Result<(),Failure>{
-     if let Some(path)=path {
-      if let Err(error)=mrc_cli::exec_stats::store::save(&path,&goal.id,&transcript.exec_stats) {
-       output.print(&format!("Could not save shell statistics: {}.\n",mrc_cli::input::safe(&error.to_string())))?;
-      }
-     } else {output.print("Could not save shell statistics: no user state directory.\n")?;}
- Ok(())
 }
 // Reconcile lifecycle through Host, not by guessing ownership from output.
 async fn recover(options:&Options,goal:&goal::Goal,transcript:&mut Transcript,output:&mut Console,active:&mut Option<TraceId>,ambiguous:&mut Vec<TraceId>)->Result<(),Failure>{
@@ -394,7 +383,7 @@ async fn apply_attachment(attachment:mrc_cli::attachment::Attachment,options:&Op
    let id=activity.invocation_id;
    let deferred=true; // An attachment may begin in the middle of an answer.
    *active=Some(id);ambiguous.clear();
-   transcript.progress=Default::default();if initial{transcript.progress.attached(false);}transcript.selected=Some(id);transcript.stats.select(id);transcript.exec_stats.select(id,true);transcript.reattached=initial;
+   transcript.progress=Default::default();if initial{transcript.progress.attached(false);}transcript.selected=Some(id);transcript.stats.select(id);transcript.reattached=initial;
    transcript.deferred_turn_stats=Default::default();
    transcript.product_received=false;transcript.settled_received=false;transcript.carry=None;
    // The authoritative format arrives from Run or State, never viewer preferences.
@@ -435,7 +424,6 @@ fn session_id(goal:&goal::Goal)->Result<&str,Failure>{
 }
 struct CurrentGoal {
  investigation_target:Option<String>,
- exec_stats_path:Option<std::path::PathBuf>,
  seen_activities:std::collections::VecDeque<TraceId>,
  goal:goal::Goal, viewer:Viewer, transcript:Transcript,
  active:Option<TraceId>, ambiguous:Vec<TraceId>,
@@ -488,7 +476,6 @@ impl CurrentGoal {
     Err(error)=>{error.observation();output.print("Could not refresh Goal command bindings. Use /cmd list to reload.\n")?;}
    }
   }
-  save_exec_stats(&self.goal,&self.transcript,output,self.exec_stats_path.as_deref())?;
   self.seen_activities.push_back(id);while self.seen_activities.len()>1024{self.seen_activities.pop_front();}
   self.transcript.deferred_turn_stats.flush(output,Some(id))?;
   self.completion=None;self.active=None;self.transcript.selected=None;self.transcript.reattached=false;
@@ -505,13 +492,12 @@ impl CurrentGoal {
      }
      let activity=successor.activity;
      self.transcript.stop_answer(output)?;
-     if self.transcript.selected.is_some(){save_exec_stats(&self.goal,&self.transcript,output,self.exec_stats_path.as_deref())?;}
      if let Some(id)=self.transcript.selected{self.seen_activities.push_back(id);}
      let id=activity.invocation_id;
      self.seen_activities.push_back(id);
      while self.seen_activities.len()>1024{self.seen_activities.pop_front();}
      self.active=Some(id);self.ambiguous.clear();self.completion=None;
-     self.transcript.progress=Default::default();self.transcript.selected=Some(id);self.transcript.stats.select(id);self.transcript.exec_stats.select(id,false);
+     self.transcript.progress=Default::default();self.transcript.selected=Some(id);self.transcript.stats.select(id);
      self.transcript.deferred_turn_stats=Default::default();
      self.transcript.reattached=false;self.transcript.product_received=false;self.transcript.settled_received=false;self.transcript.carry=None;
      // Run owns this interaction's effective format.
@@ -537,9 +523,9 @@ impl CurrentGoal {
   let goal=goals.associate(goal,options.host()?).await?;
   let attachment=mrc_cli::attachment::discover(options.host()?,session_id(&goal)?).await?;
   let viewer=Viewer::attach(options.host()?,options.broker.as_deref().ok_or_else(fail)?,&options.receiver,session_id(&goal)?,options.diagnostics).await?;
-  let mut transcript=Transcript{deferred_turn_stats:Default::default(),unit_active:false,exec_stats:Default::default(),execution_sizes:preferences.execution_sizes,progress:Default::default(),reattached:false,carry:None,selected:None,product_received:false,settled_received:false,diagnostics:options.diagnostics,stats:Default::default(),text:Default::default()};
+  let mut transcript=Transcript{deferred_turn_stats:Default::default(),unit_active:false,execution_sizes:preferences.execution_sizes,progress:Default::default(),reattached:false,carry:None,selected:None,product_received:false,settled_received:false,diagnostics:options.diagnostics,stats:Default::default(),text:Default::default()};
   transcript.text.configure_presentation(presentation);
-  Ok((Self{investigation_target:options.target_choice.first().cloned(),exec_stats_path:preferences.exec_stats_path(),seen_activities:Default::default(),goal,viewer,transcript,active:None,ambiguous:Vec::new(),completion:None,exit:0,cancelled:false,uncertain_exit:false},attachment))
+  Ok((Self{investigation_target:options.target_choice.first().cloned(),seen_activities:Default::default(),goal,viewer,transcript,active:None,ambiguous:Vec::new(),completion:None,exit:0,cancelled:false,uncertain_exit:false},attachment))
  }
 }
 async fn open_operator_terminal(options:&Options,prefs:&mrc_cli::config::Preferences,output:&mut Console)->Result<Option<mrc_cli::operator_terminal::Attachment>,Failure>{
@@ -551,7 +537,7 @@ async fn open_operator_terminal(options:&Options,prefs:&mrc_cli::config::Prefere
   Err(error)=>{error.observation();output.print("Operator terminal unavailable for this attachment.\n")?;Ok(None)}
  }
 }
-async fn poll_ui(consumer:Option<&mrc_cli::capabilities::Consumer>,ui:&mut mrc_cli::capabilities::Session,picker:&mut mrc_cli::picker::Interaction,output:&mut Console,stats:&mrc_cli::stats::Stats,exec:&mrc_cli::exec_stats::ExecStats)->Result<(),Failure>{
+async fn poll_ui(consumer:Option<&mrc_cli::capabilities::Consumer>,ui:&mut mrc_cli::capabilities::Session,picker:&mut mrc_cli::picker::Interaction,output:&mut Console,stats:&mrc_cli::stats::Stats)->Result<(),Failure>{
  if let Some(consumer)=consumer {
   for message in consumer.read().await?.into_iter().take(1) {
    consumer.acknowledge(message.submission_id).await?;
@@ -565,7 +551,7 @@ async fn poll_ui(consumer:Option<&mrc_cli::capabilities::Consumer>,ui:&mut mrc_c
      C::PickerOpen{candidates}=>{if ui.detaching(){return Err(Failure::new("session_failed",false));}serde_json::to_value(picker.open(candidates,output)?)},
      C::PickerStatus{picker_id}=>serde_json::to_value(picker.status(picker_id)?),
      C::PickerDismiss{picker_id}=>serde_json::to_value(picker.dismiss(picker_id)?),
-     command=>return ui.apply(command,stats,exec),
+     command=>return ui.apply(command,stats),
     };
     Ok(result.expect("owned picker result"))
    })();
@@ -594,7 +580,7 @@ async fn choose_candidates(options:&Options,output:&mut Console,current:&mut Cur
      PickerState::Pending{..}=>{},PickerState::Selected{id}=>return Ok(Some(id)),
      PickerState::Dismissed{}=>return Ok(None),PickerState::Failed{code}=>return Err(Failure::new(code.as_str(),false)),
     }
-    poll_ui(consumer,ui,picker,output,&current.transcript.stats,&current.transcript.exec_stats).await?;
+    poll_ui(consumer,ui,picker,output,&current.transcript.stats).await?;
    },
    record=current.viewer.events.recv()=>{
     match record {Some(Ok(record))=>current.record(options,output,record).await?,Some(Err(error))=>return Err(error),None=>return Err(Failure::new("session_failed",false))};
@@ -721,15 +707,6 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
    component_commands.bind_endpoint(owner,mrc_cli::component_commands::Commands::standard(component,component),config);
   }
   component_commands.bind_operation_config("submit","queue",serde_json::json!({"host_socket_path":options.host()?,"timeout_seconds":30}));
-  if let Some(path)=preferences.exec_stats_path() {
-   let binding:Result<(),Failure>=async {
-    let executable=options.executable()?;
-    let endpoint=runtime::endpoint(executable.to_str().ok_or_else(fail)?)?;
-    let commands=mrc_cli::component_commands::Commands::configured(endpoint,"mrc-cli");
-    component_commands.bind_endpoint("cli",commands,serde_json::json!({"database_path":path}));Ok(())
-   }.await;
-   if let Err(error)=binding{error.observation();output.print("CLI retained observation queries unavailable.\n")?;}
-  }
   component_commands.bind_endpoint("auth",mrc_cli::component_commands::Commands::standard("mrc-auth","auth"),serde_json::json!({"directory":options.entry().auth().map_err(|e|fail().native(e))?}));
   bind_state_commands(options,&current.goal,&mut component_commands,&mut output).await?;
   if let Some(i)=&options.installation {
@@ -852,7 +829,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
    },
    _=control_interval.tick(),if (consumer.is_some() || picker.active()) && !operator_ui.active()=>{
     picker.poll(&mut output).await?;
-    if picker.active(){poll_ui(consumer.as_ref(),&mut ui,&mut picker,&mut output,&current.transcript.stats,&current.transcript.exec_stats).await?;}
+    if picker.active(){poll_ui(consumer.as_ref(),&mut ui,&mut picker,&mut output,&current.transcript.stats).await?;}
     else if let Some(consumer)=consumer.as_ref(){
      if let Some(message)=consumer.read().await?.into_iter().next(){
       let operation=message.command["type"].as_str().ok_or_else(fail)?.to_owned();
@@ -1123,7 +1100,6 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
     if current.completion.is_none() && (inspected.is_none()||interrupted){
      output.print(if interrupted{"Host records the selected activity as interrupted; its outcome is unconfirmed.\n"}else{"The selected activity is no longer retained by Host; its outcome is unconfirmed.\n"})?;
      current.transcript.stop_answer(&mut output)?;
-     save_exec_stats(&current.goal,&current.transcript,&mut output,current.exec_stats_path.as_deref())?;
      current.completion=None;current.active=None;current.transcript.selected=None;
      if single {current.exit=1;break;}
      continue;
@@ -1201,8 +1177,8 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
  Ok(if transfer.is_some(){0}else{current.exit})
 }
 async fn run(mut options:Options,emergency:&mut mrc_emergency::Journal,transfer:&mut Option<mrc_cli::foreground::Transfer>)->Result<i32,Failure>{
- if matches!(options.command,Some(Operation::Describe{..}|Operation::Invoke)) {
-  return Ok(mrc_cli::capabilities::entry(matches!(options.command,Some(Operation::Describe{..}))).await);
+ if matches!(options.command,Some(Operation::Describe{..})) {
+  return Ok(mrc_cli::capabilities::describe().await);
  }
  if let Some(Operation::Wizard{binary:Some(binary)})=&options.command {
   return mrc_cli::wizard::session_selected(binary,options.wizard_tools_config.as_deref(),options.config_path.as_deref()).await;
@@ -1292,7 +1268,7 @@ async fn run(mut options:Options,emergency:&mut mrc_emergency::Journal,transfer:
   if let Some(pending)=registration {pending.publish().map_err(|e|fail().native(e))?;}
   return Ok(0);
  }
- *emergency=mrc_emergency::Journal::at_instance_state(mrc_emergency::Entry::MrcCli,env!("CARGO_PKG_VERSION"),entry.resource_path("cli.exec_stats_path").map_err(|e|fail().native(e))?.parent().ok_or_else(fail)?.to_owned());
+ *emergency=mrc_emergency::Journal::at_instance_state(mrc_emergency::Entry::MrcCli,env!("CARGO_PKG_VERSION"),entry.resource_path("cli.prompt_history_dir").map_err(|e|fail().native(e))?.parent().ok_or_else(fail)?.to_owned());
  if let Some(Operation::Wizard{..})=&options.command {
   let prefs=mrc_cli::config::preferences(&entry,&path).map_err(|e|fail().native_error(&e))?;
   if options.wizard_tools(&prefs).is_none() {
@@ -1361,7 +1337,7 @@ async fn run(mut options:Options,emergency:&mut mrc_emergency::Journal,transfer:
   return session(&options,&goal.id,true,None,emergency,transfer).await;
  }
  match options.command.as_ref().expect("explicit operation") {
-  Operation::InitConfig|Operation::Keybindings{..}|Operation::Environments|Operation::Describe{..}|Operation::Invoke=>unreachable!("handled before Host validation"),
+  Operation::InitConfig|Operation::Keybindings{..}|Operation::Environments|Operation::Describe{..}=>unreachable!("handled before Host validation"),
   Operation::Wizard{..}=>unreachable!("handled before Host validation"),
   Operation::Expose{target_id,export_id,config}=>{
    use std::io::Read;
@@ -1535,7 +1511,7 @@ mod tests {
  use super::*;
  use serde_json::{json,Value};
  fn transcript()->Transcript {
-  Transcript{deferred_turn_stats:Default::default(),unit_active:false,exec_stats:Default::default(),execution_sizes:true,progress:Default::default(),reattached:false,carry:None,selected:Some(client::trace()),product_received:false,settled_received:false,diagnostics:false,stats:Default::default(),text:Default::default()}
+  Transcript{deferred_turn_stats:Default::default(),unit_active:false,execution_sizes:true,progress:Default::default(),reattached:false,carry:None,selected:Some(client::trace()),product_received:false,settled_received:false,diagnostics:false,stats:Default::default(),text:Default::default()}
  }
  fn record(t:&Transcript,component:&str,kind:Kind,value:Value)->Record {
   serde_json::from_value(json!({"protocol":"mrc-output","version":2,"trace_id":t.selected.unwrap(),"timestamp_ms":1,"target_id":"cli.consolidations","component":component,"instance_id":"test","kind":kind,"surface":kind.name(),"values":{"":value}})).unwrap()

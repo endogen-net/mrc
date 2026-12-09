@@ -18,3 +18,15 @@ tokio = { version = "1", features = ["rt", "macros", "net", "time", "signal"] }
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["io-util"] }
+
+[[test]]
+name = "admission"
+path = "../../tests/components/model-simulator/admission.rs"
+
+[[test]]
+name = "entry"
+path = "../../tests/components/model-simulator/entry.rs"
+
+[[test]]
+name = "http_service"
+path = "../../tests/components/model-simulator/http_service.rs"

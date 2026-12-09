@@ -19,3 +19,27 @@ rustix = { version = "1", features = ["fs", "net", "event", "rand", "stdio"] }
 [dev-dependencies]
 rustix = { version = "1", features = ["pipe"] }
 tempfile = "3"
+
+[[test]]
+name = "cli"
+path = "../../tests/components/artifact/cli.rs"
+
+[[test]]
+name = "core"
+path = "../../tests/components/artifact/core.rs"
+
+[[test]]
+name = "discovery"
+path = "../../tests/components/artifact/discovery.rs"
+
+[[test]]
+name = "protocol"
+path = "../../tests/components/artifact/protocol.rs"
+
+[[test]]
+name = "tool"
+path = "../../tests/components/artifact/tool.rs"
+
+[[test]]
+name = "trace"
+path = "../../tests/components/artifact/trace.rs"

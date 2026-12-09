@@ -1,0 +1,14 @@
+[package]
+name = "mrc-wire-automation"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+mrc-discovery-protocol = { path = ".." }
+mrc-wire-host = { path = "../host" }
+mrc-wire-routing = { path = "../routing" }
+mrc-wire-session = { path = "../session" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+schemars = "1"

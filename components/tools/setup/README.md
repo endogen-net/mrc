@@ -168,8 +168,8 @@ proof of failure and never trigger automatic retries.
 cargo test --locked --manifest-path components/setup/Cargo.toml --test profile_protocol --test runtime_files
 cargo test --locked --manifest-path components/tools/setup/Cargo.toml
 # After debug builds of Setup, the tool, Execute/adapter, and Gate:
-python3 tests/runtime-setup.py
-sh tests/make-install.sh
+python3 tests/integration/runtime/runtime-setup.py
+sh tests/installation/make-install.sh
 ```
 
 The integration harness uses only temporary profiles, sockets and a temporary Gate

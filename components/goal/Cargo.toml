@@ -22,3 +22,11 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "configuration"
+path = "../../tests/components/goal/configuration.rs"
+
+[[test]]
+name = "goals"
+path = "../../tests/components/goal/goals.rs"

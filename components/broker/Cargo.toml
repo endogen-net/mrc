@@ -21,3 +21,7 @@ mrc-wire-host = { path = "../wire/host" }
 
 tempfile = "3"
 base64 = "0.22"
+
+[[test]]
+name = "collection"
+path = "../../tests/components/broker/collection.rs"

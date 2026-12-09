@@ -1,5 +1,5 @@
 //! JSON Schema projections, not a second hand-maintained contract.
-//! Regenerate checked-in discovery assets with `cargo run --example schemas`.
+//! Use these functions directly, or serialize their values for non-Rust consumers.
 use schemars::{JsonSchema, Schema};
 use serde_json::{Value, json};
 
@@ -28,16 +28,6 @@ pub fn output()->Value {generated::<crate::output::Record>()}
 pub fn observation()->Value {let mut schema=generated::<crate::output::Record>();schema["properties"]["kind"]=json!({"const":"diagnostic"});schema}
 pub fn discovery() -> Value { generated::<crate::Discovery>() }
 pub fn execution() -> Value { generated::<crate::execution::ExecutionContract>() }
-
-// Generated assets for callers that embed schema text. A regression compares
-// every asset against its Rust projection, so edits cannot silently diverge.
-pub const REQUEST: &str = include_str!("../schemas/request.json");
-pub const PRODUCT: &str = include_str!("../schemas/product.json");
-pub const MESSAGE: &str = include_str!("../schemas/message.json");
-pub const OUTPUT: &str = include_str!("../schemas/output.json");
-pub const OBSERVATION: &str = include_str!("../schemas/observation.json");
-pub const DISCOVERY: &str = include_str!("../schemas/discovery.json");
-pub const EXECUTION: &str = include_str!("../schemas/execution.json");
 
 /// Project an existing tagged operation/input enum into the public envelope.
 /// The operation discriminator is outside `input` on the executable protocol.

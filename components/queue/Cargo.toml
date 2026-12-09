@@ -19,3 +19,23 @@ uuid = { version = "1", features = ["v4"] }
 rusqlite = { version = "0.38", features = ["bundled"] }
 
 [dev-dependencies]
+
+[[test]]
+name = "channels"
+path = "../../tests/components/queue/channels.rs"
+
+[[test]]
+name = "collection_commands"
+path = "../../tests/components/queue/collection_commands.rs"
+
+[[test]]
+name = "migration"
+path = "../../tests/components/queue/migration.rs"
+
+[[test]]
+name = "submission_collections"
+path = "../../tests/components/queue/submission_collections.rs"
+
+[[test]]
+name = "submission_commands"
+path = "../../tests/components/queue/submission_commands.rs"

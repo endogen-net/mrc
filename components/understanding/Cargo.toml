@@ -20,3 +20,23 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "common"
+path = "../../tests/components/understanding/common.rs"
+
+[[test]]
+name = "composition"
+path = "../../tests/components/understanding/composition.rs"
+
+[[test]]
+name = "consolidation"
+path = "../../tests/components/understanding/consolidation.rs"
+
+[[test]]
+name = "protocol"
+path = "../../tests/components/understanding/protocol.rs"
+
+[[test]]
+name = "trace"
+path = "../../tests/components/understanding/trace.rs"

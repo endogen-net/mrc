@@ -9,7 +9,8 @@ Understanding publication. Build with
 `input` supplies scope and Goal instructions. `config` explicitly selects Context and
 its sources/policies, Run, tagged credentials, execution settings, optional cwd
 and common output targets. Understanding is required for this operation; it is not
-required for ordinary Run/Context work. See `examples/request.json` (placeholders).
+required for ordinary Run/Context work. The placeholder request used in contract
+tests is [here](../../tests/components/consolidate/fixtures/request.json).
 
 1. Ask Context for a captured read-only `conversation_v1` projection, including
    governing instructions, previous understanding and fixed history boundary.

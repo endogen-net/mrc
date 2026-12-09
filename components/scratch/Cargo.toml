@@ -18,3 +18,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "time"] }
 tokio-util = "0.7"
+
+[[test]]
+name = "forwarded_outcome"
+path = "../../tests/components/scratch/forwarded_outcome.rs"

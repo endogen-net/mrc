@@ -217,7 +217,7 @@ impl Context<'_> {
    C::PickerOpen{candidates}=>{if self.ui.detaching(){return Err(Failure::new("session_failed",false));}serde_json::to_value(self.picker.open(candidates,self.output)?)},
    C::PickerStatus{picker_id}=>serde_json::to_value(self.picker.status(picker_id)?),
    C::PickerDismiss{picker_id}=>serde_json::to_value(self.picker.dismiss(picker_id)?),
-   command=>return self.ui.apply(command,&self.current.transcript.stats,&self.current.transcript.exec_stats),
+   command=>return self.ui.apply(command,&self.current.transcript.stats),
   };
   Ok(result.expect("owned CLI result"))
  }

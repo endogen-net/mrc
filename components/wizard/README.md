@@ -12,6 +12,14 @@ Wizard uses component binaries beside its launcher, its own model settings in `r
 
 When upgrading from a bundled Wizard, finish active work and stop its services before publishing shared binaries. Preserve the registered config and retained data. If the existing registry names a launcher at another path, update the Wizard launcher path explicitly after checking the shared install. The installer retains existing user-selected registrations. The old private release can remain in place while saved custom profiles referencing it are migrated.
 
+## Internal instructions
+
+Fixed Wizard and Witch instructions live directly in their owning Rust modules,
+`src/runtime.rs` and `src/witch.rs`. Wizard's model-facing system description is
+also internal; public documentation is not an executable build input. These
+texts are product implementation, not separate Markdown resources to exchange
+or install.
+
 ## Default setup tool selection
 
 A new ordinary `default-custom` setup preserves Setup's resolved built-in
@@ -93,10 +101,10 @@ contract; fresh-entry defaults do not imply startup fallback behavior.
 
 ## Verification
 
-After building, run `python3 tests/witch-recovery.py build/release/bin` for the
+After building, run `python3 tests/components/wizard/witch-recovery.py build/release/bin` for the
 credential-free recovery and working registration checks. Supplying the matching
 `wizard-pack` as a second argument also checks private CLI attachment with fixture
-Auth. `tests/wizard-bundle.py` describes the superseded bundled-Wizard product;
+Auth. `tests/components/wizard/wizard-bundle.py` describes the superseded bundled-Wizard product;
 it is not acceptance of the current Witch/shared-Wizard architecture. Real account
 sign-in, model/tool interaction, Goal-local handoff and return need explicit native
 acceptance after the matching binaries are built and installed.

@@ -6,13 +6,22 @@ projections. Contains no sockets, publication workers, clocks, stores or orchest
 
 Use `codec::decode` / `codec::encode` and the named interface types at real
 boundaries. Owners validate operation semantics and effects. `describe --json`
-projects these definitions; checked-in schemas are reproducible assets:
+projects these definitions directly. Rust consumers use the owning library's
+types and schema functions; there are no checked-in generated schema assets.
+For standalone JSON files, export to an explicit output directory:
 
 ```sh
-cargo run --manifest-path components/wire/Cargo.toml --example schemas
+cargo run --manifest-path components/wire/Cargo.toml --example schemas -- /tmp/mrc-wire-schemas
 cargo test --manifest-path components/wire/Cargo.toml
-cargo test --manifest-path components/wire/tests/fixture/Cargo.toml
+cargo test --manifest-path tests/components/wire/fixture/Cargo.toml
 ```
+
+`schemas::{request, product, output, observation, discovery, execution}` and
+`report::schema()` return JSON values derived from the Rust definitions. These
+replace the former uppercase embedded-text constants; callers needing text can
+serialize the returned value. Other interface types expose their existing schema
+functions or use `schemas::generated::<T>()`. The export utility retains the same
+14 filenames and requires a destination rather than writing into the source tree.
 
 - `component`: common mrc-component/1 one-request and product envelopes.
 - `output`: target selections, result-delivery choice, framed mrc-output/2 records.
@@ -47,8 +56,8 @@ byte/OS bounds or duplicate-key rejection; the authoritative codecs enforce them
 Runtime transport is defined in src/interfaces/runtime_gate.rs (routes, protected
 binding, service/config/request/reply and adapter input), src/interfaces/ssh.rs
 (explicit export deployment data), and routing/src/tool_queue.rs. Wire owns no
-socket/SSH/process implementation. `cargo run --manifest-path components/wire/Cargo.toml
---example schemas` regenerates the checked-in assets. Tool descriptions preserve
+socket/SSH/process implementation. The export utility above uses the same Rust
+projections as native callers. Tool descriptions preserve
 optional runtime_target in the trusted catalog; Run projects only model-visible
 name/description/parameters. Endpoint discovery metadata is explicit launcher
 configuration, never inferred from an executable name.

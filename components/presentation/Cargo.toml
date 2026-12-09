@@ -14,3 +14,19 @@ pulldown-cmark = { version = "0.13", default-features = false }
 
 unicode-width = "0.2"
 unicode-segmentation = "1.12"
+
+[[test]]
+name = "labelled"
+path = "../../tests/components/presentation/labelled.rs"
+
+[[test]]
+name = "markdown"
+path = "../../tests/components/presentation/markdown.rs"
+
+[[test]]
+name = "markdown_theme"
+path = "../../tests/components/presentation/markdown_theme.rs"
+
+[[test]]
+name = "presentation"
+path = "../../tests/components/presentation/presentation.rs"

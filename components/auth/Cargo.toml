@@ -30,3 +30,31 @@ uuid = { version = "1", features = ["v4"] }
 zeroize = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
+
+[[test]]
+name = "cli"
+path = "../../tests/components/auth/cli.rs"
+
+[[test]]
+name = "discovery"
+path = "../../tests/components/auth/discovery.rs"
+
+[[test]]
+name = "error_socket"
+path = "../../tests/components/auth/error_socket.rs"
+
+[[test]]
+name = "framing"
+path = "../../tests/components/auth/framing.rs"
+
+[[test]]
+name = "input"
+path = "../../tests/components/auth/input.rs"
+
+[[test]]
+name = "reporting"
+path = "../../tests/components/auth/reporting.rs"
+
+[[test]]
+name = "trace"
+path = "../../tests/components/auth/trace.rs"

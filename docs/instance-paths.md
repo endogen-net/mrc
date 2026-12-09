@@ -41,7 +41,7 @@ resource path while moving only these small configuration documents.
 | Understanding convenience CLI | `understanding.database_path` |
 | Auth convenience CLI and local Submit/Run selection | `auth.directory` |
 | CLI Host / Broker | `host.socket_path`, `broker.socket_path` |
-| CLI prompt history / execution statistics | `cli.prompt_history_dir`, `cli.exec_stats_path` |
+| CLI prompt history | `cli.prompt_history_dir` |
 | CLI last selected Goal | `cli.last_goal_path` (when omitted, CLI uses per-entry navigation state under XDG state) |
 | CLI-owned operator Mailbox stderr | Optional `cli.error_socket` on the CLI host. A process-level Error selection takes precedence. |
 | Private Wizard | `wizard.state_dir`, State/Goal/Auth resources above, `host.units_path`, `host.queue_database_path`, `gate.socket_path`, `broker.directory` |

@@ -29,7 +29,7 @@ pub const DEFINITIONS: &[Definition] = &[
     Definition { name: "/wizard", usage: "/wizard [global|NAME|ID]", help: "Resume a Goal's Wizard or the independent global Wizard. /clear inside Wizard resets context, not logs." },
     Definition { name: "/consolidate", usage: "/consolidate", help: "Submit consolidation for the selected Goal. Acceptance is not completion." },
     Definition { name: "/last", usage: "/last", help: "Read the latest answer for the selected Goal." },
-    Definition { name: "/stats", usage: "/stats [context|history|consolidation|run|turn|exec]", help: "Read a retained UI observation; defaults to context, not live State totals." },
+    Definition { name: "/stats", usage: "/stats [context|history|consolidation|run|turn]", help: "Read a retained UI observation; defaults to context, not live State totals." },
     Definition { name: "/detach", usage: "/detach", help: "Detach this UI without cancelling admitted work." },
 ];
 
@@ -137,8 +137,8 @@ pub fn parse(text: &str, context: Context<'_>) -> Option<Result<Parsed, String>>
         "/wizard"=>Ok(local("wizard_open",json!({"goal":if arguments=="global" {Value::Null}else{selector(if arguments.is_empty(){context.goal}else{arguments})}}))),
         "/consolidate" if arguments.is_empty()=>Ok(local("consolidate",json!({"goal_id":context.goal}))),
         "/last" if arguments.is_empty()=>Ok(local("last_answer",json!({"goal_id":context.goal}))),
-        "/stats"=>Ok(if arguments=="exec" {local("exec_snapshot",json!({}))}
-            else {local("measurement",json!({"view":if arguments.is_empty(){"context"}else{arguments}}))}),
+        "/stats"=>
+            Ok(local("measurement",json!({"view":if arguments.is_empty(){"context"}else{arguments}}))),
         "/detach" if arguments.is_empty()=>Ok(local("detach",json!({}))),
         _=>usage(),
     };
@@ -177,7 +177,7 @@ mod tests {
             ("/last","cli","last_answer",json!({"goal_id":context().goal})),
             ("/stats","cli","measurement",json!({"view":"context"})),
             ("/stats history","cli","measurement",json!({"view":"history"})),
-            ("/stats exec","cli","exec_snapshot",json!({})),
+            ("/stats turn","cli","measurement",json!({"view":"turn"})),
             ("/detach","cli","detach",json!({})),
         ] {
             let r=request(text);assert_eq!((r.owner,r.operation,r.input),(owner,operation,input));
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn standard_shorthands_construct_valid_owner_inputs(){
         use protocol::validation::Validate;
-        for text in ["/goal","/goal -","/goal /projects/example","/future-reasoning","/future-reasoning high","/future-reasoning reset","/env","/env other","/wizard","/wizard global","/consolidate","/last","/stats","/stats history","/stats exec","/detach"] {
+        for text in ["/goal","/goal -","/goal /projects/example","/future-reasoning","/future-reasoning high","/future-reasoning reset","/env","/env other","/wizard","/wizard global","/consolidate","/last","/stats","/stats history","/stats turn","/detach"] {
             let r=request(text);let mut input=r.input;input["type"]=json!(r.operation);
             let command:mrc_wire_session::cli::LiveCommand=serde_json::from_value(input).unwrap();
             command.validate().unwrap();
@@ -200,6 +200,14 @@ mod tests {
         let r=request("/goals");let mut input=r.input;input["op"]=json!(r.operation);
         let command:mrc_wire_session::goal::Operation=serde_json::from_value(input).unwrap();
         command.validate().unwrap();
+    }
+    #[test]
+    fn shell_statistics_shortcut_has_no_owner_operation() {
+        assert!(!help(definition("/stats").unwrap()).contains("exec"));
+        let r = request("/stats exec");
+        assert_eq!(r.operation, "measurement");
+        let mut input = r.input; input["type"] = json!(r.operation);
+        assert!(serde_json::from_value::<mrc_wire_session::cli::LiveCommand>(input).is_err());
     }
     #[test]
     fn ui_does_not_validate_owner_values_or_require_advertised_support(){

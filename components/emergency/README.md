@@ -134,7 +134,7 @@ Tests: `cargo test --locked --manifest-path components/emergency/Cargo.toml`.
 
 ## Verification of application entries
 
-`tests/emergency_entries.py /absolute/target/debug` exercises the real Gate,
+`tests/installation/emergency_entries.py /absolute/target/debug` exercises the real Gate,
 Broker, Error and Wizard executables using private temporary state and
 listeners. It checks lock and bind failures, configuration/storage failures,
 component attribution, native errno, argument-value exclusion, journal failure,

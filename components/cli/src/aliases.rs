@@ -5,6 +5,32 @@ use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, io, path::Path};
 use crate::config::{MapMode,map_layers};
 
+// Fixed built-in definition; user overrides are loaded separately.
+const BUNDLED_COMMANDS: &str = r###"/cancel: {call: /bin host activity_cancel, input: {invocation_id: {from: active_invocation}}}
+/status: {call: /bin host session_execution, input: {session_id: {from: session_id}}}
+/account: {call: /bin auth account_query, input: {query: {source: identity}, account_id: {from: optional_argument}}}
+/quota: {call: /bin auth account_query, input: {query: {source: usage}, account_id: {from: optional_argument}}}
+/goals: {call: /bin goal goal_list, input: {limit: 100}}
+/last: {call: /cli last_answer, input: {goal_id: {from: goal_id}}}
+/consolidate: {call: /cli consolidate, input: {goal_id: {from: goal_id}}}
+/detach: {call: /cli detach}
+/goal: {builtin: /goal}
+/wizard: {builtin: /wizard}
+/env: {builtin: /env}
+/queue: {builtin: /queue}
+/q: {builtin: /queue}
+/future-reasoning: {builtin: /future-reasoning}
+/reasoning: {builtin: /reasoning}
+/steer: {builtin: /steer}
+/stats: {builtin: /stats}
+/target: {call: /cli target, input: {name: {from: optional_argument}}}
+/pause: {builtin: /pause}
+/resume: {builtin: /resume}
+/inspect: {builtin: /inspect}
+/scratch: {builtin: /scratch}
+/cmd: {builtin: /cmd}
+"###;
+
 struct CommandLayer { mode:MapMode, entries:MapFile }
 impl<'de> Deserialize<'de> for CommandLayer {
     fn deserialize<D:serde::Deserializer<'de>>(d:D)->Result<Self,D::Error> {
@@ -33,7 +59,7 @@ enum Binding {
 type MapFile = BTreeMap<String, Option<Binding>>;
 
 static DEFAULTS: std::sync::LazyLock<MapFile> = std::sync::LazyLock::new(|| {
-    serde_yaml::from_str(include_str!("../data/commands.yaml.in")).expect("bundled command aliases")
+    serde_yaml::from_str(BUNDLED_COMMANDS).expect("bundled command aliases")
 });
 pub struct Aliases(MapFile);
 impl Aliases {

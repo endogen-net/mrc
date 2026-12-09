@@ -6,6 +6,87 @@ use serde_json::{Value,json};
 use std::path::Path;
 use std::os::unix::fs::OpenOptionsExt;
 
+// Store definitions belong to the component, not exchangeable SQL files.
+const SCHEMA: &str = r#"CREATE TABLE scratch_text (
+    key INTEGER PRIMARY KEY,
+    value TEXT NOT NULL UNIQUE
+);
+CREATE TABLE scratch_versions (
+    seq INTEGER NOT NULL,
+    pad TEXT NOT NULL,
+    id INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    origin_run TEXT NOT NULL,
+    turn INTEGER NOT NULL,
+    call_id TEXT NOT NULL,
+    retired INTEGER NOT NULL,
+    title_key INTEGER NOT NULL REFERENCES scratch_text(key),
+    summary_key INTEGER NOT NULL REFERENCES scratch_text(key),
+    body_key INTEGER NOT NULL REFERENCES scratch_text(key),
+    PRIMARY KEY (pad, seq),
+    UNIQUE (pad, id, revision),
+    UNIQUE (pad, origin_run, call_id)
+);
+CREATE VIEW scratch_revision AS
+ SELECT r.seq,r.pad,r.id,r.revision,r.origin_run,r.turn,r.call_id,r.retired,
+        title.value AS title,summary.value AS summary,body.value AS body,
+        first.turn AS created_turn,first.origin_run AS created_run
+ FROM scratch_versions r
+ JOIN scratch_versions first ON first.pad=r.pad AND first.id=r.id AND first.revision=1
+ JOIN scratch_text title ON title.key=r.title_key
+ JOIN scratch_text summary ON summary.key=r.summary_key
+ JOIN scratch_text body ON body.key=r.body_key;
+CREATE VIEW scratch_current AS
+ SELECT r.* FROM scratch_revision r WHERE NOT EXISTS (
+   SELECT 1 FROM scratch_versions later WHERE later.pad=r.pad AND later.id=r.id AND later.revision>r.revision
+ );
+PRAGMA application_id=1297236819;
+PRAGMA user_version=1;
+"#;
+
+const PROGRESS_MIGRATION: &str = r#"-- Applied atomically with the first published progress revision in this store.
+ALTER TABLE scratch_versions ADD COLUMN progress_fields INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX scratch_progress_identity ON scratch_versions(pad)
+    WHERE progress_fields != 0 AND revision = 1;
+DROP VIEW scratch_current;
+DROP VIEW scratch_revision;
+CREATE VIEW scratch_revision AS
+ SELECT r.seq,r.pad,r.id,r.revision,r.origin_run,r.turn,r.call_id,r.retired,
+        title.value AS title,summary.value AS summary,body.value AS body,
+        first.turn AS created_turn,first.origin_run AS created_run,r.progress_fields
+ FROM scratch_versions r
+ JOIN scratch_versions first ON first.pad=r.pad AND first.id=r.id AND first.revision=1
+ JOIN scratch_text title ON title.key=r.title_key
+ JOIN scratch_text summary ON summary.key=r.summary_key
+ JOIN scratch_text body ON body.key=r.body_key;
+CREATE VIEW scratch_current AS
+ SELECT r.* FROM scratch_revision r WHERE NOT EXISTS (
+   SELECT 1 FROM scratch_versions later WHERE later.pad=r.pad AND later.id=r.id AND later.revision>r.revision
+ );
+PRAGMA user_version=2;
+"#;
+
+#[cfg(test)]
+mod schema_tests {
+    use super::{PROGRESS_MIGRATION, SCHEMA};
+
+    #[test]
+    fn internal_schema_and_progress_migration_preserve_notes() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(SCHEMA).unwrap();
+        assert_eq!(db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 1);
+        db.execute_batch("INSERT INTO scratch_text VALUES (1,'title'),(2,'summary'),(3,'body');
+            INSERT INTO scratch_versions VALUES (1,'run',1,1,'origin',1,'call',0,1,2,3);").unwrap();
+        db.execute_batch(PROGRESS_MIGRATION).unwrap();
+        assert_eq!(db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 2);
+        let note: (String, String, String, i64) = db.query_row(
+            "SELECT title,summary,body,progress_fields FROM scratch_current",
+            [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        ).unwrap();
+        assert_eq!(note, ("title".into(), "summary".into(), "body".into(), 0));
+    }
+}
+
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Args {
@@ -53,7 +134,7 @@ impl Store {
         if !path.is_absolute() || pad.is_empty() {return Err(Fault::binding());}
         let empty = || -> Result<Connection> {
             let db = Connection::open_in_memory()?.with_owner(ctx.clone());
-            db.execute_batch(include_str!("schema.sql"))?;
+            db.execute_batch(SCHEMA)?;
             Ok(db)
         };
         let db = if path.try_exists().map_err(|e| Fault::io(e,path))? {
@@ -86,7 +167,7 @@ impl Store {
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch("PRAGMA foreign_keys=ON")?;
         let tx=db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if !Self::initialized(&tx)? {tx.execute_batch(include_str!("schema.sql"))?;}
+        if !Self::initialized(&tx)? {tx.execute_batch(SCHEMA)?;}
         tx.commit()?;
         Ok(Self{db,pad:pad.into(),goal})
     }
@@ -171,7 +252,7 @@ impl Store {
 
         let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if tx.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))? == 1 {
-            tx.execute_batch(include_str!("progress.sql"))?;
+            tx.execute_batch(PROGRESS_MIGRATION)?;
         }
         let prior = tx.query_row(
             "SELECT * FROM scratch_revision WHERE pad=? AND origin_run=? AND call_id=?",

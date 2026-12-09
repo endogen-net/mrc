@@ -87,7 +87,7 @@ cargo build --manifest-path components/tools/error/Cargo.toml
 cargo build --manifest-path components/error/Cargo.toml
 cargo build --manifest-path components/runtime-gate/Cargo.toml
 cargo build --manifest-path components/execute/Cargo.toml
-python3 components/tools/error/tests/acceptance.py
+python3 tests/components/tools/error/acceptance.py
 ```
 
 Acceptance uses only temporary configuration, sockets, and a synthetic archive.

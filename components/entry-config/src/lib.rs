@@ -104,7 +104,7 @@ impl Entry {
             "flow":{"database_path":data.join("flows.sqlite")},
             "artifact":{"store_root":data.join("artifacts")},
             "auth":{"directory":data.join("auth")},
-            "cli":{"prompt_history_dir":state.join("prompt-history.goals"),"exec_stats_path":state.join("exec-stats.sqlite"),"last_goal_path":state.join("last-goal.json")},
+            "cli":{"prompt_history_dir":state.join("prompt-history.goals"),"last_goal_path":state.join("last-goal.json")},
             "host":{"socket_path":state.join("host/control.sock"),"queue_database_path":data.join("queue.sqlite"),"units_path":state.join("host/units.json")},
             "broker":{"socket_path":state.join("broker/control.sock"),"directory":state.join("broker")},
             "gate":{"socket_path":state.join("runtime-gate/control.sock"),"control_socket_path":state.join("runtime-gate/provision.sock")},

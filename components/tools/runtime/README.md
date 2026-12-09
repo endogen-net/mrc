@@ -82,7 +82,7 @@ The focused cross-adapter and real Run/Execute regression uses explicit rebuilt
 binaries, private settings/state directories and a synthetic Turn, not a provider:
 
 ```sh
-python3 components/tools/runtime/tests/tool_rejection_check.py --bin-dir /absolute/binary/directory
+python3 tests/components/tools/runtime/tool_rejection_check.py --bin-dir /absolute/binary/directory
 ```
 
 It requires Run, Execute, the Runtime/Broker clients and the Runtime, Queue,
@@ -114,7 +114,7 @@ The focused archive regression uses real private Error, Invocation, Host,
 Broker and Submit components, with a controlled public Host-socket fault proxy:
 
 ```sh
-python3 components/tools/runtime/tests/archive.py /absolute/binary/directory
+python3 tests/components/tools/runtime/archive.py /absolute/binary/directory
 ```
 
 It reconstructs failures through Error's public `list`, `get` and `read_raw`
@@ -298,7 +298,7 @@ for c in tools/runtime tools/host host broker runtime-gate execute; do
 done
 cargo test --locked --manifest-path components/tools/runtime/Cargo.toml
 cargo test --locked --manifest-path components/wire/Cargo.toml
-python3 components/tools/runtime/tests/acceptance.py --bins "$CARGO_TARGET_DIR/debug" -v
+python3 tests/components/tools/runtime/acceptance.py --bins "$CARGO_TARGET_DIR/debug" -v
 ```
 
 The acceptance harness uses private real Host/Broker/Gate/Execute processes and a

@@ -11,7 +11,7 @@ install -d -m 0700 /run/user/1000/mrc
 mrc-runtime-gate serve --config /absolute/gate.json
 ```
 
-See [local config](examples/local.json). Paths and target registration are explicit;
+See the [local configuration example](#local-configuration-example). Paths and target registration are explicit;
 no PATH search or shell command is used for dispatch. The local parent must exist,
 be owned by the service user and have no group/other permissions. The listener
 is 0600. An advisory lock excludes a second owner. Gate uses Invocation's shared
@@ -185,7 +185,7 @@ manually, but are not required for automatic runtime preparation.
 
 ## Explicit deployment OpenSSH exports
 
-Append entries like [export.json](examples/export.json) to the Gate config's
+Append entries like the [SSH export example](#ssh-export-entry-example) to the Gate config's
 `exports` array. `ssh_binary`, `destination`, `config_file`, `control_path`, and
 `remote_socket` are explicit trusted deployment configuration. Gate starts a
 foreground master for each export and owns its lifetime separately from calls.
@@ -217,12 +217,12 @@ never flow through Broker. See [Broker](../broker/README.md) for separate output
 exports with independently allocated producer addresses, and
 [Setup](../setup/README.md) for launching Execute remotely.
 
-Acceptance: `tests/runtime-gate.py --bin-dir /absolute/build/debug` uses actual
+Acceptance: `tests/integration/runtime/runtime-gate.py --bin-dir /absolute/build/debug` uses actual
 Unix sockets and the current v3 Gate/adapter contract. It checks opaque channels,
 correlation, explicit policy, natural waiting, post-exit settlement and no replay.
 Retired v1 Queue/Understanding/tool-domain cases are not compatibility requirements
 and are no longer part of this Gate-only harness; this is not full domain acceptance.
-`tests/runtime-gate-ssh.py` uses actual OpenSSH and two isolated chroot filesystems
+`tests/ssh/runtime-gate-ssh.py` uses actual OpenSSH and two isolated chroot filesystems
 on loopback. See the OpenSSH manuals for transport configuration.
 [ssh(1)](https://man.openbsd.org/ssh),
 [ssh_config(5)](https://man.openbsd.org/ssh_config),
@@ -232,7 +232,7 @@ Automatic provisioning acceptance (test-owned daemon, no installed service or
 profile changes):
 
 ```sh
-python3 tests/gate-routes.py --gate components/runtime-gate/target/debug/mrc-runtime-gate \
+python3 tests/ssh/gate-routes.py --gate components/runtime-gate/target/debug/mrc-runtime-gate \
   --submit components/submit/target/debug/mrc-submit
 # Add --ssh-config /absolute/config --destination server1 for real SSH.
 ```
@@ -247,3 +247,42 @@ mutable control operations (Ensure/Release); those remain control-listener-only.
 A ping never invokes a target or provisions an export. It proves protocol
 responsiveness only, not downstream availability. The shared client bounds each
 check to five seconds including connection and reply.
+
+## Local configuration example
+
+```json
+{
+  "socket_path": "/run/user/1000/mrc/gate.sock",
+  "targets": {
+    "runtime": {
+      "command": "/usr/local/bin/mrc-runtime-client",
+      "args": [
+        "invoke"
+      ],
+      "cwd": null
+    },
+    "understanding": {
+      "command": "/usr/local/bin/mrc-understanding",
+      "args": [
+        "invoke"
+      ],
+      "cwd": null
+    }
+  },
+  "max_connections": 8,
+  "exports": [],
+  "control_socket_path": "/run/user/1000/mrc/gate-control.sock"
+}
+```
+
+## SSH export entry example
+
+```json
+{
+  "ssh_binary": "/usr/bin/ssh",
+  "destination": "execute-host",
+  "config_file": "/home/me/.ssh/mrc.conf",
+  "control_path": "/run/user/1000/mrc/gate-export.ctl",
+  "remote_socket": "/run/user/1000/mrc/gate.sock"
+}
+```

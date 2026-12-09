@@ -1,17 +1,9 @@
-//! CLI-owned structured queries. No State/Host access or command-text parsing.
-use crate::{exec_stats::ExecStats, stats::Stats, failure::Failure};
+//! CLI-owned live capabilities. No State/Host access or command-text parsing.
+use crate::{stats::Stats, failure::Failure};
 use mrc_wire_session::cli as wire;
 use protocol::{interfaces::mailbox as m, validation::Validate};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-pub fn query(config: &wire::Config, command: wire::Command) -> Result<Value, Failure> {
-    config.validate().and_then(|_|command.validate()).map_err(|e|Failure::new("input_invalid",false).native_error(&e))?;
-    match command {
-        wire::Command::ExecHistory {goal_id} => crate::exec_stats::store::query(config.database_path.as_ref(), &goal_id)
-            .map(|value|serde_json::to_value(value).expect("owned query result"))
-            .map_err(|e|Failure::new("database_error",false).native_error(e.as_ref())),
-    }
-}
 /// The UI owns these ephemeral settings and its detach request. No Host/Run route
 /// is held here: changing future input cannot accidentally modify active work.
 #[derive(Default)]
@@ -28,11 +20,10 @@ impl Session {
         self.effort=effort;Ok(self.settings())
     }
     pub fn detach(&mut self)->wire::DetachRequested {self.detaching=true;wire::DetachRequested{detach_requested:true}}
-    pub fn apply(&mut self,command:wire::LiveCommand,stats:&Stats,exec:&ExecStats)->Result<Value,Failure>{
+    pub fn apply(&mut self,command:wire::LiveCommand,stats:&Stats)->Result<Value,Failure>{
         command.validate().map_err(|e|Failure::new("input_invalid",false).native_error(&e))?;
         let value=match command {
             wire::LiveCommand::Measurement{view}=>serde_json::to_value(stats.snapshot(view)),
-            wire::LiveCommand::ExecSnapshot{}=>serde_json::to_value(exec.snapshot()),
             wire::LiveCommand::FutureSettings{}=>serde_json::to_value(self.settings()),
             wire::LiveCommand::FutureReasoningSet{effort}=>serde_json::to_value(self.set_effort(Some(effort))?),
             wire::LiveCommand::FutureReasoningReset{}=>serde_json::to_value(self.set_effort(None)?),
@@ -45,53 +36,17 @@ impl Session {
     }
 }
 pub fn discovery() -> protocol::Discovery {
-    use protocol::execution::*;
-    let mut request = wire::request_schema();
-    // This observation endpoint has no optional publication transport.
-    for variant in request["oneOf"].as_array_mut().expect("owner requests") {
-        variant["properties"]["output_targets"] = json!({"type":"array","maxItems":0});
-        variant["properties"]["result_delivery"] = json!({"const":"stdout"});
-    }
     protocol::Discovery {
         discovery_version:protocol::DISCOVERY_VERSION,
-        component:protocol::Component {role:Some(protocol::ComponentRole::Adapter),id:"mrc-cli".into(),executable:"mrc-cli".into(),version:env!("CARGO_PKG_VERSION").into(),description:"CLI-owned retained observations; no inferred execution success".into()},
+        component:protocol::Component {role:Some(protocol::ComponentRole::Adapter),id:"mrc-cli".into(),executable:"mrc-cli".into(),version:env!("CARGO_PKG_VERSION").into(),description:"CLI-owned live session capabilities and producer measurements".into()},
         live_interfaces:vec![wire::live_description()],
-        contracts:vec![protocol::Contract {
-            owner:Some("cli".into()), id:"cli-observations".into(), version:1, invocation:vec!["invoke".into()],
-            transport:"json-lines".into(), max_input_bytes:wire::MAX_REQUEST as u64, max_output_bytes:Some(wire::MAX_RESPONSE as u64),
-            response:Some(wire::response_schema()), request,
-            configuration:protocol::schemas::generated::<wire::Config>(),configuration_location:"config".into(),
-            execution:Some(ExecutionContract {requests_per_process:1,
-                exits:Exits {success:0,production_failure:1,input_rejection:2,delivery_failure:3},
-                messages:ReportStream::new(),observations:None,
-                budgets:Budgets {required_delivery_ms:5000,cleanup_ms:None,optional_connect_ms:0,optional_write_ms:0,optional_buffer_bytes:1,
-                    lifecycle:json!({"query":"read-only; no database creation or mutation", "completion":"required stdout product and exit zero"})}}),
-        }],
+        contracts:vec![],
     }
 }
-pub async fn entry(describe: bool) -> i32 {
-    use tokio::io::{AsyncReadExt,AsyncBufReadExt,AsyncWriteExt};
-    let mut trace = None;
-    let mut request_id = None;
+pub async fn describe() -> i32 {
+    use tokio::io::AsyncWriteExt;
     let result:Result<(),Failure> = async {
-        let value = if describe { serde_json::to_value(discovery()).expect("discovery") } else {
-            let mut bytes = vec![];
-            tokio::io::BufReader::new(tokio::io::stdin()).take(wire::MAX_REQUEST as u64+1).read_until(b'\n',&mut bytes).await
-                .map_err(|e|Failure::new("input_invalid",false).native(e))?;
-            if bytes.last()!=Some(&b'\n') {return Err(Failure::new("input_invalid",false));}
-            let request:protocol::component::Request<Value,wire::Config> = protocol::codec::decode(&bytes,wire::MAX_REQUEST)
-                .map_err(|_|Failure::new("input_invalid",false))?;
-            if !request.output_targets.is_empty() || !request.result_delivery.is_stdout() { return Err(Failure::new("input_invalid",false)); }
-            trace=Some(request.trace_id); request_id=request.request_id.clone();
-            let mut input=request.input;
-            let object=input.as_object_mut().ok_or_else(||Failure::new("input_invalid",false))?;
-            if object.contains_key("operation") {return Err(Failure::new("input_invalid",false));}
-            object.insert("operation".into(), request.operation.into());
-            let command=serde_json::from_value(input).map_err(|_|Failure::new("input_invalid",false))?;
-            let result=query(&request.config,command)?;
-            serde_json::to_value(protocol::component::Product {protocol:protocol::component::ComponentProtocol::Component,
-                version:1,trace_id:request.trace_id,request_id:request.request_id,result}).expect("query product")
-        };
+        let value = discovery();
         let mut bytes=serde_json::to_vec(&value).expect("product");
         if bytes.len()>wire::MAX_RESPONSE {return Err(Failure::new("response_limit",false));}
         bytes.push(b'\n');
@@ -106,7 +61,7 @@ pub async fn entry(describe: bool) -> i32 {
         Err(error)=>{
             use protocol::message::ErrorOutcome;
             let (code,outcome)=match error.code.as_str() {"input_invalid"=>(2,ErrorOutcome::Rejected),"output_delivery_failed"=>(3,ErrorOutcome::DeliveryFailed),_=>(1,ErrorOutcome::Failed)};
-            let context=mrc_reporting::Reporter::new("mrc-cli",env!("CARGO_PKG_VERSION")).context(trace,request_id,None);
+            let context=mrc_reporting::Reporter::new("mrc-cli",env!("CARGO_PKG_VERSION")).context(None,None,None);
             if error.emit(&context,Some(outcome)).is_err(){3}else{code}
         }
     }

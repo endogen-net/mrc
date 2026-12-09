@@ -22,3 +22,15 @@ path = "src/main.rs"
 
 [dev-dependencies]
 mrc-wire-entry = { path = "../wire/entry" }
+
+[[test]]
+name = "discovery"
+path = "../../tests/components/mailbox/discovery.rs"
+
+[[test]]
+name = "outcomes"
+path = "../../tests/components/mailbox/outcomes.rs"
+
+[[test]]
+name = "service"
+path = "../../tests/components/mailbox/service.rs"

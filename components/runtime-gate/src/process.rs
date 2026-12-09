@@ -9,7 +9,7 @@ use serde_json::json;
 // Final stream settlement after direct-child exit, not an active-work budget.
 const POST_EXIT_DRAIN:Duration=Duration::from_secs(2);
 #[cfg(test)]
-#[path="../../../tests/verification/test-support/error_isolation.rs"]
+#[path="../../../tests/support/error_isolation.rs"]
 mod error_isolation;
 struct Capture<R>{reader:R,bytes:Vec<u8>,eof:bool,limit:usize,limited:bool}
 impl<R:AsyncRead+Unpin> Capture<R>{

@@ -21,3 +21,27 @@ serde = "=1.0.229"
 serde_json = "=1.0.151"
 libc = "=0.2.190"
 signal-hook-registry = "=1.4.8"
+
+[[test]]
+name = "entry"
+path = "../../tests/components/context/entry.rs"
+
+[[test]]
+name = "projection_contract"
+path = "../../tests/components/context/projection_contract.rs"
+
+[[test]]
+name = "source_failures"
+path = "../../tests/components/context/source_failures.rs"
+
+[[test]]
+name = "source_reads"
+path = "../../tests/components/context/source_reads.rs"
+
+[[test]]
+name = "state_only"
+path = "../../tests/components/context/state_only.rs"
+
+[[test]]
+name = "trace"
+path = "../../tests/components/context/trace.rs"

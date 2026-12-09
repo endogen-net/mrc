@@ -153,7 +153,7 @@ mod tests {
     }
     fn runtime() -> RuntimeDefinition {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let mut value: Value = serde_json::from_str(include_str!("../../examples/runtime.json")).unwrap();
+        let mut value: Value = serde_json::from_str(include_str!("../../../../tests/components/setup/fixtures/runtime.json")).unwrap();
         value["context"] = Value::Null;
         for (key, component) in [("auth_endpoint", "auth"), ("run_endpoint", "run")] {
             value[key] = json!({"command":test_binary(root, &format!("{component}/target/debug/mrc-{component}")),"args":["invoke"]});

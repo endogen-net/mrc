@@ -81,7 +81,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     fn execution()->RuntimeExecutionConfig {
-        serde_json::from_value::<mrc_wire_session::submit::RuntimeDefinition>(serde_json::from_str(include_str!("../../setup/examples/runtime.json")).unwrap()).unwrap().execution
+        serde_json::from_value::<mrc_wire_session::submit::RuntimeDefinition>(serde_json::from_str(include_str!("../../../tests/components/setup/fixtures/runtime.json")).unwrap()).unwrap().execution
     }
     #[tokio::test]
     async fn no_gate_needs_no_control_and_precancel_does_not_provision() {

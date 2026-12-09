@@ -27,3 +27,63 @@ zeroize = "1"
 base64 = "0.22"
 mrc-mailbox = { path = "../mailbox" }
 tempfile = "3"
+
+[[test]]
+name = "artifact_window"
+path = "../../tests/components/run/artifact_window.rs"
+
+[[test]]
+name = "context_prerequisite"
+path = "../../tests/components/run/context_prerequisite.rs"
+
+[[test]]
+name = "core"
+path = "../../tests/components/run/core.rs"
+
+[[test]]
+name = "credential_refresh"
+path = "../../tests/components/run/credential_refresh.rs"
+
+[[test]]
+name = "discovery"
+path = "../../tests/components/run/discovery.rs"
+
+[[test]]
+name = "files_recovery"
+path = "../../tests/components/run/files_recovery.rs"
+
+[[test]]
+name = "framing"
+path = "../../tests/components/run/framing.rs"
+
+[[test]]
+name = "natural_budgets"
+path = "../../tests/components/run/natural_budgets.rs"
+
+[[test]]
+name = "reasoning_transport"
+path = "../../tests/components/run/reasoning_transport.rs"
+
+[[test]]
+name = "recording"
+path = "../../tests/components/run/recording.rs"
+
+[[test]]
+name = "retry_credential_expiry"
+path = "../../tests/components/run/retry_credential_expiry.rs"
+
+[[test]]
+name = "steering"
+path = "../../tests/components/run/steering.rs"
+
+[[test]]
+name = "steering_transport"
+path = "../../tests/components/run/steering_transport.rs"
+
+[[test]]
+name = "streaming"
+path = "../../tests/components/run/streaming.rs"
+
+[[test]]
+name = "subprocess"
+path = "../../tests/components/run/subprocess.rs"

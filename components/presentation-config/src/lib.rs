@@ -251,28 +251,356 @@ fn bundled_theme(source: &str, name: &str) -> Options {
     Options { theme: parse_theme(source, empty).expect(name), ..Options::default() }
 }
 
+// Built-in palettes are implementation constants. Only personal overrides are files.
+const TOKYO_NIGHTS: &str = r##"# Tokyo Night — semantic foreground colors; terminal background stays unchanged.
+# More-specific rules follow general rules. Pending/empty headings stay gray.
+heading:
+  foreground: '#7aa2f7'
+  attributes: [bold]
+pending_heading:
+  foreground: '#565f89'
+  attributes: [bold]
+
+rules:
+  - role: body
+    style:
+      foreground: '#c0caf5'
+  - role: label
+    style:
+      foreground: '#bb9af7'
+  - role: marker
+    style:
+      foreground: '#7aa2f7'
+  - role: strong
+    style:
+      foreground: '#c0caf5'
+      attributes: [bold]
+  - role: emphasis
+    style:
+      foreground: '#bb9af7'
+      attributes: [italic]
+  - role: strike
+    style:
+      foreground: '#9aa5ce'
+      attributes: [strike]
+  - role: code
+    style:
+      foreground: '#9ece6a'
+  - role: quote
+    style:
+      foreground: '#9aa5ce'
+  - role: link
+    style:
+      foreground: '#7dcfff'
+      attributes: [underline]
+
+  # Message context changes body/label colors, not Markdown semantics.
+  - origin: user
+    role: body
+    style:
+      foreground: '#7dcfff'
+  - origin: user
+    role: label
+    style:
+      foreground: '#7dcfff'
+      attributes: [bold]
+  - origin: assistant
+    role: label
+    style:
+      foreground: '#bb9af7'
+      attributes: [bold]
+  - origin: assistant
+    purpose: reasoning
+    role: body
+    style:
+      foreground: '#9aa5ce'
+  - origin: assistant
+    purpose: commentary
+    role: body
+    style:
+      foreground: '#9aa5ce'
+  - origin: assistant
+    purpose: commentary
+    role: heading
+    ready: true
+    style:
+      foreground: '#bb9af7'
+
+  - purpose: status
+    role: body
+    style:
+      foreground: '#c0caf5'
+  - purpose: notice
+    role: body
+    style:
+      foreground: '#7aa2f7'
+  - origin: assistant
+    purpose: reasoning
+    role: label
+    style:
+      foreground: '#bb9af7'
+      bold: true
+  - origin: system
+    purpose: status
+    role: label
+    style:
+      foreground: '#7aa2f7'
+
+  # Successful run completion, separate from muted routine status.
+  - origin: system
+    purpose: success
+    style:
+      foreground: 10
+
+  # Warnings (including retries and handled operation rejections) use orange
+  # across labels and diagnostic fields, never the generic purple label.
+  - origin: system
+    purpose: warning
+    style:
+      foreground: '#ff9e64'
+      bold: false
+      dim: false
+
+  # Readable, soft Tokyo Night colors for append-only runtime facts.
+  - origin: system
+    purpose: status
+    style:
+      foreground: '#a9b1d6'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: label
+    style:
+      foreground: '#89a1c7'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: description
+    style:
+      foreground: '#a9b1d6'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: value
+    style:
+      foreground: '#86b9b0'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: unit
+    style:
+      foreground: '#9aabd0'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: metadata
+    style:
+      foreground: '#929bb8'
+      bold: false
+      dim: false
+  - origin: system
+    purpose: status
+    role: separator
+    style:
+      foreground: '#7986a5'
+      bold: false
+      dim: false
+
+  # Paths stand apart from numeric values, in answers and runtime diagnostics.
+  - role: path
+    style:
+      foreground: '#e0af68'
+      bold: false
+      dim: false
+
+  # Severity applies to whole diagnostics, including otherwise amber paths.
+  - {origin: system, purpose: result, style: {foreground: 11}}
+  - {purpose: warning, style: {foreground: '#ff9e64'}}
+  - {purpose: error, style: {foreground: '#f7768e'}}
+
+  # Keep the newer draft/received distinction while restoring the original palette.
+  - {origin: user, purpose: input, role: body, style: {foreground: default}}
+  - {origin: user, purpose: message, role: body, style: {foreground: '#7dcfff', bold: false, dim: false}}
+  - {origin: user, purpose: message, role: label, style: {foreground: '#7dcfff', bold: true, dim: false}}
+
+  - {origin: assistant, purpose: model_note, role: label, style: {foreground: '#7dcfff', bold: true}}
+  - {origin: assistant, purpose: model_note, role: body, style: {foreground: '#b9efff'}}
+"##;
+
+const TOKYO_NIGHTS_BRIGHT: &str = r##"# Tokyo Nights: cool ink, neon blue, violet, and sea-green accents.
+# Embedded at compile time. Leave the terminal canvas and typing foreground alone.
+heading: {foreground: '#7aa2f7', bold: true}
+pending_heading: {foreground: '#737aa2', italic: true}
+rules:
+  - {role: body, style: {foreground: '#c0caf5'}}
+  - {role: marker, style: {foreground: '#7aa2f7'}}
+  - {role: metadata, style: {foreground: '#9aa5ce'}}
+  - {role: label, style: {foreground: '#bb9af7', bold: true}}
+  - {role: value, style: {foreground: '#ff9e64'}}
+  - {role: unit, style: {foreground: '#9aa5ce'}}
+  - {role: separator, style: {foreground: '#737aa2'}}
+  - {role: path, style: {foreground: '#7dcfff'}}
+  - {role: code, style: {foreground: '#9ece6a'}}
+  - {role: quote, style: {foreground: '#9aa5ce', italic: true}}
+  - {role: link, style: {foreground: '#7dcfff', underline: true}}
+  - {role: emphasis, style: {foreground: '#bb9af7', italic: true}}
+  - {role: strong, style: {foreground: '#c0caf5', bold: true}}
+  - {role: strike, style: {foreground: '#9aa5ce', strikethrough: true}}
+  - {origin: user, purpose: input, role: body, style: {foreground: default}}
+  - {origin: user, purpose: message, style: {foreground: '#7dcfff'}}
+  - {purpose: commentary, role: body, style: {foreground: '#7dcfff', italic: true}}
+  - {purpose: reasoning, role: body, style: {foreground: '#bb9af7'}}
+  - {purpose: success, style: {foreground: '#9ece6a'}}
+  - {purpose: confirmation, role: label, style: {foreground: '#73daca', bold: true}}
+  - {purpose: progress, role: label, style: {foreground: '#7aa2f7', bold: true}}
+  - {purpose: error, style: {foreground: '#f7768e'}}
+  - {purpose: warning, style: {foreground: '#ff9e64'}}
+  - {origin: system, purpose: result, style: {foreground: '#e0af68'}}
+  - {purpose: error, role: label, style: {foreground: '#f7768e', background: '#321923', bold: true}}
+  - {purpose: warning, role: label, style: {foreground: '#ff9e64', bold: true}}
+  - {role: prompt, style: {foreground: '#e0af68', bold: true}}
+  - {role: completion, style: {foreground: '#1a1b26', background: '#7aa2f7'}}
+
+  - {origin: assistant, purpose: model_note, role: label, style: {foreground: '#73daca', bold: true}}
+  - {origin: assistant, purpose: model_note, role: body, style: {foreground: '#aaffeb'}}
+"##;
+
+const CHERRY_BLOSSOM: &str = r##"# Warm paper, flowering branches, tea leaves, and plum ink.
+heading: {foreground: '#ffb1ce', background: '#532440', bold: true}
+pending_heading: {foreground: '#d6afbc', italic: true}
+rules:
+  - {role: body, style: {foreground: '#ffe8de'}}
+  - {role: marker, style: {foreground: '#c58399'}}
+  - {role: metadata, style: {foreground: '#c8acb2'}}
+  - {role: label, style: {foreground: '#ffb1ce', bold: true}}
+  - {role: value, style: {foreground: '#ffd4a4'}}
+  - {role: unit, style: {foreground: '#ccb6a8'}}
+  - {role: separator, style: {foreground: '#a37487'}}
+  - {role: path, style: {foreground: '#c7dd9d'}}
+  - {role: code, style: {foreground: '#d4e7ad', background: '#29352b'}}
+  - {role: quote, style: {foreground: '#e2b7c6', italic: true}}
+  - {role: link, style: {foreground: '#ffcf95', underline: true}}
+  - {role: emphasis, style: {foreground: '#f5bcda', italic: true}}
+  - {role: strong, style: {foreground: '#fff0dc', bold: true}}
+  - {role: strike, style: {foreground: '#c0a6a8', strikethrough: true}}
+  - {origin: user, purpose: input, role: body, style: {foreground: '#ffd4dc'}}
+  - {origin: user, purpose: message, style: {foreground: '#7dcfff'}}
+  - {purpose: commentary, role: body, style: {foreground: '#dfbacd', italic: true}}
+  - {purpose: reasoning, role: body, style: {foreground: '#dbb9d8'}}
+  - {purpose: success, style: {foreground: '#d7efa8', background: '#334529'}}
+  - {purpose: confirmation, role: label, style: {foreground: '#daefa6', bold: true}}
+  - {purpose: progress, role: label, style: {foreground: '#ffdbb9', background: '#683745'}}
+  - {purpose: error, style: {foreground: '#f7768e'}}
+  - {purpose: warning, style: {foreground: '#ffe2a9'}}
+  - {origin: system, purpose: result, style: {foreground: '#ffe2a9'}}
+  - {purpose: error, role: label, style: {foreground: '#f7768e', background: '#321923', bold: true}}
+  - {purpose: warning, role: label, style: {foreground: '#ffe2a9', background: '#6e4930'}}
+  - {role: prompt, style: {foreground: '#ffe3eb', background: '#773652', bold: true}}
+  - {role: completion, style: {foreground: '#3a2633', background: '#f0acc3'}}
+
+  - {origin: assistant, purpose: model_note, role: label, style: {foreground: '#ffd4e5', background: '#683745', bold: true}}
+  - {origin: assistant, purpose: model_note, role: body, style: {foreground: '#ffe6f0'}}
+"##;
+
+const SILVER_ASH: &str = r##"# Silver Ash. Neutral text and white highlights; cyan received user messages.
+heading: {foreground: '#000000', background: '#ffffff', bold: true}
+pending_heading: {foreground: '#a8a8a8'}
+rules:
+  - {role: body, style: {foreground: '#dddddd'}}
+  - {role: description, style: {foreground: '#c4c4c4'}}
+  - {role: metadata, style: {foreground: '#a4a4a4'}}
+  - {role: marker, style: {foreground: '#a8a8a8'}}
+  - {role: separator, style: {foreground: '#969696'}}
+  - {role: label, style: {foreground: '#d8d8d8', bold: true}}
+  - {role: value, style: {foreground: '#f0f0f0'}}
+  - {role: unit, style: {foreground: '#b0b0b0'}}
+  - {role: code, style: {foreground: '#eeeeee'}}
+  - {role: path, style: {foreground: '#d6d6d6'}}
+  - {role: link, style: {foreground: '#eeeeee', underline: true}}
+  - {role: quote, style: {foreground: '#bdbdbd', italic: true}}
+  - {role: emphasis, style: {foreground: '#e8e8e8', italic: true}}
+  - {role: strong, style: {foreground: '#ffffff', bold: true}}
+  - {role: strike, style: {foreground: '#aaaaaa', strikethrough: true}}
+  - {origin: user, purpose: input, role: body, style: {foreground: '#f4f4f4'}}
+  - {origin: user, purpose: message, style: {foreground: '#7dcfff'}}
+  - {purpose: commentary, role: body, style: {foreground: '#c6c6c6'}}
+  - {purpose: reasoning, role: body, style: {foreground: '#ababab'}}
+  - {purpose: success, role: label, style: {foreground: '#eeeeee', bold: true}}
+  - {purpose: warning, style: {foreground: '#ffffff'}}
+  - {origin: system, purpose: result, style: {foreground: '#ffffff'}}
+  - {purpose: warning, role: label, style: {foreground: '#000000', background: '#ffffff', underline: true}}
+  - {purpose: error, style: {foreground: '#f7768e'}}
+  - {purpose: error, role: label, style: {foreground: '#f7768e', background: '#321923', bold: true}}
+  - {role: prompt, style: {foreground: '#ffffff', bold: true}}
+  - {role: completion, style: {foreground: '#000000', background: '#ffffff'}}
+
+  - {origin: assistant, purpose: model_note, role: label, style: {foreground: '#000000', background: '#ffffff', bold: true}}
+  - {origin: assistant, purpose: model_note, role: body, style: {foreground: '#ffffff'}}
+"##;
+
+const WITCH_HAZEL: &str = r##"# Winter bark, lichen and ribbons of yellow on charcoal.
+heading: {foreground: '#f2cc50', background: '#151813', bold: true}
+pending_heading: {foreground: '#a8b394', background: '#151813'}
+rules:
+  - {role: body, style: {foreground: '#eee9d9'}}
+  - {role: description, style: {foreground: '#cecdbb'}}
+  - {role: metadata, style: {foreground: '#a8b394'}}
+  - {role: marker, style: {foreground: '#a29b78'}}
+  - {role: separator, style: {foreground: '#979a85'}}
+  - {role: label, style: {foreground: '#ced8b5', bold: true}}
+  - {role: value, style: {foreground: '#f5e6b5'}}
+  - {role: unit, style: {foreground: '#b5bd9c'}}
+  - {role: code, style: {foreground: '#e5dcc5', background: '#292b23'}}
+  - {role: path, style: {foreground: '#bbd6b2'}}
+  - {role: link, style: {foreground: '#c4dbc7', underline: true}}
+  - {role: quote, style: {foreground: '#bfc7ac', italic: true}}
+  - {role: emphasis, style: {foreground: '#e7deb3', italic: true}}
+  - {role: strong, style: {foreground: '#fff7dd', bold: true}}
+  - {role: strike, style: {foreground: '#b3b19d', strikethrough: true}}
+  - {origin: user, purpose: input, role: body, style: {foreground: '#f2e2a9'}}
+  - {origin: user, purpose: message, style: {foreground: '#7dcfff'}}
+  - {purpose: commentary, role: body, style: {foreground: '#bfcaaf'}}
+  - {purpose: reasoning, role: body, style: {foreground: '#b6b9a7'}}
+  - {purpose: success, role: label, style: {foreground: '#b3d596', bold: true}}
+  - {purpose: warning, role: label, style: {foreground: '#ffbf6b', bold: true}}
+  - {purpose: warning, style: {foreground: '#ffbf6b'}}
+  - {origin: system, purpose: result, style: {foreground: '#ffbf6b'}}
+  - {purpose: error, style: {foreground: '#f7768e'}}
+  - {purpose: error, role: label, style: {foreground: '#f7768e', background: '#321923', bold: true}}
+  - {role: prompt, style: {foreground: '#ffdc54', bold: true}}
+  - {role: completion, style: {foreground: '#182018', background: '#c8d6aa'}}
+
+  - {origin: assistant, purpose: model_note, role: label, style: {foreground: '#ffdc54', bold: true}}
+  - {origin: assistant, purpose: model_note, role: body, style: {foreground: '#fff1ad'}}
+"##;
+
 pub fn tokyo_nights() -> Options {
     // The recovered original was an overlay on ordinary presentation defaults.
     let mut options = Options::default();
-    options.theme = parse_theme(include_str!("../tokyo-nights.yaml"), options.theme)
+    options.theme = parse_theme(TOKYO_NIGHTS, options.theme)
         .expect("bundled Tokyo Nights theme");
     options
 }
 
 pub fn tokyo_nights_bright() -> Options {
-    bundled_theme(include_str!("../tokyo-nights-bright.yaml"), "bundled Tokyo Nights Bright theme")
+    bundled_theme(TOKYO_NIGHTS_BRIGHT, "bundled Tokyo Nights Bright theme")
 }
 
 pub fn cherry_blossom() -> Options {
-    bundled_theme(include_str!("../cherry-blossom.yaml"), "bundled Cherry Blossom theme")
+    bundled_theme(CHERRY_BLOSSOM, "bundled Cherry Blossom theme")
 }
 
 pub fn silver_ash() -> Options {
-    bundled_theme(include_str!("../silver-ash.yaml"), "bundled Silver Ash theme")
+    bundled_theme(SILVER_ASH, "bundled Silver Ash theme")
 }
 
 pub fn witch_hazel() -> Options {
-    bundled_theme(include_str!("../witch-hazel.yaml"), "bundled Witch Hazel theme")
+    bundled_theme(WITCH_HAZEL, "bundled Witch Hazel theme")
 }
 
 pub fn load(dir: &Path) -> Result<Options, Error> {

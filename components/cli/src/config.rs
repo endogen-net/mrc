@@ -10,6 +10,36 @@ use std::{
     path::{Path, PathBuf},
 };
 
+// Fixed built-in definition; user overrides are loaded separately.
+const BUNDLED_KEYBINDINGS: &str = r###"all_modes:
+  ctrl+d: /cli detach
+  ctrl+c: /cli edit reset
+  esc: /cli command_mode
+  ctrl+g: /cli goal_choose
+  ctrl+w: /cli spawn wizard
+  f6: /env
+command:
+  ctrl+space: /cli goal_previous
+  ctrl+@: /cli goal_previous
+  r: /cli reasoning_mode
+  i: /cli insert_mode
+  k: /cli history_previous
+  j: /cli history_next
+insert:
+  ctrl+a: /cli edit home
+  ctrl+e: /cli edit end
+  ctrl+b: /cli edit left
+  ctrl+f: /cli edit right
+  ctrl+u: /cli edit clear
+  backspace: /cli edit backspace
+  delete: /cli edit delete
+  left: /cli edit left
+  right: /cli edit right
+  home: /cli edit home
+  end: /cli edit end
+  tab: /cli edit complete
+"###;
+
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
@@ -25,8 +55,9 @@ pub struct Preferences {
     pub prompt_history_path: Option<PathBuf>,
     #[serde(deserialize_with = "absolute_path")]
     pub prompt_history_dir: Option<PathBuf>,
-    #[serde(deserialize_with = "absolute_path")]
-    pub exec_stats_path: Option<PathBuf>,
+    /// Retired preference: consume without retaining it or opening a database.
+    #[serde(rename = "exec_stats_path")]
+    _retired_exec_stats_path: Option<serde::de::IgnoredAny>,
     /// Standalone wizard executable for foreground terminal handoff.
     pub wizard_binary: PathBuf,
     /// Trusted management-tool bindings passed explicitly to standalone Wizard.
@@ -42,7 +73,7 @@ impl Default for Preferences {
             error_socket: None,
             prompt_history_path: None,
             prompt_history_dir: None,
-            exec_stats_path: None,
+            _retired_exec_stats_path: None,
             terminal_requester_ssh: None, terminal_targets: Default::default(),
             execution_sizes: true,
             environment_switching: true,
@@ -63,9 +94,6 @@ impl Preferences {
     pub fn prompt_history_dir(&self) -> Option<PathBuf> {
         self.prompt_history_dir.clone()
     }
-    pub fn exec_stats_path(&self) -> Option<PathBuf> {
-        self.exec_stats_path.clone()
-    }
 }
 
 type Keys=HashMap<(KeyCode,KeyModifiers),Option<String>>;
@@ -78,7 +106,7 @@ struct Layer {mode:MapMode,all:Keys,insert:Keys,command:Keys}
 pub struct Bindings {layers:Vec<Layer>,goal:Keys,goal_command:Keys}
 impl Default for Bindings {
     fn default()->Self {
-        let defaults:Layer=serde_yaml::from_str(include_str!("../data/keybindings.yaml.in")).expect("bundled keybindings");
+        let defaults:Layer=serde_yaml::from_str(BUNDLED_KEYBINDINGS).expect("bundled keybindings");
         Self {layers:vec![defaults],goal:Keys::new(),goal_command:Keys::new()}
     }
 }
@@ -315,17 +343,14 @@ pub fn preferences(entry:&mrc_entry_config::Entry, path:&Path) -> Result<Prefere
         serde_yaml::from_value(serde_yaml::Value::Mapping(entry.preferences.clone())).map_err(|e|Error::native(Some(path),e))?
     };
     let history=entry.resource_path("cli.prompt_history_dir").map_err(|e|Error::native(Some(path),e))?;
-    let stats=entry.resource_path("cli.exec_stats_path").map_err(|e|Error::native(Some(path),e))?;
     let legacy_history=prefs.prompt_history_path.as_ref().map(|p|{
         let mut directory=p.as_os_str().to_os_string();directory.push(".goals");PathBuf::from(directory)
     });
     if legacy_history.as_ref().is_some_and(|p|p!=&history)
-        || prefs.prompt_history_dir.as_ref().is_some_and(|p|p!=&history)
-        || prefs.exec_stats_path.as_ref().is_some_and(|p|p!=&stats) {
+        || prefs.prompt_history_dir.as_ref().is_some_and(|p|p!=&history) {
         return Err(Error::validation(Some(path),"CLI preferences disagree with explicit environment resources.cli; migrate configuration before starting".into()));
     }
     prefs.prompt_history_dir=Some(history);
-    prefs.exec_stats_path=Some(stats);
     if entry.resources.get("cli").is_some_and(|cli| cli.get("error_socket").is_some()) {
         prefs.error_socket = Some(entry.resource_path("cli.error_socket").map_err(|e| Error::native(Some(path), e))?);
     }
@@ -492,31 +517,43 @@ mod tests {
         assert!(super::preferences(&entry, path).is_err());
     }
     #[test]
-    fn retained_state_paths_are_independent_and_optional() {
+    fn prompt_history_path_is_selected_without_statistics_resources() {
         let dir = tempfile::tempdir().unwrap();
         let history = dir.path().join("history/prompts.jsonl");
-        let stats = dir.path().join("stats/exec.sqlite");
         std::fs::write(dir.path().join("config.yaml"), format!(
-            "prompt_history_dir: {}\nexec_stats_path: {}\n", history.display(), stats.display()
+            "prompt_history_dir: {}\n", history.display()
         )).unwrap();
         let mut entry=mrc_entry_config::Entry::defaults(false).unwrap();
         entry.paths.cli_preferences=Some(dir.path().join("config.yaml"));
-        entry.resources.insert("cli".into(),serde_json::json!({"prompt_history_dir":history,"exec_stats_path":stats}));
+        entry.resources.insert("cli".into(),serde_json::json!({"prompt_history_dir":history}));
         let preferences=super::preferences(&entry,dir.path()).unwrap();
         assert_eq!(preferences.prompt_history_dir(),Some(history));
-        assert_eq!(preferences.exec_stats_path(),Some(stats));
-        for name in ["prompt_history_path", "prompt_history_dir", "exec_stats_path"] {
+        for name in ["prompt_history_path", "prompt_history_dir"] {
             for value in ["''", "relative/file", "~/file", "123", "[]"] {
                 assert!(serde_yaml::from_str::<Preferences>(&format!("{name}: {value}")).is_err());
             }
         }
     }
     #[test]
+    fn retired_shell_statistics_preference_is_ignored_without_storage_access() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        let database = dir.path().join("retired/exec.sqlite");
+        std::fs::write(&path, format!("exec_stats_path: {}\n", database.display())).unwrap();
+        let mut entry = mrc_entry_config::Entry::defaults(false).unwrap();
+        assert!(entry.resources["cli"].get("exec_stats_path").is_none());
+        entry.paths.cli_preferences = Some(path.clone());
+        super::preferences(&entry, &path).unwrap();
+        entry.resources.get_mut("cli").unwrap()["exec_stats_path"] = serde_json::json!("retired-relative-path");
+        super::preferences(&entry, &path).unwrap();
+        assert!(!database.parent().unwrap().exists());
+    }
+    #[test]
     fn environment_resources_are_required_and_preferences_cannot_select_other_stores() {
         let dir=tempfile::tempdir().unwrap();
         let mut entry=mrc_entry_config::Entry::defaults(false).unwrap();
         entry.paths.cli_preferences=Some(dir.path().join("config.yaml"));
-        std::fs::write(dir.path().join("config.yaml"),"exec_stats_path: /different.sqlite\n").unwrap();
+        std::fs::write(dir.path().join("config.yaml"),"prompt_history_dir: /different/history\n").unwrap();
         assert!(super::preferences(&entry,dir.path()).unwrap_err().to_string().contains("disagree"));
         std::fs::write(dir.path().join("config.yaml"),"{}\n").unwrap();
         entry.resources.remove("cli");

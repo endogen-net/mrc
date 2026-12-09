@@ -46,10 +46,10 @@ not added to the production install list. Using the default component-local targ
 
 ```sh
 components/model-simulator/target/debug/mrc-model-simulator validate \
-  --scenario components/model-simulator/scenarios/tool-round-trip.json
+  --scenario tests/components/model-simulator/fixtures/tool-round-trip.json
 
 components/model-simulator/target/debug/mrc-model-simulator serve \
-  --scenario components/model-simulator/scenarios/tool-round-trip.json \
+  --scenario tests/components/model-simulator/fixtures/tool-round-trip.json \
   --evidence /tmp/tool-round-trip-evidence.jsonl \
   --listen 127.0.0.1:8089
 ```
@@ -165,7 +165,7 @@ It does **not** execute a tool or test Host, Run, State or the VM installation.
 No MRC dependency is added to the simulator build or its default test suite.
 
 ```sh
-python3 components/model-simulator/tests/turn_interop.py \
+python3 tests/components/model-simulator/turn_interop.py \
   --simulator-bin /absolute/path/to/mrc-model-simulator \
   --turn-bin /absolute/path/to/mrc-turn
 ```

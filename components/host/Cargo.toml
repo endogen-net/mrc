@@ -37,3 +37,19 @@ base64 = "0.22"
 [[bin]]
 name = "mrcd"
 path = "src/main.rs"
+
+[[test]]
+name = "emergency_entry"
+path = "../../tests/components/host/emergency_entry.rs"
+
+[[test]]
+name = "prepared_retention"
+path = "../../tests/components/host/prepared_retention.rs"
+
+[[test]]
+name = "queue_default"
+path = "../../tests/components/host/queue_default.rs"
+
+[[test]]
+name = "retention_failure"
+path = "../../tests/components/host/retention_failure.rs"
