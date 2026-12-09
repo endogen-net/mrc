@@ -9,6 +9,10 @@ mrc-reporting = { path = "../reporting" }
 mrc-invocation = { path = "../invocation", features = ["forward"] }
 mrc-output = { path = "../output" }
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-context = { path = "../wire/context" }
+mrc-wire-knowledge = { path = "../wire/knowledge" }
+mrc-wire-provider = { path = "../wire/provider" }
+mrc-wire-session = { path = "../wire/session" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }

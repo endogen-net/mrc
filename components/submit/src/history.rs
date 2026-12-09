@@ -1,6 +1,8 @@
 //! Match Context references to the selected State tool family before Run takes ownership.
 use crate::adapter::Failure;
-use protocol::interfaces::{context, submit as api, turn};
+use mrc_wire_context::context;
+use mrc_wire_session::submit as api;
+use mrc_wire_provider::turn;
 use serde_json::json;
 
 pub(super) fn select(

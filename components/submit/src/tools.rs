@@ -1,5 +1,6 @@
 //! Submit owns composition. Setup remains the only saved-profile reader.
-use protocol::{TraceId,interfaces::{submit as api,setup,invocation::Endpoint},output::Target};
+use protocol::{TraceId, interfaces::invocation::Endpoint, output::Target};
+use mrc_wire_session::{submit as api, setup};
 use api::ToolComposition as Composition;
 use std::collections::BTreeMap;
 use tokio_util::sync::CancellationToken;

@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{interfaces::{wizard_live as w,wizard as attachment},validation::Validate};
+use mrc_wire_entry::{wizard_live as w, wizard as attachment};
+use mrc_discovery_protocol::validation::Validate;
 use serde_json::json;
 #[test]
 fn wizard_semantics_are_owner_reply_commands_not_attachment_messages(){

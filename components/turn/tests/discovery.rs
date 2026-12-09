@@ -188,11 +188,11 @@ fn discovery_is_one_complete_wire_advertisement_without_operation_effects() {
         assert!(!codes.contains(&serde_json::json!("fixture_failed")));
         assert!(!codes.contains(&serde_json::json!("input_framing_failed")));
         assert!(contract.response.as_ref().unwrap()["properties"].get("status").is_none());
-        let mut authoritative = protocol::interfaces::turn::request_schema();
+        let mut authoritative = mrc_wire_provider::turn::request_schema();
         authoritative["$schema"] =
             serde_json::json!("https://json-schema.org/draft/2020-12/schema");
         assert_eq!(contract.request, authoritative);
-        let mut configuration = protocol::interfaces::turn::configuration_schema();
+        let mut configuration = mrc_wire_provider::turn::configuration_schema();
         configuration["$schema"] =
             serde_json::json!("https://json-schema.org/draft/2020-12/schema");
         assert_eq!(contract.configuration, configuration);

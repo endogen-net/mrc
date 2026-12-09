@@ -1,5 +1,6 @@
 //! Host composition adapter. Queue storage and forwarding belong to Mailbox.
-use protocol::{TraceId,interfaces::{host::Reply,mailbox as wire}};
+use protocol::{TraceId, interfaces::mailbox as wire};
+use mrc_wire_host::host::Reply;
 #[derive(Clone)] pub(crate) struct Mailbox {client:mrc_mailbox::client::Client,id:TraceId,pub mailbox_id:wire::Reference,pub set_id:wire::Reference}
 impl Mailbox {
  pub fn allocate(client:mrc_mailbox::client::Client,id:TraceId)->Result<Self,Reply>{

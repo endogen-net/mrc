@@ -2,7 +2,8 @@
 //! A separate Host invocation owns the socket readers. The model tool is one-shot.
 use futures_util::{StreamExt, stream};
 use mrc_cli::client;
-use protocol::{TraceId, interfaces::host, output::Record, tools::Request};
+use protocol::{TraceId, output::Record, tools::Request};
+use mrc_wire_host::host;
 use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

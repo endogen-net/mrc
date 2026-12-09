@@ -55,8 +55,8 @@ impl Stats {
             (record.timestamp_ms, value.clone()),
         );
     }
-    pub fn snapshot(&self, view: protocol::interfaces::cli::Measurement) -> protocol::interfaces::cli::MeasurementSnapshot {
-        use protocol::interfaces::cli::{Measurement, MeasurementSnapshot};
+    pub fn snapshot(&self, view: mrc_wire_session::cli::Measurement) -> mrc_wire_session::cli::MeasurementSnapshot {
+        use mrc_wire_session::cli::{Measurement, MeasurementSnapshot};
         let (component, surface, section) = match view {
             Measurement::Context => ("mrc-context", "context.stats", None),
             Measurement::History => ("mrc-context", "context.stats", Some("history")),
@@ -71,8 +71,8 @@ impl Stats {
             observation_complete:false }
     }
     /// Local views of owner-produced snapshots; never a fresh State query.
-    pub fn render_view(&self,view:protocol::interfaces::cli::Measurement,columns:usize)->Option<String>{
-        use protocol::interfaces::cli::Measurement;
+    pub fn render_view(&self,view:mrc_wire_session::cli::Measurement,columns:usize)->Option<String>{
+        use mrc_wire_session::cli::Measurement;
         match view {Measurement::Context=>Some(self.render_width(columns)),Measurement::History=>Some(self.render_prepared("history",columns)),
             Measurement::Consolidation=>Some(self.render_prepared("consolidation",columns)),_=>None}
     }
@@ -600,14 +600,14 @@ mod tests {
         stats.record(&record(trace, "mrc-consolidate", "consolidation.published", json!({
             "revision":8,"through_ordinal":44
         })));
-        let history = stats.render_view(protocol::interfaces::cli::Measurement::History, 81).unwrap();
+        let history = stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap();
         let flat = history.split_whitespace().collect::<Vec<_>>().join(" ");
         for expected in ["Prepared history statistics", "1.5 KiB", "2 items",
             "Source interactions", "Excluded interactions", "41 / 44", "8.0 KiB",
             "Included revision", "not live State totals", "not tokens"] {
             assert!(flat.contains(expected), "{history}");
         }
-        let consolidation = stats.render_view(protocol::interfaces::cli::Measurement::Consolidation, 81).unwrap();
+        let consolidation = stats.render_view(mrc_wire_session::cli::Measurement::Consolidation, 81).unwrap();
         assert!(consolidation.contains("Prepared consolidation statistics"));
         assert!(consolidation.contains("Included revision │ 7"), "{consolidation}");
         assert!(consolidation.contains("Covered through ordinal │ 41"), "{consolidation}");
@@ -617,16 +617,16 @@ mod tests {
             assert!(!text.contains("999999"));
             assert!(text.contains(&trace.to_string()));
         }
-        assert_eq!(stats.render_view(protocol::interfaces::cli::Measurement::History, 81).unwrap(), history);
-        assert_eq!(stats.render_view(protocol::interfaces::cli::Measurement::Context, 81).unwrap(), stats.render_width(81));
+        assert_eq!(stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap(), history);
+        assert_eq!(stats.render_view(mrc_wire_session::cli::Measurement::Context, 81).unwrap(), stats.render_width(81));
         for columns in [0usize, 1, 10, 25, 47, 81, 120] {
-            for command in [protocol::interfaces::cli::Measurement::History, protocol::interfaces::cli::Measurement::Consolidation] {
+            for command in [mrc_wire_session::cli::Measurement::History, mrc_wire_session::cli::Measurement::Consolidation] {
                 let text = stats.render_view(command, columns).unwrap();
                 assert!(text.lines().all(|line| UnicodeWidthStr::width(line) <= columns.saturating_sub(1).max(1)));
             }
         }
         stats.select("22222222-2222-4222-8222-222222222222".parse().unwrap());
-        let text = stats.render_view(protocol::interfaces::cli::Measurement::History, 81).unwrap();
+        let text = stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap();
         assert!(text.contains("unavailable"));
         assert!(!text.contains("1.5 KiB"));
     }
@@ -635,13 +635,13 @@ mod tests {
     fn prepared_views_distinguish_zero_absent_and_unobserved_metadata() {
         let trace = "11111111-1111-4111-8111-111111111111".parse().unwrap();
         let mut stats = Stats::default();
-        assert!(stats.render_view(protocol::interfaces::cli::Measurement::History, 81).unwrap().contains("no Context measurement"));
+        assert!(stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap().contains("no Context measurement"));
         stats.select(trace);
         stats.record(&record(trace, "mrc-context", "context.stats", json!({
             "history":{"bytes":0,"items":0,"after_ordinal":0,"through_ordinal":0},
             "consolidation":{"bytes":0,"items":0,"revision":null,"through_ordinal":null}
         })));
-        let text = stats.render_view(protocol::interfaces::cli::Measurement::History, 81).unwrap();
+        let text = stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap();
         assert!(text.contains("0 B"));
         assert!(text.contains("0 items"));
         assert!(text.contains("no consolidation in this preparation"));
@@ -649,7 +649,7 @@ mod tests {
         stats.record(&record(trace, "mrc-context", "context.stats", json!({
             "consolidation":{"bytes":10,"items":1}
         })));
-        let text = stats.render_view(protocol::interfaces::cli::Measurement::Consolidation, 81).unwrap();
+        let text = stats.render_view(mrc_wire_session::cli::Measurement::Consolidation, 81).unwrap();
         assert!(text.contains("Included revision │ unavailable"), "{text}");
         assert!(!text.contains("no consolidation in this preparation"));
     }

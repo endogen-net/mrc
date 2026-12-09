@@ -1,12 +1,13 @@
 use mrc_run::{core, core_contract::*, control::Input};
-use protocol::{TraceId, interfaces::run::ControlMessage};
+use protocol::TraceId;
+use mrc_wire_session::run::ControlMessage;
 use serde_json::{Value, json};
 use std::{cell::RefCell, rc::Rc};
 use tokio_util::sync::CancellationToken;
 fn msg(n: u8, text: &str) -> ControlMessage {
     ControlMessage {
         submission_id: format!("00000000-0000-4000-8000-{n:012}").parse().unwrap(),
-        command: protocol::interfaces::run::RuntimeControl::Steering{text:text.into()},
+        command: mrc_wire_session::run::RuntimeControl::Steering{text:text.into()},
     }
 }
 #[derive(Default)]
@@ -49,7 +50,7 @@ impl Input for Mail {
         assert!(q.resume_when_parked);
         assert!(q.pending.iter().all(|m|known.contains(&m.submission_id)));
         let mut resume=msg(13,"unused");
-        resume.command=protocol::interfaces::run::RuntimeControl::Resume{};
+        resume.command=mrc_wire_session::run::RuntimeControl::Resume{};
         q.pending.push(resume);
         Ok(q.pending.clone())
     }
@@ -68,7 +69,7 @@ struct Model {
     seen: Vec<Vec<String>>,
     incorporated: Vec<String>,
     efforts: Vec<Effort>,
-    changes: Vec<(TraceId,protocol::interfaces::run::RuntimeChange)>,
+    changes: Vec<(TraceId,mrc_wire_session::run::RuntimeChange)>,
 }
 impl Provider for Model {
     type Replay = ();
@@ -76,7 +77,7 @@ impl Provider for Model {
         assert!(self.q.borrow().pending.is_empty());
         self.incorporated.extend(messages.into_iter().map(|m| m.content));
     }
-    fn runtime_change(&mut self,id:TraceId,change:protocol::interfaces::run::RuntimeChange) {
+    fn runtime_change(&mut self,id:TraceId,change:mrc_wire_session::run::RuntimeChange) {
         self.changes.push((id,change));
     }
     async fn turn(
@@ -197,7 +198,7 @@ async fn run(
 #[tokio::test]
 async fn pause_between_tools_preserves_pending_steering_and_call_order(){
     let mut pause=msg(12,"unused");
-    pause.command=protocol::interfaces::run::RuntimeControl::Pause{};
+    pause.command=mrc_wire_session::run::RuntimeControl::Pause{};
     let q=Rc::new(RefCell::new(Queue{during_tool:vec![pause],resume_when_parked:true,..Default::default()}));
     let (out,model,tools,_)=run(q.clone(),true,false,4,&mut Stateless).await;
     assert_eq!(out.status,"final");
@@ -284,7 +285,7 @@ async fn turn_budget_keeps_unapplied_input_recoverable() {
 }
 
 fn effort_msg(n:u8,effort:Effort)->ControlMessage {
-    ControlMessage{submission_id:msg(n,"unused").submission_id,command:protocol::interfaces::run::RuntimeControl::SetReasoningEffort{effort}}
+    ControlMessage{submission_id:msg(n,"unused").submission_id,command:mrc_wire_session::run::RuntimeControl::SetReasoningEffort{effort}}
 }
 #[tokio::test]
 async fn reasoning_changes_coalesce_and_do_not_enter_conversation_history() {
@@ -292,7 +293,7 @@ async fn reasoning_changes_coalesce_and_do_not_enter_conversation_history() {
     let (o,m,_,h)=run(q.clone(),false,false,3,&mut Stateless).await;
     assert_eq!(o.status,"final");
     assert_eq!(m.efforts,vec![Effort::High]);
-    assert_eq!(m.changes,vec![(msg(2,"unused").submission_id,protocol::interfaces::run::RuntimeChange::ReasoningEffort{previous:Effort::None,effort:Effort::High})]);
+    assert_eq!(m.changes,vec![(msg(2,"unused").submission_id,mrc_wire_session::run::RuntimeChange::ReasoningEffort{previous:Effort::None,effort:Effort::High})]);
     assert!(m.incorporated.is_empty());
     assert_eq!(h.len(),2); // original message and model reply, no synthetic input
     assert_eq!(q.borrow().acked.len(),2);
@@ -327,7 +328,7 @@ async fn final_steering_keeps_settings_until_next_boundary_and_latest_wins() {
     let (o,m,_,_)=run(q,false,false,3,&mut Stateless).await;
     assert_eq!(o.turns,2);assert_eq!(m.efforts,vec![Effort::None,Effort::Low]);
     assert_eq!(m.changes.len(),1);
-    assert_eq!(m.changes[0].1,protocol::interfaces::run::RuntimeChange::ReasoningEffort{previous:Effort::None,effort:Effort::Low});
+    assert_eq!(m.changes[0].1,mrc_wire_session::run::RuntimeChange::ReasoningEffort{previous:Effort::None,effort:Effort::Low});
 }
 #[tokio::test]
 async fn unchanged_effort_has_no_change_event() {

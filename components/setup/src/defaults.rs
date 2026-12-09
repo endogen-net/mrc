@@ -1,6 +1,7 @@
 //! User-selected defaults remain owned by Goal. Setup only calls their protocols.
 use std::path::Path;
-use protocol::{component::{ComponentProtocol, Product, Request}, interfaces::goal};
+use protocol::component::{ComponentProtocol, Product, Request};
+use mrc_wire_session::goal;
 use crate::process::{self, Launch};
 
 async fn call_goal(command: &Path, database: &Path, operation: &str, input: serde_json::Value) -> Result<serde_json::Value, String> {

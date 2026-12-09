@@ -1,5 +1,6 @@
 use mrc_cli::attachment::{self,Attachment};
-use protocol::{TraceId,codec,interfaces::host::{self,ActivityInfo,ActivityState,Command,Reply}};
+use protocol::{TraceId, codec};
+use mrc_wire_host::host::{self,ActivityInfo,ActivityState,Command,Reply};
 use tokio::{io::{AsyncBufReadExt,AsyncWriteExt,BufReader},net::UnixListener};
 fn id(n:u8)->TraceId {format!("12345678-1234-4234-8234-{n:012}").parse().unwrap()}
 async fn discover(states:&[ActivityState],open:Option<TraceId>)->Attachment {

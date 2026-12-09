@@ -1,10 +1,10 @@
 use crate::error::{Error,Result};
 use serde::Serialize;
 use serde_json::Value;
-pub use mrc_discovery_protocol::interfaces::understanding::*;
+pub use mrc_wire_knowledge::understanding::*;
 pub struct Request { pub trace_id: mrc_discovery_protocol::correlation::TraceId, pub database_path: std::path::PathBuf, pub operation: Operation, pub output_targets:Vec<mrc_discovery_protocol::output::Target>,pub result_delivery:mrc_discovery_protocol::output::ResultDelivery }
 impl Request { pub fn parse(raw: Value) -> Result<Self> {
- let request=mrc_discovery_protocol::interfaces::understanding::Request::parse(raw)?;
+ let request=mrc_wire_knowledge::understanding::Request::parse(raw)?;
  Ok(Self { trace_id:request.trace_id, database_path:request.database_path, operation:request.operation, output_targets:request.output_targets,result_delivery:request.result_delivery })
 } }
 pub fn bounded(result: &impl Serialize) -> Result<()> {

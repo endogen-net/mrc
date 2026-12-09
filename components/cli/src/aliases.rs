@@ -163,7 +163,7 @@ impl Aliases {
 }
 pub(crate) fn validate_local_operation(words:&[&str])->Result<(),String> {
     let op=match words { ["/cli",op,..]|["/live","cli",op,..]=>op,_=>return Ok(()) };
-    let description=protocol::interfaces::cli::live_description();
+    let description=mrc_wire_session::cli::live_description();
     let commands=description.commands().map_err(|e|e.to_string())?;
     if !commands.iter().any(|c|c.operation==*op){return Err(format!("Unknown local CLI operation {op}"));}
     Ok(())

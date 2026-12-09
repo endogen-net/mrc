@@ -1,7 +1,8 @@
 //! Runtime-provided live discovery. No profiles, operation names or executable
 //! guesses. Full replacement snapshots support late attachment and reconnect.
 use crate::{client,failure::Failure,live::{Commands,Delivery}};
-use protocol::{interfaces::{host as h,mailbox as m},validation::Validate};
+use mrc_wire_host::host as h;
+use protocol::{interfaces::mailbox as m, validation::Validate};
 use std::path::{Path,PathBuf};
 
 #[derive(Clone,Debug,PartialEq,Eq)]

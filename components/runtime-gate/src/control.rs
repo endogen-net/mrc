@@ -1,5 +1,5 @@
 //! Local provisioning control. Callback clients cannot access this listener.
-use protocol::{interfaces::{runtime_gate::*, ssh}, validation::Validate};
+use protocol::{interfaces::runtime_gate::*, interfaces::ssh, validation::Validate};
 use std::{collections::BTreeMap, io, sync::Arc, time::Duration};
 use tokio::{io::{AsyncReadExt, AsyncBufReadExt, AsyncWriteExt, BufReader}, net::UnixStream, sync::Mutex};
 #[cfg(test)] use tokio::net::UnixListener;

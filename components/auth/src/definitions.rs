@@ -194,7 +194,7 @@ impl PathRule {
             return false;
         }
         match self {
-            Self::ProtectedDirectory => mrc_discovery_protocol::interfaces::auth::valid_directory(path),
+            Self::ProtectedDirectory => mrc_wire_provider::auth::valid_directory(path),
             Self::EnvironmentBase => true,
             Self::UnixSocket => path.to_str().is_some_and(|text| {
                 !text.is_empty() && !text.as_bytes().contains(&0) && text.len() < socket_capacity()

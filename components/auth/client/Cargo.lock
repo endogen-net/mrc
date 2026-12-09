@@ -214,6 +214,7 @@ dependencies = [
  "mrc-discovery-protocol",
  "mrc-invocation",
  "mrc-reporting",
+ "mrc-wire-provider",
  "tokio-util",
 ]
 
@@ -258,6 +259,17 @@ dependencies = [
  "serde_json",
  "sha2",
  "uuid",
+]
+
+[[package]]
+name = "mrc-wire-provider"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "zeroize",
 ]
 
 [[package]]

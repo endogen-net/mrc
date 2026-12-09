@@ -1,5 +1,6 @@
 //! Fixed Git argument construction and decoding of bounded machine output.
-use protocol::{interfaces::tool_git::*, message::ErrorCode as Code};
+use mrc_wire_files::tool_git::*;
+use protocol::message::ErrorCode as Code;
 use crate::process::{self, Error, Result};
 use base64::Engine;
 pub fn bytes(value: &[u8]) -> Bytes {

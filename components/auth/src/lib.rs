@@ -15,7 +15,7 @@ mod errors;
 mod store;
 
 pub use callback::Loopback;
-pub use mrc_discovery_protocol::interfaces::auth::LoginMethod;
+pub use mrc_wire_provider::auth::LoginMethod;
 pub use protocol::{PendingLogin, RESOURCE};
 
 use serde::{Deserialize, Serialize};
@@ -131,7 +131,7 @@ impl fmt::Debug for UsableCredentials {
     }
 }
 
-pub use mrc_discovery_protocol::interfaces::auth::{AccountState, AccountStatus};
+pub use mrc_wire_provider::auth::{AccountState, AccountStatus};
 #[derive(Debug, Serialize)]
 pub struct LogoutResult {
     pub local_tokens_cleared: bool,
@@ -215,7 +215,7 @@ impl Auth {
         pending.retry(&self.provider)
     }
     pub async fn rename(&self, account_id: &str, name: Option<String>) -> Result<AccountStatus> {
-        if !input::valid_account_id(account_id) || name.as_deref().is_some_and(|n| !mrc_discovery_protocol::interfaces::auth::valid_name(n)) { return Err(AuthError::InvalidRequest); }
+        if !input::valid_account_id(account_id) || name.as_deref().is_some_and(|n| !mrc_wire_provider::auth::valid_name(n)) { return Err(AuthError::InvalidRequest); }
         let mut locked = self.store.lock().await?;
         let mut account = locked.account(account_id)?.clone();
         account.name = name;

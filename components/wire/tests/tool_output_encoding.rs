@@ -1,4 +1,6 @@
-use mrc_discovery_protocol::{interfaces::{tool_exec,tool_host},schemas};
+use mrc_wire_shell::tool_exec;
+use mrc_wire_management::tool_host;
+use mrc_discovery_protocol::schemas;
 use serde_json::json;
 
 #[test]

@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::interfaces::{goal, tool_goal};
+use mrc_wire_session::goal;
+use mrc_wire_management::tool_goal;
 use serde_json::{Value, json};
 
 fn request(input: Value, current: Option<Value>) -> Value {

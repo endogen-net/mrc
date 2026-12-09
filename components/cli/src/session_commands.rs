@@ -1,11 +1,12 @@
 //! CLI-owned composition over public Goal, Host, Submit and State interfaces.
 //! This module owns UI selection/handoff; it does not implement their domain work.
 use super::*;
-use protocol::{interfaces::cli as wire,validation::Validate};
+use mrc_wire_session::cli as wire;
+use protocol::validation::Validate;
 use serde_json::Value;
 pub(super) struct ShellJob {
  goals:Goals, goal:goal::Goal, command:goal::ShellCommand,
- profile:protocol::interfaces::setup::Profile, setup_config:Value,
+ profile:mrc_wire_session::setup::Profile, setup_config:Value,
 }
 impl ShellJob {
  pub(super) async fn prepare(options:&Options,goals:&Goals,goal:goal::Goal,name:Option<&str>,key:Option<&str>)->Result<Self,Failure>{
@@ -110,7 +111,7 @@ impl Context<'_> {
     if self.ui.detaching(){return Err(Failure::new("conflict",false));}
     let (id,mut invocation)=compose_submission(self.options,self.goals,self.current,Some(prompt.clone()),self.ui.effort())?;
     invocation.payload["input"]["submission"]["path"]=serde_json::json!("queue");
-    let submission=protocol::interfaces::queue::QueuedSubmission{text:prompt,origin_id:None,invocation,queue_id:queue_id.clone(),mailbox:true};
+    let submission=mrc_wire_host::queue::QueuedSubmission{text:prompt,origin_id:None,invocation,queue_id:queue_id.clone(),mailbox:true};
     match client::control(self.options.host()?,id,Command::QueueAppend{submission}).await
         .map_err(|error|error.context("invocation_id",id).context("queue_id",&queue_id))?{
      Reply::Queue{status} if status.queue_id==queue_id=>{},_=>return Err(Failure::new("dependency_error",true).context("invocation_id",id)),
@@ -130,10 +131,10 @@ impl Context<'_> {
     }
     Ok(serde_json::json!({"target":self.current.investigation_target,"choices":choices}))
    },
-   C::Edit{action}=>{self.output.edit(action,protocol::interfaces::submit::MAX_PROMPT)?;Ok(Value::Null)},
+   C::Edit{action}=>{self.output.edit(action,mrc_wire_session::submit::MAX_PROMPT)?;Ok(Value::Null)},
    C::HistoryPrevious{}|C::HistoryNext{}|C::CommandMode{}|C::InsertMode{}|C::ReasoningMode{}=>{
     let action=match command {C::HistoryPrevious{}=>"history_previous",C::HistoryNext{}=>"history_next",C::CommandMode{}=>"command_mode",C::InsertMode{}=>"insert_mode",_=>"reasoning_mode"};
-    self.output.editor_action(action,protocol::interfaces::submit::MAX_PROMPT)?;
+    self.output.editor_action(action,mrc_wire_session::submit::MAX_PROMPT)?;
     Ok(Value::Null)
    },
    C::EnvironmentSwitch{name}=>{
@@ -256,7 +257,7 @@ impl Context<'_> {
    reopen.validate().map_err(|error|Failure::new("source_attachment_unavailable",false).context("executable",&reopen.binary).native(error))?;
   }
   let handoff=if visit {
-   use protocol::interfaces::handoff::{GoalReference,Handoff,Interface,Origin};
+   use mrc_wire_entry::handoff::{GoalReference,Handoff,Interface,Origin};
    let mut interfaces=std::collections::BTreeMap::new();
    interfaces.insert("goal".into(),Interface{endpoint:self.goals.endpoint.clone(),config:serde_json::json!({"database_path":self.goals.database})});
    if let Ok(endpoint)=runtime::endpoint("mrc-setup"){interfaces.insert("setup".into(),Interface{endpoint,config:options.setup_config()});}
@@ -271,7 +272,7 @@ impl Context<'_> {
    let tools=options.wizard_tools(self.preferences);
    if tools.is_some_and(|p|!p.is_absolute()){return Err(fail().context("reason","Source tools configuration must be absolute"));}
    let payload=serde_json::to_value(Handoff{entry_name:options.entry_name.clone(),entry_path:reopen.entry.clone(),tools_config:tools.map(ToOwned::to_owned),origin}).map_err(|e|fail().native_error(&e))?;
-   if serde_json::to_vec(&payload).map_err(|e|fail().native_error(&e))?.len()>protocol::interfaces::handoff::MAX_CONTEXT{return Err(fail().context("reason","Source handoff exceeds 64 KiB"));}
+   if serde_json::to_vec(&payload).map_err(|e|fail().native_error(&e))?.len()>mrc_wire_entry::handoff::MAX_CONTEXT{return Err(fail().context("reason","Source handoff exceeds 64 KiB"));}
    Some(payload)
   }else{None};
   remember_navigation(options,&current.goal.id,pending,self.output)?;

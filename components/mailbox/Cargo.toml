@@ -19,3 +19,6 @@ socket2 = "0.6"
 [[bin]]
 name = "mrc-mailbox"
 path = "src/main.rs"
+
+[dev-dependencies]
+mrc-wire-entry = { path = "../wire/entry" }

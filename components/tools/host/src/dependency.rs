@@ -1,6 +1,7 @@
 //! Translate activity operations; never own activity state or cancellation policy.
 use crate::{contract::*, output};
-use protocol::{interfaces::host, validation::Validate};
+use mrc_wire_host::host;
+use protocol::validation::Validate;
 use serde_json::{json, Value};
 
 pub struct GateCall {
@@ -52,7 +53,7 @@ impl Call {
             Operation::Steer(input, binding) => {
                 live=Some(LiveSubmission { invocation_id: input.invocation_id,
                     submission_id: input.submission_id,
-                    command: json!(protocol::interfaces::run::RuntimeControl::Steering { text: input.text.clone() }) });
+                    command: json!(mrc_wire_session::run::RuntimeControl::Steering { text: input.text.clone() }) });
                 let command=host::Command::MailboxDescribe{invocation_id:input.invocation_id};
                 ("activity_steer", json!(input), command, binding)
             }
@@ -63,7 +64,7 @@ impl Call {
                 let name = format!("set_reasoning_effort:{}", correlation.as_ref().expect("admitted tool-call ID"));
                 let submission_id = uuid::Uuid::new_v5(&id, name.as_bytes()).to_string().parse().expect("UUID");
                 live=Some(LiveSubmission { invocation_id: trace_id, submission_id,
-                    command: json!(protocol::interfaces::run::RuntimeControl::SetReasoningEffort { effort: input.effort.clone() }) });
+                    command: json!(mrc_wire_session::run::RuntimeControl::SetReasoningEffort { effort: input.effort.clone() }) });
                 let command=host::Command::MailboxDescribe{invocation_id:trace_id};
                 ("set_reasoning_effort", json!(input), command, binding)
             }
@@ -102,7 +103,7 @@ impl Call {
         if let Some(live)=&self.live {
             let valid=match result {
                 ActivityResult::SteeringRequested{invocation_id,submission_id}=>*invocation_id==live.invocation_id&&*submission_id==live.submission_id&&live.command["type"]=="steering",
-                ActivityResult::ReasoningRequested{invocation_id,submission_id,effort}=>*invocation_id==live.invocation_id&&*submission_id==live.submission_id&&live.command==json!(protocol::interfaces::run::RuntimeControl::SetReasoningEffort{effort:effort.clone()}),
+                ActivityResult::ReasoningRequested{invocation_id,submission_id,effort}=>*invocation_id==live.invocation_id&&*submission_id==live.submission_id&&live.command==json!(mrc_wire_session::run::RuntimeControl::SetReasoningEffort{effort:effort.clone()}),
                 _=>false,
             };
             return if valid{Ok(())}else{Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("live result correlation mismatch")))};
@@ -119,7 +120,7 @@ impl Call {
                 if invocation_id == id && submission_id == submission && command["type"]=="steering" => Ok(()),
             (host::Command::MailboxSubmit { invocation_id, submission_id, command, .. },
                 ActivityResult::ReasoningRequested { invocation_id: id, submission_id: submission, effort: requested })
-                if invocation_id == id && submission_id == submission && command==&json!(protocol::interfaces::run::RuntimeControl::SetReasoningEffort{effort:requested.clone()}) => Ok(()),
+                if invocation_id == id && submission_id == submission && command==&json!(mrc_wire_session::run::RuntimeControl::SetReasoningEffort{effort:requested.clone()}) => Ok(()),
             (host::Command::Inspect { invocation_id }, ActivityResult::Activity { activity, .. }) if *invocation_id == activity.invocation_id => Ok(()),
             (host::Command::MailboxInspect { invocation_id }, ActivityResult::Controls { invocation_id: id, .. }) if invocation_id == id => Ok(()),
             (host::Command::Cancel { invocation_id }, ActivityResult::CancelRequested { invocation_id: id, .. }) if invocation_id == id => Ok(()),
@@ -220,14 +221,14 @@ mod tests {
         assert!(matches!(first.host_request.command,host::Command::MailboxDescribe{..}));
         assert_eq!(invocation_id.to_string(), ID);
         let expected = ActivityResult::ReasoningRequested { invocation_id: *invocation_id,
-            submission_id: *submission_id, effort: protocol::interfaces::turn::Effort::Xhigh };
+            submission_id: *submission_id, effort: mrc_wire_provider::turn::Effort::Xhigh };
         assert!(first.validate_result(&expected).is_ok());
         assert!(first.may_write());
         assert!(prepare(ID, "call-1").validate_result(&expected).is_ok());
         assert!(prepare(ID, "call-2").validate_result(&expected).is_err());
         assert!(prepare(OTHER, "call-1").validate_result(&expected).is_err());
         let wrong = ActivityResult::ReasoningRequested { invocation_id: *invocation_id,
-            submission_id: *submission_id, effort: protocol::interfaces::turn::Effort::Medium };
+            submission_id: *submission_id, effort: mrc_wire_provider::turn::Effort::Medium };
         assert!(first.validate_result(&wrong).is_err());
     }
     #[test]

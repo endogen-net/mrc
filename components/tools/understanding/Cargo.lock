@@ -225,10 +225,21 @@ dependencies = [
  "mrc-invocation",
  "mrc-output",
  "mrc-reporting",
+ "mrc-wire-knowledge",
  "schemars",
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "mrc-wire-knowledge"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

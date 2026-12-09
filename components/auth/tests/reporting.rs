@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{interfaces::auth::Request, TraceId};
+use mrc_wire_provider::auth::Request;
+use mrc_discovery_protocol::TraceId;
 use std::{io::Write, process::{Command, Stdio}};
 
 #[test]

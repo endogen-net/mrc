@@ -1,5 +1,5 @@
 //! This executable's dependency boundary. No sibling implementation imports.
-use protocol::{TraceId,interfaces::invocation::Endpoint,validation::Validate};
+use protocol::{TraceId, interfaces::invocation::Endpoint, validation::Validate};
 use serde::{Serialize,de::DeserializeOwned};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;

@@ -1,6 +1,6 @@
 //! Queue-owned data dispatch. Hosting and drain policy remain outside this module.
 use super::submissions::Store;
-use mrc_discovery_protocol::interfaces::queue::{SubmissionCommand as Command, SubmissionResult as Reply};
+use mrc_wire_host::queue::{SubmissionCommand as Command, SubmissionResult as Reply};
 use std::io;
 use mrc_discovery_protocol::validation::Validate;
 

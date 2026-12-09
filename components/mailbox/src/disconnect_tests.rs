@@ -145,7 +145,7 @@ fn classification_cancels_only_nonzero_read_only_waits_and_keeps_all_mutations_c
  let mut immediate=polls(&state,set_id,mailbox_id,&correlation,0);
  immediate.extend([Command::Ping,Command::Describe{mailbox_id,instance_id:id(1)},Command::Inspect{mailbox_id,instance_id:id(1)},Command::Read{mailbox_id,instance_id:id(1),finish_if_empty:false}]);
  for command in immediate{assert!(!cancellable_poll(&command));assert!(command_info(&command).1);}
- let mut description=protocol::interfaces::wizard_live::description();
+ let mut description=mrc_wire_entry::wizard_live::description();
  description.schema["description"]=serde_json::json!("private schema sentinel");
  let mutations=vec![Command::Create{instance_id:id(1),component:"counter".into(),set_id:None},Command::CreateSet{},Command::CloseSet{set_id},Command::RemoveSet{set_id},
   Command::PublishDescription{mailbox_id,instance_id:id(1),description},

@@ -1,6 +1,7 @@
 //! Endpoint operation translation; Broker owns receiver state and readiness.
 use crate::{contract::*, output};
-use protocol::{interfaces::broker, validation::Validate};
+use mrc_wire_broker::broker;
+use protocol::validation::Validate;
 use serde_json::{Value, json};
 
 pub struct GateCall {

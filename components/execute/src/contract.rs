@@ -1,2 +1,2 @@
 //! Execute public interface, owned by the shared wire API.
-pub use protocol::interfaces::execute::*;
+pub use mrc_wire_execute::execute::*;

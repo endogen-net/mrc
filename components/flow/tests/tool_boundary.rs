@@ -26,7 +26,7 @@ fn product(output:&Output,request:&Value,exit:i32)->Value {
     assert_eq!(p.trace_id.to_string(),request["trace_id"].as_str().unwrap());
     assert_eq!(p.request_id.as_deref(),request["request_id"].as_str());
     assert_eq!(p.result["result_complete"],false);
-    let _:wire::interfaces::flow::FailureResult=serde_json::from_value(p.result.clone()).unwrap();
+    let _:mrc_wire_automation::flow::FailureResult=serde_json::from_value(p.result.clone()).unwrap();
     p.result
 }
 #[test]
@@ -74,7 +74,7 @@ impl Fixture {
         let mut config=example["tool_config"]["/usr/local/bin/mrc-flow"].clone();
         config["flow"]["database_path"]=json!(self.0.join("unused.sqlite"));
         config["runtime_gate"]=json!({"adapter_binary":helper,"socket_path":"/tmp/unused-flow-gate.sock"});
-        let typed:wire::interfaces::flow::ToolConfig=serde_json::from_value(config.clone()).unwrap();typed.validate().unwrap();config
+        let typed:mrc_wire_automation::flow::ToolConfig=serde_json::from_value(config.clone()).unwrap();typed.validate().unwrap();config
     }
 }
 impl Drop for Fixture {fn drop(&mut self){std::fs::remove_dir_all(&self.0).unwrap();}}

@@ -1,4 +1,4 @@
-use mrc_discovery_protocol::interfaces::state::DATABASE_SCHEMA_VERSION;
+use mrc_wire_session::state::DATABASE_SCHEMA_VERSION;
 use crate::{contract::{Operation,Request},error::{Error,Result}};
 use mrc_reporting::sqlite::{Connection};use rusqlite::{OpenFlags};
 use serde_json::{Value,json};

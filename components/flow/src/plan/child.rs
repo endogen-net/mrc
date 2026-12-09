@@ -1,7 +1,8 @@
 //! Required Submit/Run exchange owned by Flow, under a Host-owned child activity.
 use super::*;
 use serde_json::{Value,json};
-use mrc_discovery_protocol::{interfaces::{run,mailbox},validation::Validate};
+use mrc_wire_session::run;
+use mrc_discovery_protocol::{interfaces::mailbox, validation::Validate};
 pub(super) async fn run(config:&Config,input:&ChildInput,trace:TraceId,targets:&[mrc_discovery_protocol::output::Target],binding:Option<&mailbox::Binding>,cancel:&tokio_util::sync::CancellationToken)->io::Result<Value>{
     let result=execute(config,input,trace,targets,binding,cancel).await;
     if let Err(error)=&result {
@@ -83,7 +84,7 @@ print(json.dumps({'protocol':'mrc-component','version':1,'trace_id':r['trace_id'
         let mut store=store::Store::create(&config.database_path).unwrap();
         let mut p=Plan::new(fresh(),PlanInput{queue_id:"queue".into(),session_id:"session".into(),steps:vec![Step{item_id:fresh()}]});
         let trace=fresh();let worker=fresh();p.worker=Some(worker);p.job=Some(Job{trace,invocation_id:Some(trace)});store.insert(&p).unwrap();
-        let mut input=ChildInput{plan:PlanRef{id:p.id},worker,invocation:mrc_discovery_protocol::interfaces::host::Invocation{reporting_component:None,retention:Default::default(),endpoint:mrc_discovery_protocol::interfaces::invocation::Endpoint{client:None,command:"/usr/bin/python3".into(),args:vec![script.display().to_string()],ssh:None,discovery:Default::default()},cwd:None,payload:json!({"protocol":"mrc-component","version":1,"trace_id":trace,"operation":"run","input":{},"config":{}})}};
+        let mut input=ChildInput{plan:PlanRef{id:p.id},worker,invocation:mrc_wire_host::host::Invocation{reporting_component:None,retention:Default::default(),endpoint:mrc_discovery_protocol::interfaces::invocation::Endpoint{client:None,command:"/usr/bin/python3".into(),args:vec![script.display().to_string()],ssh:None,discovery:Default::default()},cwd:None,payload:json!({"protocol":"mrc-component","version":1,"trace_id":trace,"operation":"run","input":{},"config":{}})}};
         let cancel=tokio_util::sync::CancellationToken::new();
         let missing=execute(&config,&input,trace,&[],None,&cancel).await.unwrap_err();
         assert!(!client::uncertain(&missing));assert_eq!(client::boundary(&missing).unwrap().code,"input_invalid");

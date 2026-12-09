@@ -23,3 +23,5 @@ zeroize = { version = "1", optional = true }
 forward = ["dep:tokio"]
 exchange = ["forward", "dep:tokio-util", "dep:nix", "dep:zeroize", "dep:serde"]
 
+[dev-dependencies]
+mrc-wire-session = { path = "../wire/session" }

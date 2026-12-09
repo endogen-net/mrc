@@ -257,12 +257,35 @@ dependencies = [
  "mrc-discovery-protocol",
  "mrc-output",
  "mrc-reporting",
+ "mrc-wire-shell",
  "nix",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "mrc-wire-provider"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "mrc-wire-shell"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "mrc-wire-provider",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

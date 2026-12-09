@@ -1,1 +1,1 @@
-pub use protocol::interfaces::tool_artifact::*;
+pub use mrc_wire_artifact::tool_artifact::*;

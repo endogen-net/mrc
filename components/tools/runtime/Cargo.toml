@@ -11,6 +11,10 @@ mrc-reporting = { path = "../../reporting" }
 mrc-output = { path = "../../output" }
 base64 = "0.22"
 protocol = { package = "mrc-discovery-protocol", path = "../../wire" }
+mrc-wire-broker = { path = "../../wire/broker" }
+mrc-wire-host = { path = "../../wire/host" }
+mrc-wire-routing = { path = "../../wire/routing" }
+mrc-wire-session = { path = "../../wire/session" }
 libc = "0.2"
 serde = "1"
 serde_json = "1"

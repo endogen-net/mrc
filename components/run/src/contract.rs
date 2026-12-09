@@ -5,12 +5,12 @@ use crate::core_contract::Failure;
 use protocol::{Component, Contract, Discovery};
 use serde_json::{Value, json};
 
-pub use protocol::interfaces::run::{INPUT_LIMIT, OUTPUT_LIMIT};
+pub use mrc_wire_session::run::{INPUT_LIMIT, OUTPUT_LIMIT};
 const DESCRIPTION: &str = "Coordinate one prepared model/tool run through explicitly configured executables, strictly sequentially. Optional per-turn credential acquisition through selected Auth; no retries, storage fallback or provider interpretation. Interrupted effects remain uncertain.";
 
 /// Shared admission establishes wire invariants; Run owns the normalized request.
 pub(crate) fn normalize(value: &mut Value) -> Result<(), Failure> {
-    protocol::interfaces::run::normalize(value).map_err(|e| Failure {code:e.code,uncertain:e.uncertain,links:Default::default()})
+    mrc_wire_session::run::normalize(value).map_err(|e| Failure {code:e.code,uncertain:e.uncertain,links:Default::default()})
 }
 pub enum Invocation {
     Describe,
@@ -39,7 +39,7 @@ fn deliver_static(bytes:&[u8])->! {
     std::process::exit(exit);
 }
 pub fn discovery() -> Discovery {
-    let mut request = protocol::interfaces::run::request_schema();
+    let mut request = mrc_wire_session::run::request_schema();
     request["$schema"] = json!("https://json-schema.org/draft/2020-12/schema");
     request["x-mrc-runtime-constraints"].as_array_mut().unwrap().extend([
         json!({"id":"endpoint-owned-prepared-data", "description":"Run enforces owned shape and limits; dependency owners validate provider and execution-host semantics."}),
@@ -56,14 +56,14 @@ pub fn discovery() -> Discovery {
             transport: "stdin-json-line".into(),
             max_input_bytes: INPUT_LIMIT as u64,
             max_output_bytes: Some((OUTPUT_LIMIT+crate::text::STREAM_LIMIT) as u64),
-            response: Some(protocol::interfaces::run::stream_schema()),
+            response: Some(mrc_wire_session::run::stream_schema()),
             request: request.clone(),
             configuration: configuration.clone(),
             execution: Some(crate::records::execution_contract()), configuration_location: "request.config".into(),
         })
         .collect();
     Discovery {
-        live_interfaces: vec![protocol::interfaces::run::live_description()],
+        live_interfaces: vec![mrc_wire_session::run::live_description()],
         discovery_version: 2,
         component: Component { role: Some(protocol::ComponentRole::Run),
             id: "run".into(),

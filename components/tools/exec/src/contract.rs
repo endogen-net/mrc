@@ -7,14 +7,14 @@ use std::path::{Path, PathBuf};
 
 // Component-owned values produced only after definition-driven validation.
 // Deserialize performs typed conversion, not a second contract validator.
-pub use mrc_discovery_protocol::interfaces::tool_exec::Arguments;
+pub use mrc_wire_shell::tool_exec::Arguments;
 
 pub enum Operation {
     Exec { arguments: Arguments, capture_directory: Option<PathBuf> },
     DescribeTools,
 }
 pub struct Request {
-    pub shell_output: mrc_discovery_protocol::interfaces::tool_exec::ShellOutputMode,
+    pub shell_output: mrc_wire_shell::tool_exec::ShellOutputMode,
     pub trace_id: mrc_discovery_protocol::correlation::TraceId,
     pub output_targets:Vec<mrc_discovery_protocol::output::Target>,
     pub result_delivery:mrc_discovery_protocol::output::ResultDelivery,
@@ -26,18 +26,18 @@ pub const INPUT_LIMIT: usize = 1_048_576;
 // Two 1 MiB excerpts can each expand sixfold under JSON control-character escaping.
 pub const OUTPUT_LIMIT: usize = 16_777_216;
 
-use mrc_discovery_protocol::interfaces::tool_exec::DESCRIPTION;
+use mrc_wire_shell::tool_exec::DESCRIPTION;
 
 pub fn tool_description() -> Description {
     Description {
         version: 1,
         name: "exec".into(),
         description: DESCRIPTION.into(),
-        parameters: mrc_discovery_protocol::interfaces::tool_exec::arguments_schema(),
+        parameters: mrc_wire_shell::tool_exec::arguments_schema(),
         capture_directory: true, working_directory_config: Some("default_cwd".into()), host_session_config: None, runtime_target: None,
     }
 }
-use mrc_discovery_protocol::interfaces::tool_exec::response_schema;
+use mrc_wire_shell::tool_exec::response_schema;
 
 pub fn discovery() -> Discovery {
     Discovery {
@@ -53,15 +53,16 @@ pub fn discovery() -> Discovery {
             owner: Some("exec".into()),
             id: format!("exec.{op}"), version: 1, invocation: vec!["invoke".into()],
             transport: "stdin-json-line".into(), max_input_bytes: INPUT_LIMIT as u64,
-            max_output_bytes: Some(OUTPUT_LIMIT as u64), response: Some(response_schema(op)), request: mrc_discovery_protocol::interfaces::tool_exec::request_schema(op),
-            configuration: mrc_discovery_protocol::interfaces::tool_exec::configuration_schema(op),
+            max_output_bytes: Some(OUTPUT_LIMIT as u64), response: Some(response_schema(op)), request: mrc_wire_shell::tool_exec::request_schema(op),
+            configuration: mrc_wire_shell::tool_exec::configuration_schema(op),
             execution: Some(serde_json::from_value(crate::records::metadata()).expect("execution metadata")), configuration_location: "request.config".into(),
         }).collect(),
     }
 }
 // Wire owns structural admission; existing-directory probes remain tool-owned.
 pub fn decode(bytes: &[u8]) -> Result<Request, (String, &'static str, Option<mrc_discovery_protocol::correlation::TraceId>)> {
-    use mrc_discovery_protocol::{codec, validation::Validate, interfaces::tool_exec};
+    use mrc_discovery_protocol::{codec, validation::Validate};
+    use mrc_wire_shell::tool_exec;
     let value = codec::decode_value(bytes, INPUT_LIMIT).map_err(|_| (String::new(), "invalid_request", None))?;
     let trace = value.get("trace_id").and_then(Value::as_str).and_then(|s| mrc_discovery_protocol::correlation::TraceId::parse(s).ok());
     let id = value.get("request_id").and_then(Value::as_str)
@@ -95,9 +96,9 @@ mod tests {
     #[test]
     fn publication_mode_is_trusted_configuration_not_model_arguments() {
         let mut value = json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc","request_id":"config","operation":"exec","input":{"command":"true","cwd":"/","max_output_bytes":1},"config":{}});
-        assert_eq!(decode(&serde_json::to_vec(&value).unwrap()).unwrap().shell_output, mrc_discovery_protocol::interfaces::tool_exec::ShellOutputMode::Sampled);
+        assert_eq!(decode(&serde_json::to_vec(&value).unwrap()).unwrap().shell_output, mrc_wire_shell::tool_exec::ShellOutputMode::Sampled);
         value["config"]["shell_output"] = json!("full");
-        assert_eq!(decode(&serde_json::to_vec(&value).unwrap()).unwrap().shell_output, mrc_discovery_protocol::interfaces::tool_exec::ShellOutputMode::Full);
+        assert_eq!(decode(&serde_json::to_vec(&value).unwrap()).unwrap().shell_output, mrc_wire_shell::tool_exec::ShellOutputMode::Full);
         value["config"]["shell_output"] = json!("unknown");
         assert!(decode(&serde_json::to_vec(&value).unwrap()).is_err());
         value["config"] = json!({});

@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use std::io::{self, Write};
 
 /// Certify Execute's owned execution boundary, not rollback or external effects.
-pub fn cancel_work_stopped(product: &protocol::interfaces::execute::ResultProduct) -> bool {
-    use protocol::interfaces::execute::ResultProduct;
+pub fn cancel_work_stopped(product: &mrc_wire_execute::execute::ResultProduct) -> bool {
+    use mrc_wire_execute::execute::ResultProduct;
     let ResultProduct::Evidence(result) = product else { return false; };
     let failure = result.failure.as_ref()
         .or_else(|| result.batch.as_ref()?.failure.as_ref())
@@ -178,7 +178,7 @@ fn encode_with_limit(
 
 /// Every operation uses the shared evidence/omission product union.
 pub fn schema(_operation: &str) -> Value {
-    protocol::interfaces::execute::product_schema()
+    mrc_wire_execute::execute::product_schema()
 }
 
 #[cfg(test)]

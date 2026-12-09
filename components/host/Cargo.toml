@@ -24,6 +24,8 @@ serde = { version = "1", features = ["derive"] }
 
 zeroize = "1"
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-host = { path = "../wire/host" }
+mrc-wire-provider = { path = "../wire/provider" }
 
 uuid = { version = "1", features = ["v4"] }
 tempfile = "3"

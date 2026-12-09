@@ -169,7 +169,7 @@ impl Console {
         }
     }
 
-    pub fn goal_commands(&mut self,goal:&protocol::interfaces::goal::Goal,announce:bool)->Result<(),Failure>{
+    pub fn goal_commands(&mut self,goal:&mrc_wire_session::goal::Goal,announce:bool)->Result<(),Failure>{
         for warning in self.bindings.select_goal(goal){self.print(&format!("{}\n",crate::input::safe(&warning)))?;}
         if announce && !goal.commands.is_empty(){
             self.print(&format!("{} Goal shell command(s). Type /cmd list.\n",goal.commands.len()))?;
@@ -424,7 +424,7 @@ impl Console {
     pub fn restore_input(&mut self, text: &str) -> Result<(), Failure> {
         if self.interactive() {
             self.editor = Editor::default();
-            self.editor.insert(text, protocol::interfaces::submit::MAX_PROMPT);
+            self.editor.insert(text, mrc_wire_session::submit::MAX_PROMPT);
             self.history_browse.reset();
             self.input_mode = InputMode::Insert;
             self.redraw()?;
@@ -432,8 +432,8 @@ impl Console {
         Ok(())
     }
 
-    pub fn edit(&mut self,action:protocol::interfaces::cli::EditAction,max_bytes:usize)->Result<(),Failure>{
-        use protocol::interfaces::cli::EditAction::*;
+    pub fn edit(&mut self,action:mrc_wire_session::cli::EditAction,max_bytes:usize)->Result<(),Failure>{
+        use mrc_wire_session::cli::EditAction::*;
         match action {
             Left=>self.editor.left(),Right=>self.editor.right(),Home=>self.editor.home(),End=>self.editor.end(),
             Backspace=>self.editor.backspace(),Delete=>self.editor.delete(),Clear=>self.editor=Editor::default(),
@@ -689,7 +689,7 @@ mod tests {
         console.event(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)), 100).unwrap()
     }
 
-    fn shortcut_goal()->protocol::interfaces::goal::Goal {
+    fn shortcut_goal()->mrc_wire_session::goal::Goal {
         serde_json::from_value(serde_json::json!({
             "id":"g","revision":1,"name":"/g","instructions":"","locations":[],
             "scope_id":"s","runtime_ref":"r","commands":[

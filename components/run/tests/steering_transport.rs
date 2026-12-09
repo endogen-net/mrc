@@ -1,8 +1,6 @@
 //! Real Run executable, synthetic public Turn and host mailbox protocol. No live provider.
-use protocol::{
-    TraceId,
-    interfaces::{mailbox as wire, run},
-};
+use protocol::{TraceId, interfaces::mailbox as wire};
+use mrc_wire_session::run;
 use serde_json::json;
 use std::{os::unix::fs::PermissionsExt, process::Stdio};
 use tokio::{
@@ -103,7 +101,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
     let applied:run::ControlApplied=serde_json::from_value(records[2].values[""].clone()).unwrap();
     assert_eq!(applied.invocation,2);
     assert_eq!(applied.submission_id.to_string(),"00000000-0000-4000-8000-000000000004");
-    assert_eq!(applied.change,run::RuntimeChange::ReasoningEffort{previous:protocol::interfaces::turn::Effort::None,effort:protocol::interfaces::turn::Effort::High});
+    assert_eq!(applied.change,run::RuntimeChange::ReasoningEffort{previous:mrc_wire_provider::turn::Effort::None,effort:mrc_wire_provider::turn::Effort::High});
     let product: run::Product = protocol::codec::decode(&out.stdout, run::OUTPUT_LIMIT).unwrap();
     let run::ResponseResult::Complete(result) = product.result else {
         panic!()
@@ -114,8 +112,8 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
         .evidence.as_ref().unwrap().history
         .iter()
         .filter_map(|e| match e {
-            protocol::interfaces::turn::Entry::Message { message }
-                if matches!(message.role, protocol::interfaces::turn::Role::User) =>
+            mrc_wire_provider::turn::Entry::Message { message }
+                if matches!(message.role, mrc_wire_provider::turn::Role::User) =>
             {
                 Some(message.content.as_str())
             }

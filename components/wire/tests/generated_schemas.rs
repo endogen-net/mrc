@@ -1,5 +1,6 @@
 //! Checked-in assets are reproducible projections, never independent definitions.
-use mrc_discovery_protocol::{codec, component::{Request,Product}, interfaces::auth, message, schemas};
+use mrc_discovery_protocol::{codec, component::{Request,Product}, message, schemas};
+use mrc_wire_provider::auth;
 use serde_json::{Value, json};
 
 #[test]
@@ -71,7 +72,9 @@ fn auth_generated_operations_and_nullable_products_match_decoding() {
 
 #[test]
 fn storage_operation_projections_preserve_required_nullable_evidence() {
-    use mrc_discovery_protocol::interfaces::{state,policy,understanding};
+    use mrc_wire_session::state;
+    use mrc_wire_knowledge::policy;
+    use mrc_wire_knowledge::understanding;
     let validator = jsonschema::validator_for(&state::request_schema()).unwrap();
     let request = json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"interaction_record",
         "input":{"input":null,"execution":null,"settlement":null},"config":{"database_path":"/tmp/state.sqlite"}});
@@ -134,7 +137,7 @@ fn narrowed_diagnostics_use_the_common_envelope() {
 
 #[test]
 fn turn_discovery_tracks_the_shared_invocation_and_partial_product() {
-    use mrc_discovery_protocol::interfaces::turn;
+    use mrc_wire_provider::turn;
     let request = json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"turn",
         "input":{"context":[{"type":"message","message":{"role":"user","content":"test"}}]},
         "config":{"credentials":{"access_token":"synthetic","expires_at":1},"settings":{
@@ -156,7 +159,7 @@ fn turn_discovery_tracks_the_shared_invocation_and_partial_product() {
 
 #[test]
 fn exec_parameter_schema_is_projected_from_the_shared_arguments() {
-    use mrc_discovery_protocol::interfaces::tool_exec;
+    use mrc_wire_shell::tool_exec;
     let validator = jsonschema::validator_for(&tool_exec::arguments_schema()).unwrap();
     let arguments = json!({"command":"true","cwd":"/tmp","timeout_seconds":1,"max_output_bytes":1});
     assert!(validator.is_valid(&arguments)); assert!(decode::<tool_exec::Arguments>(&arguments));
@@ -169,7 +172,7 @@ fn exec_parameter_schema_is_projected_from_the_shared_arguments() {
     assert!(validator.is_valid(&unlimited)); assert!(decode::<tool_exec::Arguments>(&unlimited));
     unlimited.as_object_mut().unwrap().remove("timeout_seconds");
     assert!(validator.is_valid(&unlimited)); assert!(decode::<tool_exec::Arguments>(&unlimited));
-    for schema in [mrc_discovery_protocol::interfaces::execute::product_schema(),mrc_discovery_protocol::interfaces::run::product_schema()] {
+    for schema in [mrc_wire_execute::execute::product_schema(),mrc_wire_session::run::product_schema()] {
         jsonschema::validator_for(&schema).unwrap();
         assert_eq!(schema["properties"]["protocol"], schemas::product()["properties"]["protocol"]);
     }
@@ -177,7 +180,8 @@ fn exec_parameter_schema_is_projected_from_the_shared_arguments() {
 
 #[test]
 fn artifact_and_tool_products_reuse_shared_shape_projections() {
-    use mrc_discovery_protocol::interfaces::{artifact,tool_exec};
+    use mrc_wire_artifact::artifact;
+    use mrc_wire_shell::tool_exec;
     for operation in [None,Some("allocate"),Some("index"),Some("refresh"),Some("retrieve"),Some("artifact_retrieve"),Some("describe_tools")] {
         jsonschema::validator_for(&artifact::response_schema(operation)).unwrap();
     }
@@ -205,7 +209,7 @@ fn artifact_and_tool_products_reuse_shared_shape_projections() {
 
 #[test]
 fn understanding_tool_discovery_projects_its_parser_and_common_envelopes() {
-    use mrc_discovery_protocol::interfaces::tool_understanding as tool;
+    use mrc_wire_knowledge::tool_understanding as tool;
     let schema = tool::request_schema();
     let validator = jsonschema::validator_for(&schema).unwrap();
     for (operation, input, config) in [
@@ -234,7 +238,7 @@ fn understanding_tool_discovery_projects_its_parser_and_common_envelopes() {
 
 #[test]
 fn context_rules_narrow_common_envelopes_without_redefining_them() {
-    use mrc_discovery_protocol::interfaces::context;
+    use mrc_wire_context::context;
     let schema = context::request_schema();
     jsonschema::validator_for(&schema).unwrap();
     for field in ["protocol","version","request_id"] {
@@ -252,7 +256,8 @@ fn context_rules_narrow_common_envelopes_without_redefining_them() {
 
 #[test]
 fn active_storage_products_project_required_nullable_records() {
-    use mrc_discovery_protocol::interfaces::{state,policy};
+    use mrc_wire_session::state;
+    use mrc_wire_knowledge::policy;
     let schema = state::response_schema();
     let interaction = json!({"interaction":{"actor":{"kind":"user"},"id":"i","scope_id":null,"ordinal":null,
         "input":null,"execution":null,"lifecycle":"pending","outcome":null,
@@ -288,7 +293,7 @@ fn active_storage_products_project_required_nullable_records() {
 
 #[test]
 fn artifact_result_id_and_encoding_constraints_match_validation() {
-    use mrc_discovery_protocol::interfaces::artifact;
+    use mrc_wire_artifact::artifact;
     let id = "00000000-0000-4000-8000-000000000001";
     let index = json!({"artifact_id":id,"index_published":true,
         "index":{"version":1,"complete":true,"preview_options":null,"entries":[],"issues":[]},
@@ -317,7 +322,7 @@ fn artifact_result_id_and_encoding_constraints_match_validation() {
 
 #[test]
 fn state_database_status_contract_is_strict() {
-    use mrc_discovery_protocol::interfaces::state;
+    use mrc_wire_session::state;
     let validator = jsonschema::validator_for(&state::request_schema()).unwrap();
     let request = json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"database_status","input":{},"config":{"database_path":"/tmp/state.sqlite"}});
     assert!(validator.is_valid(&request));

@@ -34,7 +34,7 @@ pub fn spawn_goal(
     tools: Option<&Path>,
 ) -> Result<tokio::process::Child, Failure> {
     use protocol::validation::Validate;
-    protocol::interfaces::wizard::Conversation::Goal { id: goal_id.into() }
+    mrc_wire_entry::wizard::Conversation::Goal { id: goal_id.into() }
         .validate().map_err(|_| Failure::new("wizard_context_invalid", false))?;
     spawn_selected(binary, Some(goal_id), Some(context), tools,entry)
 }
@@ -78,7 +78,7 @@ pub async fn registered_session(
     source: Option<(&Path, Option<String>)>,
     tools: Option<&Path>,
 ) -> Result<i32, Failure> {
-    use protocol::interfaces::handoff::{Handoff, Origin};
+    use mrc_wire_entry::handoff::{Handoff, Origin};
     if tools.is_some_and(|path| !path.is_absolute()) {
         return Err(Failure::new("wizard_configuration_invalid", false)
             .context("validation", "Wizard tools configuration must be absolute"));
@@ -140,7 +140,7 @@ mod tests {
 
 /// Private handoff file lives until the foreground child has settled. Not stdin/argv evidence.
 pub fn context_file(
-    context: &protocol::interfaces::wizard::Investigation,
+    context: &mrc_wire_entry::wizard::Investigation,
 ) -> Result<tempfile::NamedTempFile, Failure> {
     use protocol::validation::Validate;
     context
@@ -151,7 +151,7 @@ pub fn context_file(
 #[cfg(test)]
 mod handoff_tests {
     use super::*;
-    use protocol::interfaces::wizard::*;
+    use mrc_wire_entry::wizard::*;
     #[test]
     fn context_is_private_reference_only_and_removed_after_handoff() {
         use std::os::unix::fs::PermissionsExt;

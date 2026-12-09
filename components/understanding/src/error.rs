@@ -7,7 +7,7 @@ pub struct Error {
     #[serde(skip)] pub uncertain: bool,
     #[serde(skip)] pub effects: Option<Effects>,
 }
-pub use mrc_discovery_protocol::interfaces::understanding::{Publication,TransactionSettlement,Effects};
+pub use mrc_wire_knowledge::understanding::{Publication,TransactionSettlement,Effects};
 pub type Result<T> = std::result::Result<T, Error>;
 impl Error {
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {

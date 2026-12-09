@@ -1,5 +1,6 @@
 //! Model-facing adapter: only Execute's invocation helper may cross Gate.
-use protocol::{interfaces::{cron::*,runtime_gate as gate},validation::Validate};
+use mrc_wire_automation::cron::*;
+use protocol::{interfaces::runtime_gate as gate, validation::Validate};
 use crate::{native,client::Failure};
 use std::{io,process::Stdio,time::Duration};
 use tokio::io::{AsyncReadExt,AsyncWriteExt};

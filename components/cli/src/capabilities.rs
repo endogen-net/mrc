@@ -1,6 +1,7 @@
 //! CLI-owned structured queries. No State/Host access or command-text parsing.
 use crate::{exec_stats::ExecStats, stats::Stats, failure::Failure};
-use protocol::{interfaces::{cli as wire, mailbox as m}, validation::Validate};
+use mrc_wire_session::cli as wire;
+use protocol::{interfaces::mailbox as m, validation::Validate};
 use serde_json::{Value, json};
 
 pub fn query(config: &wire::Config, command: wire::Command) -> Result<Value, Failure> {
@@ -15,14 +16,14 @@ pub fn query(config: &wire::Config, command: wire::Command) -> Result<Value, Fai
 /// is held here: changing future input cannot accidentally modify active work.
 #[derive(Default)]
 pub struct Session {
-    effort:Option<protocol::interfaces::turn::Effort>,
+    effort:Option<mrc_wire_provider::turn::Effort>,
     detaching:bool,
 }
 impl Session {
-    pub fn effort(&self)->Option<protocol::interfaces::turn::Effort>{self.effort.clone()}
+    pub fn effort(&self)->Option<mrc_wire_provider::turn::Effort>{self.effort.clone()}
     pub fn detaching(&self)->bool{self.detaching}
     pub fn settings(&self)->wire::FutureSettings {wire::FutureSettings{reasoning_effort_override:self.effort()}}
-    pub fn set_effort(&mut self,effort:Option<protocol::interfaces::turn::Effort>)->Result<wire::FutureSettings,Failure>{
+    pub fn set_effort(&mut self,effort:Option<mrc_wire_provider::turn::Effort>)->Result<wire::FutureSettings,Failure>{
         if self.detaching{return Err(Failure::new("session_failed",false));}
         self.effort=effort;Ok(self.settings())
     }

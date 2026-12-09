@@ -1,6 +1,8 @@
 //! Side-effect-free profile checks. Execute owns the selected tool catalogue.
 use super::*;
-use protocol::interfaces::{execute, submit::RuntimeDefinition, invocation::Endpoint};
+use mrc_wire_execute::execute;
+use mrc_wire_session::submit::RuntimeDefinition;
+use protocol::interfaces::invocation::Endpoint;
 const LIMIT: usize = 16 * 1024 * 1024;
 
 async fn exchange(endpoint: &Endpoint, args: &[String], input: &[u8], trace: Option<TraceId>) -> Result<(Vec<u8>,protocol::observation::ObservedReports), Failure> {
@@ -72,19 +74,19 @@ async fn contract(label: &str, endpoint: &Endpoint) -> Result<(), Failure> {
     Ok(())
 }
 
-pub async fn tools(runtime: &RuntimeDefinition,tools: &protocol::interfaces::submit::ToolDefinition) -> Result<Vec<String>, Failure> {
+pub async fn tools(runtime: &RuntimeDefinition,tools: &mrc_wire_session::submit::ToolDefinition) -> Result<Vec<String>, Failure> {
     Ok(discover_tools(runtime,tools,false).await?.descriptions.into_iter().map(|d|d.name).collect())
 }
 
 /// A full selected catalogue is needed: per-profile family checks reject valid
 /// multi-profile selections or overlook routes that no selected profile supplies.
-pub(super) async fn runtime_tools(runtime:&RuntimeDefinition,tools:&protocol::interfaces::submit::ToolDefinition)->Result<Vec<String>,Failure> {
+pub(super) async fn runtime_tools(runtime:&RuntimeDefinition,tools:&mrc_wire_session::submit::ToolDefinition)->Result<Vec<String>,Failure> {
     if runtime.execution.gate.is_some()&&!runtime.execution.runtime.gate_sockets.is_empty(){
         return Err(Failure::new("input_invalid",false).context("reason","explicit_and_provisioned_gate_routes"));
     }
     let targets=runtime.execution.tool_targets().map_err(|error|Failure::new("input_invalid",false).native(&error))?;
     let discovery=discover_tools(runtime,tools,true).await?;
-    protocol::interfaces::run::check_tool_targets(&targets,discovery.catalog.registrations.iter().map(|r|&r.description)).map_err(|mismatch|
+    mrc_wire_session::run::check_tool_targets(&targets,discovery.catalog.registrations.iter().map(|r|&r.description)).map_err(|mismatch|
         Failure::new(mismatch.code,false).context("message",mismatch.message()).context("details",mismatch.facts()))?;
     for target in discovery.catalog.registrations.iter().filter_map(|r|r.description.runtime_target.as_ref()) {
         if !targets.contains_key(target){return Err(Failure::new("runtime_route_missing",false).context("target",target)
@@ -93,7 +95,7 @@ pub(super) async fn runtime_tools(runtime:&RuntimeDefinition,tools:&protocol::in
     Ok(discovery.descriptions.into_iter().map(|d|d.name).collect())
 }
 
-async fn discover_tools(runtime:&RuntimeDefinition,tools:&protocol::interfaces::submit::ToolDefinition,catalog_only:bool)->Result<execute::Discovery,Failure> {
+async fn discover_tools(runtime:&RuntimeDefinition,tools:&mrc_wire_session::submit::ToolDefinition,catalog_only:bool)->Result<execute::Discovery,Failure> {
     let trace: TraceId = uuid::Uuid::new_v4().to_string().parse().expect("UUID");
     let request_id=mrc_reporting::fresh_id();
     let mut request = json!({"protocol":"mrc-component","version":1,"trace_id":trace,"request_id":request_id,"operation":"describe","input":{},
@@ -161,7 +163,7 @@ mod tests {
         }
         serde_json::from_value(value).unwrap()
     }
-    fn test_tools()->protocol::interfaces::submit::ToolDefinition {
+    fn test_tools()->mrc_wire_session::submit::ToolDefinition {
      let root=Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
      let exec=test_binary(root,"tools/exec/target/debug/mrc-tool-exec");let files=test_binary(root,"tools/files/target/debug/mrc-tool-files");
      serde_json::from_value(json!({"tool_binaries":[exec,files],"tool_config":{exec.display().to_string():{"default_cwd":"/tmp"},files.display().to_string():{"cwd":"/tmp"}}})).unwrap()
@@ -246,7 +248,8 @@ mod tests {
     }
     #[tokio::test]
     async fn runtime_check_uses_composed_catalogue_and_does_not_connect_gate() {
-        use protocol::interfaces::{submit,runtime_gate};
+        use mrc_wire_session::submit;
+        use protocol::interfaces::runtime_gate;
         let root=Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let mut r=runtime();r.execution.gate=None;r.execution.runtime.gate_sockets.clear();
         let mut composition=submit::ToolComposition::default();

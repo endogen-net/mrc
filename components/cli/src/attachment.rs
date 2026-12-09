@@ -1,10 +1,8 @@
 //! Recover session control from Host, independently of live output delivery.
 //! Host owns process lifecycle; output events never establish control ownership.
 use crate::{client, failure::Failure};
-use protocol::{
-    TraceId,
-    interfaces::host::{ActivityInfo, Command, Reply},
-};
+use protocol::TraceId;
+use mrc_wire_host::host::{ActivityInfo, Command, Reply};
 use std::path::Path;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -47,7 +45,7 @@ pub async fn between_notice(path:&Path,session:&str)->Result<String,Failure>{
             }
             if let Some(id)=active {
                 let input=serde_json::json!({"invocation_id":id});
-                if inspect(path,id).await?.is_some_and(|a|matches!(a.state,protocol::interfaces::host::ActivityState::Running|protocol::interfaces::host::ActivityState::Cancelling)) {
+                if inspect(path,id).await?.is_some_and(|a|matches!(a.state,mrc_wire_host::host::ActivityState::Running|mrc_wire_host::host::ActivityState::Cancelling)) {
                     return Ok(format!("No active Run; the owning coordinator is {id}. Inspect its state or explicitly cancel that activity with /bin host activity_cancel {input}.\n"));
                 }
             }
@@ -108,7 +106,7 @@ pub async fn successor(
     candidate: protocol::TraceId,
     current: Option<protocol::TraceId>,
 ) -> Result<Option<Successor>, crate::failure::Failure> {
-    use protocol::interfaces::host::{ActivityState, Command, Reply};
+    use mrc_wire_host::host::{ActivityState, Command, Reply};
     let reply = match crate::client::control(
         path,
         crate::client::trace(),

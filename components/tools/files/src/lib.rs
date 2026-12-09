@@ -18,7 +18,7 @@ pub fn invoke(value: serde_json::Value, stop: &dyn Fn() -> bool) -> error::Resul
 
 /// Select the caller-owned report sink for an embedded invocation.
 pub fn invoke_with_reporting(value: serde_json::Value, stop: &dyn Fn() -> bool, reporting: Option<mrc_reporting::Context>) -> error::Result<serde_json::Value> {
-    let request = protocol::interfaces::tool_files::Request::parse_invocation(value)
+    let request = mrc_wire_files::tool_files::Request::parse_invocation(value)
         .map_err(|_| error::Error::new(protocol::message::ErrorCode::InvalidRequest))?;
     let mut records = records::Records::new();
     records.reporting = reporting;

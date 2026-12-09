@@ -9,5 +9,5 @@ pub fn hostname() -> Result<String> {
     if unsafe { libc::gethostname(bytes.as_mut_ptr().cast(), bytes.len()) } != 0 { return Err(Error::invalid(format!("Could not read hostname: {}", std::io::Error::last_os_error()))); }
     let end = bytes.iter().position(|b| *b == 0).ok_or_else(|| Error::invalid("Hostname exceeds limit"))?;
     let host = String::from_utf8(bytes[..end].to_vec()).map_err(|_| Error::invalid("Hostname must be UTF-8"))?;
-    mrc_discovery_protocol::interfaces::state::identifier(&host)?; Ok(host)
+    mrc_wire_session::state::identifier(&host)?; Ok(host)
 }

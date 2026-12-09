@@ -105,9 +105,9 @@ pub fn exchange(source: &Source, protocol: &str, operation: &str, input: Value,
     if cancellation.requested() { return Err(Outcome::cancelled()); }
     let value=json!({"trace_id":trace_id,"output_targets":output_targets,"protocol":"mrc-component","version":1,"operation":operation,"input":input,"config":{"database_path":source.database},"request_id":mrc_reporting::fresh_id()});
     match protocol {
-     "mrc-state"=>{mrc_discovery_protocol::interfaces::state::Request::parse(value.clone()).map_err(|_|invalid())?;},
-     "mrc-policy"=>{mrc_discovery_protocol::interfaces::policy::Request::parse(value.clone()).map_err(|_|invalid())?;},
-     "mrc-understanding"=>{mrc_discovery_protocol::interfaces::understanding::Request::parse(value.clone()).map_err(|_|invalid())?;},
+     "mrc-state"=>{mrc_wire_session::state::Request::parse(value.clone()).map_err(|_|invalid())?;},
+     "mrc-policy"=>{mrc_wire_knowledge::policy::Request::parse(value.clone()).map_err(|_|invalid())?;},
+     "mrc-understanding"=>{mrc_wire_knowledge::understanding::Request::parse(value.clone()).map_err(|_|invalid())?;},
      _=>return Err(invalid()),
     }
     exchange_request(&source.command, &source.args, source.ssh.as_ref(), protocol, value, reply_limit, source_deadline, build_deadline, cancellation, trace_id)
@@ -120,7 +120,7 @@ fn exchange_request(command:&str,args:&[String],ssh:Option<&mrc_discovery_protoc
     if cancellation.requested() {return Err(Outcome::cancelled());}
     let publication=protocol=="mrc-understanding" && value["operation"]=="publish";
     let mut request=serde_json::to_vec(&value).map_err(|_|invalid())?;
-    let request_limit=match protocol {"mrc-state"=>128*1024*1024,"mrc-run"=>mrc_discovery_protocol::interfaces::run::INPUT_LIMIT,_=>1024*1024};
+    let request_limit=match protocol {"mrc-state"=>128*1024*1024,"mrc-run"=>mrc_wire_session::run::INPUT_LIMIT,_=>1024*1024};
     if request.len()>request_limit {return Err(Outcome::limit("source_limit","Dependency request exceeds its declared bound"));}
     request.push(b'\n');
     let request_id=value.get("request_id").and_then(Value::as_str).map(str::to_owned);

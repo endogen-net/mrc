@@ -6,7 +6,7 @@ use mrc_discovery_protocol::{Component, Contract, Discovery};
 pub const MAX_INPUT: usize = 16 * 1024 * 1024;
 pub const MAX_OUTPUT: usize = 16 * 1024 * 1024;
 
-pub use mrc_discovery_protocol::interfaces::context::{request_schema,response_schema,conforms};
+pub use mrc_wire_context::context::{request_schema,response_schema,conforms};
 fn execution() -> mrc_discovery_protocol::execution::ExecutionContract {
     serde_json::from_value(json!({"requests_per_process":1,
         "exits":{"success":0,"production_failure":1,"input_rejection":2,"delivery_failure":3},
@@ -47,7 +47,7 @@ pub struct Admission {
 }
 
 pub fn normalize(value: &Value) -> Result<Admission, Outcome> {
-    use mrc_discovery_protocol::interfaces::context as wire;
+    use mrc_wire_context::context as wire;
     let request=wire::parse(value.clone()).map_err(|_|Outcome::failed("input_invalid","Invalid Context request"))?.into_inner();
     let source = |source: wire::Source| Source {
         ssh: source.endpoint.ssh, command: source.endpoint.command.into_os_string().into_string().expect("validated UTF-8 command"), args: source.endpoint.args,

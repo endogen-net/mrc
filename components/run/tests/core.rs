@@ -96,7 +96,7 @@ async fn run(
         }],
         Settings {
             model: "fake".into(),
-            instructions:String::new(),reasoning_effort:protocol::interfaces::turn::Effort::None,reasoning_summary:protocol::interfaces::turn::ReasoningSummary::None,reasoning_context:protocol::interfaces::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
+            instructions:String::new(),reasoning_effort:mrc_wire_provider::turn::Effort::None,reasoning_summary:mrc_wire_provider::turn::ReasoningSummary::None,reasoning_context:mrc_wire_provider::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
         },
         limit,
         &CancellationToken::new(),
@@ -179,7 +179,7 @@ async fn previous_commentary_does_not_turn_empty_final_into_answer() {
         }],
         Settings {
             model: "fake".into(),
-            instructions:String::new(),reasoning_effort:protocol::interfaces::turn::Effort::None,reasoning_summary:protocol::interfaces::turn::ReasoningSummary::None,reasoning_context:protocol::interfaces::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
+            instructions:String::new(),reasoning_effort:mrc_wire_provider::turn::Effort::None,reasoning_summary:mrc_wire_provider::turn::ReasoningSummary::None,reasoning_context:mrc_wire_provider::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
         },
         3,
         &CancellationToken::new(),
@@ -216,7 +216,7 @@ async fn events_preserve_sequential_order_and_failure_location() {
             vec![],
             Settings {
                 model: "fake".into(),
-                instructions:String::new(),reasoning_effort:protocol::interfaces::turn::Effort::None,reasoning_summary:protocol::interfaces::turn::ReasoningSummary::None,reasoning_context:protocol::interfaces::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
+                instructions:String::new(),reasoning_effort:mrc_wire_provider::turn::Effort::None,reasoning_summary:mrc_wire_provider::turn::ReasoningSummary::None,reasoning_context:mrc_wire_provider::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
             },
             3,
             &CancellationToken::new(),
@@ -274,7 +274,7 @@ async fn omitted_observations_do_not_stop_tool_effects() {
         vec![],
         Settings {
             model: "fake".into(),
-            instructions:String::new(),reasoning_effort:protocol::interfaces::turn::Effort::None,reasoning_summary:protocol::interfaces::turn::ReasoningSummary::None,reasoning_context:protocol::interfaces::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
+            instructions:String::new(),reasoning_effort:mrc_wire_provider::turn::Effort::None,reasoning_summary:mrc_wire_provider::turn::ReasoningSummary::None,reasoning_context:mrc_wire_provider::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
         },
         3,
         &CancellationToken::new(),
@@ -315,7 +315,7 @@ async fn settled_final_turn_survives_late_cancellation() {
         vec![],
         Settings {
             model: "fixture".into(),
-            instructions:String::new(),reasoning_effort:protocol::interfaces::turn::Effort::None,reasoning_summary:protocol::interfaces::turn::ReasoningSummary::None,reasoning_context:protocol::interfaces::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
+            instructions:String::new(),reasoning_effort:mrc_wire_provider::turn::Effort::None,reasoning_summary:mrc_wire_provider::turn::ReasoningSummary::None,reasoning_context:mrc_wire_provider::turn::ReasoningContext::CurrentTurn,reasoning_mode:None,text_verbosity:None,output_format:None,tool_choice:None, parallel_tool_calls: true,max_output_tokens:None,
         },
         1,
         &CancellationToken::new(),

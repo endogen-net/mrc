@@ -1,5 +1,6 @@
 use clap::{Parser,Subcommand};
-use protocol::{interfaces::cron::*,validation::Validate};
+use mrc_wire_automation::cron::*;
+use protocol::validation::Validate;
 use std::{io::{self,Read},path::PathBuf};
 #[derive(Parser)]
 #[command(name="mrc-cron",about="Manage interval/manual entries through mrc-crond")]

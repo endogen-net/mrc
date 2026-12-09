@@ -1,5 +1,5 @@
 use mrc_discovery_protocol::{codec, component::{Request, Product}, report::Report,
-    interfaces, TraceId};
+    TraceId};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Value, json};
 use mrc_discovery_protocol::validation::Validate;
@@ -76,14 +76,14 @@ fn named_admission_retains_trace_and_rejects_missing_or_invalid_trace() {
         let accepted = |v: Value| -> bool {
             let trace = TraceId::parse(TRACE).unwrap();
             match name {
-                "auth"=>decode::<interfaces::auth::Request>(&v).is_ok_and(|r|r.0.trace_id==trace),
-                "execute"=>interfaces::execute::Request::from_value(v).is_ok_and(|r|r.trace_id==trace),
-                "artifact"=>interfaces::artifact::parse(v).is_ok_and(|r|r.as_inner()["trace_id"]==TRACE),
-                "state"=>interfaces::state::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
-                "policy"=>interfaces::policy::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
-                "understanding"=>interfaces::understanding::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
-                "tool-exec"=>decode::<interfaces::tool_exec::Request>(&v).is_ok_and(|r|r.as_inner().trace_id==trace),
-                "tool-understanding"=>interfaces::tool_understanding::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
+                "auth"=>decode::<mrc_wire_provider::auth::Request>(&v).is_ok_and(|r|r.0.trace_id==trace),
+                "execute"=>mrc_wire_execute::execute::Request::from_value(v).is_ok_and(|r|r.trace_id==trace),
+                "artifact"=>mrc_wire_artifact::artifact::parse(v).is_ok_and(|r|r.as_inner()["trace_id"]==TRACE),
+                "state"=>mrc_wire_session::state::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
+                "policy"=>mrc_wire_knowledge::policy::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
+                "understanding"=>mrc_wire_knowledge::understanding::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
+                "tool-exec"=>decode::<mrc_wire_shell::tool_exec::Request>(&v).is_ok_and(|r|r.as_inner().trace_id==trace),
+                "tool-understanding"=>mrc_wire_knowledge::tool_understanding::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
                 _=>unreachable!(),
             }
         };

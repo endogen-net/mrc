@@ -2,15 +2,15 @@
 use crate::Replay;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-pub use protocol::interfaces::turn::{Role, Message, Effort};
-pub use protocol::interfaces::turn::{ReasoningSummary, TextVerbosity, ReasoningContext,
+pub use mrc_wire_provider::turn::{Role, Message, Effort};
+pub use mrc_wire_provider::turn::{ReasoningSummary, TextVerbosity, ReasoningContext,
     ReasoningMode, ToolChoiceMode, AllowedToolMode, AllowedTools, ToolChoice, Settings};
-pub use protocol::interfaces::turn::{ToolDefinition, Call};
-pub type Entry = protocol::interfaces::turn::Entry<Replay>;
+pub use mrc_wire_provider::turn::{ToolDefinition, Call};
+pub type Entry = mrc_wire_provider::turn::Entry<Replay>;
 #[derive(Debug, Clone, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
-    pub(crate) origin: Option<protocol::interfaces::turn::InputOrigin>,
+    pub(crate) origin: Option<mrc_wire_provider::turn::InputOrigin>,
     pub(crate) context: Vec<Entry>,
     pub(crate) settings: Settings,
     pub(crate) tools: Vec<ToolDefinition>,
@@ -24,14 +24,14 @@ impl Request {
         crate::definitions::settings().validate(&mut settings_value)?;
         let mut tools_value = serde_json::to_value(&tools).expect("tools serialize");
         crate::definitions::tools().validate(&mut tools_value)?;
-        protocol::interfaces::turn::validate_tool_selection(settings.tool_choice.as_ref(), &tools)
+        mrc_wire_provider::turn::validate_tool_selection(settings.tool_choice.as_ref(), &tools)
             .map_err(|_| Failure::new("input_invalid"))?;
         Ok(Self { origin: None, context, settings, tools })
     }
 }
 // Only used after the authoritative request definition has validated the whole
 // tree. Replay normalization here must not run provider validation a second time.
-pub(crate) type WireEntry = protocol::interfaces::turn::Entry<crate::replay::WireReplay>;
+pub(crate) type WireEntry = mrc_wire_provider::turn::Entry<crate::replay::WireReplay>;
 pub(crate) fn normalize_entry(entry: WireEntry) -> Entry {
     match entry {
         WireEntry::Message { message } => Entry::Message { message },
@@ -104,9 +104,9 @@ pub struct Error {
     pub code: String,
     pub message: String,
 }
-pub type ResultData = protocol::interfaces::turn::ResultData<Replay>;
-pub type ResponseResult = protocol::interfaces::turn::ResponseResult<Replay>;
-pub use protocol::interfaces::turn::ProviderCompleted;
+pub type ResultData = mrc_wire_provider::turn::ResultData<Replay>;
+pub type ResponseResult = mrc_wire_provider::turn::ResponseResult<Replay>;
+pub use mrc_wire_provider::turn::ProviderCompleted;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Outcome {
@@ -182,7 +182,7 @@ impl Outcome {
         for value in outcome.provider_response.iter_mut()
             .chain(outcome.provider_error.iter_mut()).chain(outcome.provider_events.iter_mut())
         {
-            protocol::interfaces::turn::omit_replay_payloads(value);
+            mrc_wire_provider::turn::omit_replay_payloads(value);
         }
         outcome
     }
@@ -233,7 +233,7 @@ impl CompleteResult for ResponseResult {
 
 /// Public output shapes are shared with Turn's consumers.
 pub fn response_schema() -> Value {
-    protocol::interfaces::turn::stream_schema()
+    mrc_wire_provider::turn::stream_schema()
 }
 
 #[cfg(test)]

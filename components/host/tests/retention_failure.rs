@@ -15,7 +15,7 @@ impl Write for Capture {
 fn host_entry_fixture(){
  let Some(directory)=std::env::var_os("MRC_TEST_RETENTION_ENTRY") else{return;};
  let directory=std::path::PathBuf::from(directory);
- let invocation=protocol::interfaces::host::Invocation{
+ let invocation=mrc_wire_host::host::Invocation{
   reporting_component:None,
   endpoint:protocol::interfaces::invocation::Endpoint{client:None,command:"/bin/sh".into(),args:vec!["-c".into(),"cat >/dev/null; cat -- \"$1\" >&2; exit 3".into(),"fixture".into(),directory.join("stderr").to_str().unwrap().into()],ssh:None,discovery:None},
   retention:Default::default(),cwd:None,payload:json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000"}),
@@ -106,7 +106,7 @@ fn composed_entry_fixture(){
  mrc_invocation::archive::ping(&socket).unwrap();
  // The test service has stopped before its pong is returned.
  assert!(!socket.exists());
- let invocation:protocol::interfaces::host::Invocation=serde_json::from_slice(&fs::read(directory.join("invocation")).unwrap()).unwrap();
+ let invocation:mrc_wire_host::host::Invocation=serde_json::from_slice(&fs::read(directory.join("invocation")).unwrap()).unwrap();
  let runtime=tokio::runtime::Runtime::new().unwrap();
  let result=runtime.block_on(mrc_host::process::invoke(invocation,tokio_util::sync::CancellationToken::new()));
  fs::write(directory.join("result"),serde_json::to_vec(&result).unwrap()).unwrap();
@@ -126,7 +126,7 @@ fn verified_archive_loss_after_ssh_invocation_preserves_remote_evidence_at_entry
  let launcher=directory.path().join("ssh");
  fs::write(&launcher,"#!/bin/sh\nfor arg do remote=$arg; done\nexport MRC_TEST_COMPOSED_ROLE=remote\nexec /bin/sh -c \"$remote\"\n").unwrap();
  fs::set_permissions(&launcher,fs::Permissions::from_mode(0o700)).unwrap();
- let invocation=protocol::interfaces::host::Invocation{
+ let invocation=mrc_wire_host::host::Invocation{
   reporting_component:None,
   endpoint:protocol::interfaces::invocation::Endpoint{client:None,command:std::env::current_exe().unwrap(),args:vec!["--exact".into(),"composed_entry_fixture".into(),"--nocapture".into()],
    ssh:Some(protocol::interfaces::ssh::Connection{ssh_binary:launcher,config_file:"/dev/null".into(),destination:"host-y".into()}),discovery:None},

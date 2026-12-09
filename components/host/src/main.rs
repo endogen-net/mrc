@@ -43,7 +43,7 @@ async fn main_async(emergency:&mut mrc_emergency::Journal){
 
  mrc_reporting::instance_id();
  if std::env::args().skip(1).collect::<Vec<_>>()==["describe","--json"] {
-  let value=serde_json::json!({"service":"mrcd","protocol":"mrc-host","version":protocol::interfaces::host::VERSION,"request":protocol::schemas::generated::<protocol::interfaces::host::Request>(),"response":protocol::schemas::generated::<protocol::interfaces::host::Response>(),"output":"none; direct producer connections","registration":"live owner presence covers socket-keyed registrations; expiry/release withdraws owned set"});
+  let value=serde_json::json!({"service":"mrcd","protocol":"mrc-host","version":mrc_wire_host::host::VERSION,"request":protocol::schemas::generated::<mrc_wire_host::host::Request>(),"response":protocol::schemas::generated::<mrc_wire_host::host::Response>(),"output":"none; direct producer connections","registration":"live owner presence covers socket-keyed registrations; expiry/release withdraws owned set"});
   use std::io::Write;
   if let Err(error)=writeln!(std::io::stdout().lock(),"{value}"){std::process::exit(terminal("output_delivery_failed",error,protocol::message::ErrorOutcome::DeliveryFailed));}return;
  }

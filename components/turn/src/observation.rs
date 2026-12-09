@@ -1,7 +1,7 @@
 //! Native provider observations. Selection and framing belong to the common output contract.
 use serde_json::Value;
 pub enum Event<'a> {
-    Dispatch { dispatch: &'a protocol::interfaces::turn::Dispatch },
+    Dispatch { dispatch: &'a mrc_wire_provider::turn::Dispatch },
     RequestStats { stats: &'a Value },
     Stream { object: &'a Value },
     FinalResponse { response: &'a Value },

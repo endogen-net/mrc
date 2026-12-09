@@ -2,7 +2,9 @@
 #![cfg(unix)]
 mod common;
 use mrc_cli::goals::Goals;
-use protocol::interfaces::{goal::Goal,host::{self,Command,Reply},invocation::Endpoint};
+use mrc_wire_session::goal::Goal;
+use mrc_wire_host::host::{self,Command,Reply};
+use protocol::interfaces::invocation::Endpoint;
 use std::os::unix::fs::PermissionsExt;
 use tokio::{io::{AsyncBufReadExt,AsyncWriteExt,BufReader},net::UnixListener};
 
@@ -43,7 +45,7 @@ async fn allocator(listener:UnixListener,count:usize){
   let request:host::Request=serde_json::from_str(&line).unwrap();
   let reply=match (index,request.command){
    (0,Command::OpenSession{})=>Reply::SessionOpened{session_id:"session-owned".into()},
-   (1,Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueCreate{name:None}})=>Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Created{queue_id:"queue-owned".into()}},
+   (1,Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueCreate{name:None}})=>Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Created{queue_id:"queue-owned".into()}},
    _=>panic!("unexpected allocation or retry"),
   };
   let response=host::Response{protocol:host::HostProtocol::MrcHost,version:host::VERSION,trace_id:request.trace_id,request_id:request.request_id,report_id:None,reply};

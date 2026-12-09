@@ -1,4 +1,5 @@
-use protocol::{message::ErrorCode, interfaces::tool_files::MutationResult};
+use protocol::message::ErrorCode;
+use mrc_wire_files::tool_files::MutationResult;
 #[derive(Debug)]
 pub struct Error {
     pub facts:serde_json::Map<String,serde_json::Value>,
@@ -95,8 +96,8 @@ mod tests {
     fn partial_or_uncertain_effects_never_become_recoverable_rejections() {
         let mut e=Error::new(ErrorCode::FileChanged);
         e.uncertain=true;assert!(e.operation_message().is_none());e.uncertain=false;
-        e.effects.applied.push(protocol::interfaces::tool_files::Effect {
-            path:"changed".into(),operation:protocol::interfaces::tool_files::EffectKind::Replaced,
+        e.effects.applied.push(mrc_wire_files::tool_files::Effect {
+            path:"changed".into(),operation:mrc_wire_files::tool_files::EffectKind::Replaced,
             previous_sha256:None,sha256:None,bytes:None,
         });
         assert!(e.operation_message().is_none());e.effects.applied.clear();

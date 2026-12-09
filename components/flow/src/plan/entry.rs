@@ -1,7 +1,8 @@
 //! Explicit controls and model tools. Only trusted config selects store/Host/Gate.
 use super::{client,store::Store,*};
 use mrc_discovery_protocol as wire;
-use wire::{interfaces::{host,runtime_gate as gate},validation::Validate};
+use mrc_wire_host::host;
+use wire::{interfaces::runtime_gate as gate, validation::Validate};
 use serde_json::{Value,json};
 mod gate_adapter;
 pub fn is_operation(op:&str)->bool {op.starts_with("flow_")||op=="describe_tools"}
@@ -16,7 +17,7 @@ async fn dispatch(request:&wire::tools::Request,config:Config,cancel:&tokio_util
         for step in &input.steps {client::package(&config,&input.queue_id,step.item_id).await?;}
         let mut store=Store::create(&config.database_path)?;
         let mut p=Plan::new(fresh(),input);p.blocked=Some("Queue reservation not confirmed; do not start".into());store.insert(&p)?;
-        let result=client::accepted(&config,host::Command::QueueData{command:mrc_discovery_protocol::interfaces::queue::SubmissionCommand::QueueReserve{queue_id:p.queue_id.clone(),owner_id:p.id,items:p.steps.iter().map(|s|s.item_id).collect()}}).await;
+        let result=client::accepted(&config,host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueReserve{queue_id:p.queue_id.clone(),owner_id:p.id,items:p.steps.iter().map(|s|s.item_id).collect()}}).await;
         if let Err(error)=result {
             store.update(p.id,|p|{p.blocked=Some(format!("Queue reservation failed or uncertain: {error}"));Ok(())})?;
             return Err(error);
@@ -128,7 +129,7 @@ fn output(value:&Value)->io::Result<()>{
     super::super::delivery::json(value)
 }
 pub fn extend_discovery(mut discovery:Value)->Value{
-    let definitions=wire::interfaces::flow::tools();
+    let definitions=mrc_wire_automation::flow::tools();
     let mut variants:Vec<_>=definitions.iter().map(|t|{
         let mut schema=wire::schemas::generated::<wire::tools::Request>();
         schema["properties"]["operation"]=json!({"const":t.name});schema["properties"]["input"]=t.parameters.clone();
@@ -199,12 +200,12 @@ async fn dispatch_model(request:&wire::tools::Request,cancel:&tokio_util::sync::
     async {
         if request.operation=="describe_tools"{
             serde_json::from_value::<Empty>(request.input.clone()).map_err(native)?;serde_json::from_value::<Empty>(request.config.clone()).map_err(native)?;
-            return Ok(json!({"tools":wire::interfaces::flow::tools()}));
+            return Ok(json!({"tools":mrc_wire_automation::flow::tools()}));
         }
         // Parsing operation inputs belongs to the direct owner too, not just schema discovery.
         if request.config.get("runtime_gate").is_some(){
             let config:ToolConfig=serde_json::from_value(request.config.clone()).map_err(native)?;config.validate().map_err(native)?;
-            if !wire::interfaces::flow::tools().iter().any(|t|t.name==request.operation){return Err(io::Error::other("operation is not a model-facing Flow control"));}
+            if !mrc_wire_automation::flow::tools().iter().any(|t|t.name==request.operation){return Err(io::Error::other("operation is not a model-facing Flow control"));}
             gate_adapter::invoke(&request,config,cancel).await
         }else{
             let config:Config=serde_json::from_value(request.config.clone()).map_err(native)?;config.validate().map_err(native)?;

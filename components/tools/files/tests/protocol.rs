@@ -3,7 +3,7 @@ use protocol as error_test_wire;
 #[allow(dead_code)] mod error_test;
 use serde_json::{Value,json};
 use std::{io::Write,process::{Command,Stdio},time::{Duration,Instant}};
-use protocol::interfaces::tool_files as wire;
+use mrc_wire_files::tool_files as wire;
 const BIN:&str=env!("CARGO_BIN_EXE_mrc-tool-files");
 fn base()->Value {json!({"protocol":"mrc-component","version":1,"trace_id":"00000000-0000-0000-0000-000000000001","operation":"describe_tools","input":{},"config":{}})}
 fn raw(bytes:&[u8])->std::process::Output {

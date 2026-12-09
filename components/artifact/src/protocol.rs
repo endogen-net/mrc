@@ -56,7 +56,7 @@ impl Invocation {
         Self::from_wire(decode(line)?)
     }
     pub fn from_wire(value: Value) -> Result<Self> {
-        let value = mrc_discovery_protocol::interfaces::artifact::parse(value)?.into_inner();
+        let value = mrc_wire_artifact::artifact::parse(value)?.into_inner();
         #[derive(Deserialize)]
         struct Envelope {
             trace_id: mrc_discovery_protocol::correlation::TraceId,
@@ -200,7 +200,7 @@ pub fn execute(request: Request, cancel: &std::sync::atomic::AtomicBool) -> Resu
         }
     };
     // A late signal does not change an operation whose required work settled.
-    if mrc_discovery_protocol::interfaces::artifact::validate_result(operation_name,result.clone()).is_err() {
+    if mrc_wire_artifact::artifact::validate_result(operation_name,result.clone()).is_err() {
         return Ok(Outcome::error(Error::new("output_encode_failed","Artifact product violates its wire contract").with_effects(result)));
     }
     Ok(Outcome::completed(result))

@@ -36,7 +36,7 @@ impl Credentials {
     pub(crate) fn expires_at(&self) -> u64 { self.expires_at }
 }
 
-pub(crate) use protocol::interfaces::turn::Credentials as WireCredentials;
+pub(crate) use mrc_wire_provider::turn::Credentials as WireCredentials;
 pub(crate) trait NormalizeCredentials { fn normalize(self) -> Credentials; }
 impl NormalizeCredentials for WireCredentials {
     fn normalize(self) -> Credentials {

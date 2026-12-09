@@ -119,7 +119,7 @@ impl<R: AsyncRead + Unpin> Capture<R> {
         Ok(())
     }
     pub fn observation(&self) -> Value {
-        use mrc_discovery_protocol::interfaces::tool_exec::{Stream,Excerpt,Retained,Encoding};
+        use mrc_wire_shell::tool_exec::{Stream,Excerpt,Retained,Encoding};
         let (encoding,data)=match std::str::from_utf8(&self.bytes) {
             Ok(text)=>(Encoding::Utf8,text.to_owned()),
             Err(_)=>(Encoding::Base64,STANDARD.encode(&self.bytes)),

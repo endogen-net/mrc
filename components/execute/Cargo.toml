@@ -16,6 +16,8 @@ tokio-util = "0.7"
 nix = { version = "0.30", features = ["signal", "process"] }
 base64 = "0.22"
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-execute = { path = "../wire/execute" }
+mrc-wire-scratch = { path = "../wire/scratch" }
 getrandom = "0.4"
 uuid = "1"
 [dev-dependencies]

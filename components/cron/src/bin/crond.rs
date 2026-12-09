@@ -1,6 +1,7 @@
 use clap::Parser;
 use std::{io::{self,Read,Write},path::PathBuf};
-use protocol::{interfaces::cron::*, message::ErrorOutcome};
+use mrc_wire_automation::cron::*;
+use protocol::message::ErrorOutcome;
 #[derive(Parser)]
 #[command(name="mrc-crond",about="Persist interval/manual cron entries and enqueue occurrences")]
 struct Options { #[arg(long)] config:PathBuf }

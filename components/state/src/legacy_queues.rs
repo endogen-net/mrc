@@ -31,7 +31,7 @@ CREATE UNIQUE INDEX goal_queue_active_claim ON goal_queue_items(goal_id) WHERE s
 pub fn export(db:&Connection,after_goal:Option<String>,limit:usize)->Result<Value>{
  let app:i64=db.query_row("PRAGMA application_id",[],|r|r.get(0))?;
  let version:i64=db.query_row("PRAGMA user_version",[],|r|r.get(0))?;
- if app!=0x4d524353||!(4..=i64::from(mrc_discovery_protocol::interfaces::state::DATABASE_SCHEMA_VERSION)).contains(&version){return Err(Error::new("unsupported_database","queue export requires State version 4 through 13"));}
+ if app!=0x4d524353||!(4..=i64::from(mrc_wire_session::state::DATABASE_SCHEMA_VERSION)).contains(&version){return Err(Error::new("unsupported_database","queue export requires State version 4 through 13"));}
  // Retained workspace and goal queues can coexist after a historical upgrade.
  let tables:Vec<String>=db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('goal_queues','workspace_queues') ORDER BY name")?.query_map([],|r|r.get(0))?.collect::<mrc_reporting::sqlite::Result<_>>()?;
  if tables.is_empty(){return Ok(json!({"queues":[],"next_after_goal":null}));}
@@ -39,7 +39,7 @@ pub fn export(db:&Connection,after_goal:Option<String>,limit:usize)->Result<Valu
  let union=queries.join(" UNION ALL ");
  let duplicates:i64=db.query_row(&format!("SELECT count(*) FROM (SELECT goal_id FROM ({union}) GROUP BY goal_id HAVING count(*)>1)"),[],|r|r.get(0))?;
  if duplicates!=0{return Err(Error::new("conflict","retained workspace and goal queues share an ID; export cannot choose an association"));}
- let mut rows=db.prepare(&format!("SELECT goal_id,paused,next_position,source FROM ({union}) WHERE (?1 IS NULL OR goal_id>?1) ORDER BY goal_id LIMIT ?2"))?.query_map(params![after_goal,limit as i64+1],|r|Ok((mrc_discovery_protocol::interfaces::queue::Snapshot{goal_id:r.get(0)?,paused:r.get(1)?,next_position:r.get(2)?,items:vec![]},r.get::<_,String>(3)?)))?.collect::<mrc_reporting::sqlite::Result<Vec<_>>>()?;
+ let mut rows=db.prepare(&format!("SELECT goal_id,paused,next_position,source FROM ({union}) WHERE (?1 IS NULL OR goal_id>?1) ORDER BY goal_id LIMIT ?2"))?.query_map(params![after_goal,limit as i64+1],|r|Ok((mrc_wire_host::queue::Snapshot{goal_id:r.get(0)?,paused:r.get(1)?,next_position:r.get(2)?,items:vec![]},r.get::<_,String>(3)?)))?.collect::<mrc_reporting::sqlite::Result<Vec<_>>>()?;
  let mut sources=Vec::new();let mut snapshots=Vec::new();for (snapshot,source) in rows.drain(..){snapshots.push(snapshot);sources.push(source);}
  let more=snapshots.len()>limit;snapshots.truncate(limit);
  for (queue,source) in snapshots.iter_mut().zip(sources) {

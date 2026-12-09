@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{interfaces::tool_error as tool,error_store as store};
+use mrc_wire_error::tool_error as tool;
+use mrc_discovery_protocol::error_store as store;
 use serde_json::{Value,json};
 const ID:&str="12345678-1234-4234-8234-123456789abc";
 fn request(op:&str,input:Value)->Value{json!({"protocol":"mrc-component","version":1,"trace_id":ID,"operation":op,"input":input,"config":{"runtime_gate":{"adapter_binary":"/adapter","socket_path":"/gate.sock"},"error":{"socket_path":"/error.sock"}}})}

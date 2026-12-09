@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::io::{self, Write};
 use zeroize::{Zeroize, Zeroizing};
 
-pub use mrc_discovery_protocol::interfaces::auth::MAX_RESPONSE_BYTES;
+pub use mrc_wire_provider::auth::MAX_RESPONSE_BYTES;
 
 struct BoundedBuffer(Zeroizing<Vec<u8>>);
 impl Write for BoundedBuffer {
@@ -33,11 +33,11 @@ pub fn deliver(response: &mut Value, out: &mut impl Write) -> io::Result<()> {
 }
 /// Production encoding remains bounded and secret-safe. The typed result is
 /// validated at the machine boundary; its credential variant erases on drop.
-pub fn encode_product(response: &mrc_discovery_protocol::interfaces::auth::MachineProduct) -> Option<Zeroizing<Vec<u8>>> {
+pub fn encode_product(response: &mrc_wire_provider::auth::MachineProduct) -> Option<Zeroizing<Vec<u8>>> {
     encode(response)
 }
 
-pub use mrc_discovery_protocol::interfaces::auth::product_schema as schema;
+pub use mrc_wire_provider::auth::product_schema as schema;
 
 #[cfg(test)]
 mod tests {
@@ -53,7 +53,8 @@ mod tests {
     }
     #[test]
     fn typed_credentials_encode_without_untyped_copies_and_stay_bounded() {
-        use mrc_discovery_protocol::{component, interfaces::auth};
+        use mrc_discovery_protocol::component;
+        use mrc_wire_provider::auth;
         let mut product = auth::MachineProduct(component::Product {
             protocol: component::ComponentProtocol::Component, version: 1, trace_id: mrc_discovery_protocol::correlation::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap(),
             request_id: Some("correlation".into()),

@@ -1,7 +1,7 @@
 //! Opt-in endpoint collection, independent of live subscribers. A bounded,
 //! process-lifetime prefix of validated JSONL bytes, not a durable event store.
 use base64::Engine;
-use protocol::interfaces::broker::{CollectionInfo, CollectionStop, Reply};
+use mrc_wire_broker::broker::{CollectionInfo, CollectionStop, Reply};
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
@@ -189,7 +189,7 @@ pub fn failure(code: &str) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use protocol::interfaces::broker::CollectionStop;
+    use mrc_wire_broker::broker::CollectionStop;
 
     #[test]
     fn disabled_does_not_allocate_and_enabling_is_idempotent_but_bounds_conflict() {

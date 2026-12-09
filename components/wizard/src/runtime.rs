@@ -323,7 +323,7 @@ pub fn attach(
         targets[n] = json!({"command":b.join(format!("mrc-{n}{suffix}")),"args":["invoke"]})
     }
     targets["goal_scratch"]=json!({"command":b.join("mrc-goal-scratch"),"args":["invoke"],
-        "config":mrc_discovery_protocol::interfaces::scratch::owner_config(&history)});
+        "config":mrc_wire_scratch::scratch::owner_config(&history)});
     write(
         &gate_cfg,
         &serde_json::to_vec_pretty(

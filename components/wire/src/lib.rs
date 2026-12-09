@@ -19,7 +19,7 @@ pub const DISCOVERY_VERSION: u8 = 2;
 
 // Optional wire fields must be omitted rather than explicitly null. This is
 // shape decoding only; component-owned semantic validation remains separate.
-fn deserialize_present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub fn deserialize_present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where D: serde::Deserializer<'de>, T: Deserialize<'de> {
     Option::<T>::deserialize(deserializer)?.map(Some)
         .ok_or_else(|| serde::de::Error::custom("optional field must be omitted, not null"))

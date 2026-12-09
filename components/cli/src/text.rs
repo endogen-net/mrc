@@ -2,7 +2,9 @@
 //! final products, never deltas, establish completion.
 use crate::failure::Failure;
 use presentation::{content::Content, style::Style, model::EntryId};
-use protocol::{TraceId, interfaces::{run,turn::{TextChannel,TextPhase}}, validation::Validate};
+use protocol::{TraceId, validation::Validate};
+use mrc_wire_session::run;
+use mrc_wire_provider::turn::{TextChannel,TextPhase};
 use std::collections::{BTreeMap,HashMap};
 
 /// Presentation boundaries remain separate from answer bytes. A consumer may
@@ -51,12 +53,12 @@ impl Text {
     /// A reattached structured stream may start in the middle of a document.
     /// Keep reasoning/commentary live, but wait for authoritative answer text.
     pub fn defer_answer(&mut self, defer:bool) { self.defer_answer=defer; self.skipped_answer_prefix=false; }
-    pub fn admit_output_format(&mut self,format:Option<protocol::interfaces::turn::OutputFormat>,stream_from_start:bool) {
+    pub fn admit_output_format(&mut self,format:Option<mrc_wire_provider::turn::OutputFormat>,stream_from_start:bool) {
         self.set_output_format(format);
         self.defer_answer=!stream_from_start || self.skipped_answer_prefix;
     }
-    pub fn set_output_format(&mut self,format:Option<protocol::interfaces::turn::OutputFormat>) {
-        self.set_schema(match format {Some(protocol::interfaces::turn::OutputFormat::JsonSchema{schema,..})=>Some(schema),_=>None});
+    pub fn set_output_format(&mut self,format:Option<mrc_wire_provider::turn::OutputFormat>) {
+        self.set_schema(match format {Some(mrc_wire_provider::turn::OutputFormat::JsonSchema{schema,..})=>Some(schema),_=>None});
     }
     pub fn set_schema(&mut self, schema: Option<serde_json::Value>) {
         if self.presentation.set_schema(schema) && !self.answers.is_empty() {
@@ -325,7 +327,7 @@ mod tests {
 
     #[test]
     fn missing_or_late_admission_renders_only_authoritative_answer_fields() {
-        use protocol::interfaces::turn::OutputFormat;
+        use mrc_wire_provider::turn::OutputFormat;
         let schema=json!({"type":"object","properties":{"history_note":{"type":"string"},"answer":{"type":"string"}}});
         for late in [false,true] {
             let format=Some(OutputFormat::JsonSchema{name:"test".into(),schema:schema.clone(),strict:false});

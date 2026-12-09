@@ -3,12 +3,9 @@
 //! never repeated as a precondition for sending each prompt.
 use crate::session::NativeReader;
 use crate::session::{self, Error, Events};
-use protocol::{
-    TraceId,
-    interfaces::{broker, host},
-    output::{Kind, Selection, Target},
-    validation::Validate,
-};
+use protocol::{TraceId, output::{Kind, Selection, Target}, validation::Validate};
+use mrc_wire_broker::broker;
+use mrc_wire_host::host;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{

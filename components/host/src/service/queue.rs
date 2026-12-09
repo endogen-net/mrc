@@ -3,8 +3,8 @@ use super::*;
 
 /// Hosting boundary only: Queue dispatches data operations; Host retains its
 /// existing drain-fault policy if a storage mutation becomes uncertain.
-pub(super) fn submission_command(state: &mut State, command: protocol::interfaces::queue::SubmissionCommand, reports: &RequestReports) -> Reply {
-    use protocol::interfaces::queue::SubmissionCommand as Data;
+pub(super) fn submission_command(state: &mut State, command: mrc_wire_host::queue::SubmissionCommand, reports: &RequestReports) -> Reply {
+    use mrc_wire_host::queue::SubmissionCommand as Data;
     let fault_scope = match &command {
         Data::QueueMove { source_queue_id, destination_queue_id, .. } => Some((source_queue_id.clone(), Some(destination_queue_id.clone()))),
         Data::QueueClear { queue_id } => Some((queue_id.clone(), None)),

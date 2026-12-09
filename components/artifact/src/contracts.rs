@@ -18,11 +18,11 @@ pub const PREVIEW_CHAR_LIMIT: usize = 100;
 pub const MAX_OFFSET: u64 = i64::MAX as u64;
 pub const TOOL_DESCRIPTION: &str = "Read retained artifact bytes, including prior tool protocol responses. Returns base64 bytes with bytes_read, offset, eof, truncated and read_error. Page by adding bytes_read to offset. Files may change. Errors are explicit observations, not empty successful reads.";
 
-pub use mrc_discovery_protocol::interfaces::artifact::{Rule, relative_path, offset, read_size, preview, store_root, retrieval_arguments};
-use mrc_discovery_protocol::interfaces::artifact::{artifact_id, empty};
+pub use mrc_wire_artifact::artifact::{Rule, relative_path, offset, read_size, preview, store_root, retrieval_arguments};
+use mrc_wire_artifact::artifact::{artifact_id, empty};
 const OPS: [&str; 7] = ["append","allocate", "index", "refresh", "retrieve", "artifact_retrieve", "describe_tools"];
 pub fn request_rule(op: &str) -> Result<Rule> {
-    Ok(mrc_discovery_protocol::interfaces::artifact::request_rule(op)?)
+    Ok(mrc_wire_artifact::artifact::request_rule(op)?)
 }
 
 
@@ -38,7 +38,7 @@ pub fn request_schema() -> Value {
         "x-mrc-filesystem-limits":{"metadata_bytes":MAX_METADATA_BYTES,"directory_depth":MAX_DEPTH,"accumulation_bytes":MAX_ACCUMULATION_BYTES,
             "accumulation_accounting":"Cumulative directory names, nodes and issues charge 256 bytes overhead plus owned payload; index entries, issues, and stored/observed symlink records charge 256 bytes plus JSON size. Exhaustion returns metadata_limit without publishing a truncated index."}})
 }
-pub use mrc_discovery_protocol::interfaces::artifact::response_schema;
+pub use mrc_wire_artifact::artifact::response_schema;
 
 pub fn discovery() -> Discovery {
     let mut contracts = Vec::new();

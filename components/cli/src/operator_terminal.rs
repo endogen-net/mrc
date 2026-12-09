@@ -1,7 +1,8 @@
 //! Attachment-scoped requester. Only the terminal operation is exported. The
 //! privileged Mailbox owner and consumer sockets stay in the private directory.
 use crate::{capabilities::Consumer, client::trace, config::Preferences, failure::Failure, live::mailbox_exchange};
-use protocol::{TraceId, interfaces::{cli::{self, TerminalAttachment, TerminalCommand, TerminalEndpoint, TerminalResult as Outcome}, mailbox as m}, validation::Validate};
+use protocol::{TraceId, interfaces::mailbox as m, validation::Validate};
+use mrc_wire_session::cli::{self, TerminalAttachment, TerminalCommand, TerminalEndpoint, TerminalResult as Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::HashMap, io, path::PathBuf, sync::{Arc,Mutex,atomic::{AtomicU8,Ordering}}, time::Duration};

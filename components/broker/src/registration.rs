@@ -1,9 +1,6 @@
 //! Broker-owned advertisement coordination. Selection semantics stay in Wire/producers.
-use protocol::{
-    interfaces::host,
-    output::{Selection, Target},
-    validation::Validate,
-};
+use mrc_wire_host::host;
+use protocol::{output::{Selection, Target}, validation::Validate};
 use serde::{Deserialize, Serialize};
 use std::{io, path::Path};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +31,7 @@ impl Advertisement {
 }
 
 use crate::{Shared, endpoints, restore};
-use protocol::interfaces::broker::Reply;
+use mrc_wire_broker::broker::Reply;
 /// Serialized with explicit changes: an older reconciliation must never overwrite
 /// a newer selection, or re-register an endpoint being deleted.
 async fn reconcile_one(state: &Shared, id: &str, force: bool) -> io::Result<()> {
@@ -321,7 +318,7 @@ pub(crate) async fn shutdown(state: &Shared) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use protocol::interfaces::host;
+    use mrc_wire_host::host;
     use tokio::{io::{AsyncBufReadExt, AsyncWriteExt, BufReader}, net::UnixListener};
     #[tokio::test]
     async fn presence_stays_connected_while_endpoint_coordination_is_busy() {

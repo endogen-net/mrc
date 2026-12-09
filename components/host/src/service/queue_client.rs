@@ -1,6 +1,7 @@
 //! Host calls Queue's ordinary one-request executable. The database path is an
 //! opaque owner configuration. Only the admission lease belongs to Host here.
-use protocol::{TraceId,interfaces::{queue::{self as q,QueuedSubmission},queue_handoff::{Command,Reply,Snapshot}}};
+use protocol::TraceId;
+use mrc_wire_host::{queue::{self as q,QueuedSubmission}, queue_handoff::{Command,Reply,Snapshot}};
 use serde::Serialize;
 use serde_json::{Value,json};
 use std::{fs::File,io,os::unix::fs::OpenOptionsExt,path::{Path,PathBuf},process::Stdio,time::Duration};
@@ -85,7 +86,7 @@ impl Client {
             Reply::Snapshot{snapshot} if snapshot.items.len()<=limit && snapshot.count<=1024=>Ok(snapshot),
             _=>Err(invalid("Queue snapshot mismatch"))}
     }
-    pub fn snapshot(&self,id:&str)->io::Result<Snapshot>{self.snapshot_page(id,0,protocol::interfaces::host::queue_page_limit())}
+    pub fn snapshot(&self,id:&str)->io::Result<Snapshot>{self.snapshot_page(id,0,mrc_wire_host::host::queue_page_limit())}
     pub fn take(&self,id:&str)->io::Result<Option<(TraceId,QueuedSubmission)>>{
         match self.handoff(Command::QueueTake{queue_id:id.into()})?{
             Reply::Taken{submission:None}=>Ok(None),

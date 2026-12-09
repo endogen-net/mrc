@@ -2,8 +2,7 @@
 //! A local adapter fixture supplies correlated Goal-owner observations.
 use std::{fs, path::PathBuf, time::Duration};
 use std::os::unix::fs::PermissionsExt;
-use protocol::{interfaces::invocation::Endpoint, message::{ErrorOutcome, Settlement},
-    observation::ObservedReports, validation::Validate};
+use protocol::{interfaces::invocation::Endpoint, message::{ErrorOutcome, Settlement}, observation::ObservedReports, validation::Validate};
 use serde_json::{Value, json};
 
 struct Fixture(PathBuf);

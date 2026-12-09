@@ -1,6 +1,6 @@
 //! Real-socket coverage of opt-in collection, independent of Host and live clients.
 use base64::Engine;
-use protocol::interfaces::broker::{self, Command, Reply, Request, Response};
+use mrc_wire_broker::broker::{self, Command, Reply, Request, Response};
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -14,9 +14,9 @@ const TARGET: &str = "collected";
 // must withdraw the old one without withdrawing unrelated endpoints.
 async fn registration_host(path: &Path) -> (
     tokio::task::JoinHandle<()>,
-    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, protocol::interfaces::host::RegistrationRef>>>,
+    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, mrc_wire_host::host::RegistrationRef>>>,
 ) {
-    use protocol::interfaces::host;
+    use mrc_wire_host::host;
     let listener = tokio::net::UnixListener::bind(path).unwrap();
     let registrations = std::sync::Arc::new(std::sync::Mutex::new(std::collections::BTreeMap::<String, host::RegistrationRef>::new()));
     let live = registrations.clone();
@@ -90,7 +90,7 @@ fn advertisement(target_id: &str, path: &Path) -> Command {
         select: protocol::output::Selection {
             kinds: vec![protocol::output::Kind::Data], ..Default::default()
         },
-        scope: protocol::interfaces::host::Scope::All,
+        scope: mrc_wire_host::host::Scope::All,
     }
 }
 
@@ -181,7 +181,7 @@ async fn unavailable_previous_host_does_not_veto_explicit_replacement() {
 
 #[tokio::test]
 async fn receiver_count_does_not_limit_open_register_delete_or_restart() {
-    use protocol::interfaces::host;
+    use mrc_wire_host::host;
     use tokio::net::UnixListener;
 
     let root = tempfile::tempdir().unwrap();

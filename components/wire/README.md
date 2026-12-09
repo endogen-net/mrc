@@ -1,6 +1,6 @@
 # Wire
 
-Protocol-only Rust dependency for independent executable components. Owns public
+Protocol-only Rust workspace for independent executable components. Owns public
 types, strict structural validation, correlation, error vocabulary and schema
 projections. Contains no sockets, publication workers, clocks, stores or orchestrator.
 
@@ -18,8 +18,8 @@ cargo test --manifest-path components/wire/tests/fixture/Cargo.toml
 - `output`: target selections, result-delivery choice, framed mrc-output/2 records.
 - `report`: mrc-message/2 headers and evidence frames; `message` retains outcome/code vocabulary.
 - `observation` and `error_store`: bounded completion summaries and private retention/query API.
-- `interfaces::host`: mrc-host/8 socket-keyed registrations, actions, process status, mailboxes.
-- `interfaces::broker`: mrc-broker/6 receiving endpoints and live attachment.
+- `mrc_wire_host::host`: mrc-host/8 socket-keyed registrations, actions, process status, mailboxes.
+- `mrc_wire_broker::broker`: mrc-broker/6 receiving endpoints and live attachment.
 - Named owner interfaces: Goal, Setup, Submit, Run, Turn, Execute, stores and tools.
 
 Common request optional fields are request_id, output_targets and result_delivery.
@@ -44,9 +44,9 @@ One-shot invocation, messages and required dependency consumption are also descr
 in the [Invocation contract](../invocation/README.md). Schema cannot express all
 byte/OS bounds or duplicate-key rejection; the authoritative codecs enforce them.
 
-Runtime transport is defined in interfaces/runtime_gate.rs (routes, protected
-binding, service/config/request/reply and adapter input), interfaces/ssh.rs
-(explicit export deployment data), and interfaces/tool_queue.rs. Wire owns no
+Runtime transport is defined in src/interfaces/runtime_gate.rs (routes, protected
+binding, service/config/request/reply and adapter input), src/interfaces/ssh.rs
+(explicit export deployment data), and routing/src/tool_queue.rs. Wire owns no
 socket/SSH/process implementation. `cargo run --manifest-path components/wire/Cargo.toml
 --example schemas` regenerates the checked-in assets. Tool descriptions preserve
 optional runtime_target in the trusted catalog; Run projects only model-visible
@@ -60,6 +60,46 @@ Execute can bind that value into each opted-in tool's existing configuration wit
 owning tool-specific config vocabulary. These fields are not model-visible parameters.
 
 Error reporting and retention: [common architecture](../../docs/error-architecture.md).
+
+## Rust dependencies
+
+Wire is a Cargo workspace. The root package, `mrc-discovery-protocol`, owns
+shared envelopes, discovery, validation, reporting, output and transport.
+Executables add direct path dependencies for the contracts they consume. For
+example, Broker uses `mrc-wire-broker` and `mrc-wire-host`. Its normal build
+does not depend on Context. The root integration tests use domain crates as
+development dependencies.
+
+| Package suffix after `mrc-wire-` | Contracts |
+| --- | --- |
+| `context` | Context requests, history windows and defaults |
+| `knowledge` | Policy and Understanding |
+| `provider` | Auth, Turn and live control shared by Host and Run |
+| `host` | Host, Queue and queue handoff |
+| `broker` | Broker and its tool |
+| `session` | Interdependent State, Goal, Run, Submit, Setup, CLI and Consolidate types |
+| `entry` | Wizard and client handoffs |
+| `execute`, `artifact`, `scratch` | Execution, artifact storage, Scratch and Inform |
+| `files`, `shell`, `error` | File, Git and code tools, shell tools, Error tool |
+| `management` | Goal, Host, Setup and State tools |
+| `routing`, `automation` | Runtime and Queue tools, queue preparation, Cron and Flow |
+
+Keep new domain definitions in the narrowest applicable package. Add a
+consumer dependency under `[dev-dependencies]` when only tests import it.
+Some contracts refer to one another in both directions. For example, State
+exposes runtime migration and Goal export types, and Submit uses State types.
+Keeping those definitions together avoids a cyclic package graph.
+
+Use `cargo tree --locked -e normal --manifest-path components/broker/Cargo.toml`
+to inspect one consumer. Run `cargo test --locked --workspace --manifest-path
+components/wire/Cargo.toml` for the whole contract suite. Each independent
+consumer keeps its own lockfile. Refresh affected locks after changing path
+dependencies and check that registry versions stay pinned.
+
+The default history policy lives in [context/src/context.rs](context/src/context.rs).
+A runtime can set `history.recent` and `history.notes` explicitly in its
+Context selection without recompiling. A change to the compiled default
+rebuilds consumers of the Context crate, including transitive consumers.
 
 ## Component command descriptions
 
@@ -93,7 +133,7 @@ the owner's existing `Contract.response`. Discovery rejects malformed annotation
 ambiguous command identities and duplicate exposed names. Exposure is description,
 not authorization, current applicability, execution success or a tool permission.
 State's first adopters are `database_status`, `interaction_get`, `history_index`
-and `history_read`; UI statistics are separately owned by `interfaces::cli`.
+and `history_read`; UI statistics are separately owned by `mrc_wire_session::cli`.
 
 `interfaces::invocation::Endpoint.client` is an optional, nonrecursive independent
 client address, defaulting to the execution address only when omitted. Both routes

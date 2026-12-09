@@ -7,10 +7,10 @@ use crate::{
 use serde_json::{Value, json};
 
 pub struct Input {
-    pub output_mode: protocol::interfaces::turn::OutputMode,
+    pub output_mode: mrc_wire_provider::turn::OutputMode,
     pub trace_id: protocol::correlation::TraceId,
     pub credentials: Credentials,
-    pub credential_source: Option<protocol::interfaces::auth::CredentialSource>,
+    pub credential_source: Option<mrc_wire_provider::auth::CredentialSource>,
     pub request: Request,
     pub request_timeout_seconds: u64,
     pub request_id: Option<String>,
@@ -59,7 +59,7 @@ fn valid_tool_choice_references(value: &Value) -> bool {
     match (settings, tools) {
         (Ok(settings), Ok(tools)) => {
             protocol::validation::Validate::validate(&settings).is_ok()
-                && protocol::interfaces::turn::validate_tool_selection(settings.tool_choice.as_ref(), &tools).is_ok()
+                && mrc_wire_provider::turn::validate_tool_selection(settings.tool_choice.as_ref(), &tools).is_ok()
         }
         _ => false,
     }
@@ -111,7 +111,7 @@ pub fn decode(bytes: &[u8]) -> Result<Input, Rejected> {
             request_id:None, trace_id:None,
         })?;
     // Decode the shared invocation shape after component endpoint/replay checks.
-    let wire: protocol::interfaces::turn::Request = serde_json::from_value(value)
+    let wire: mrc_wire_provider::turn::Request = serde_json::from_value(value)
         .map_err(|_| Rejected { failure: Failure::new("input_invalid"), request_id: None, trace_id:None })?;
     protocol::validation::Validate::validate(&wire)
         .map_err(|_| Rejected { failure: Failure::new("input_invalid"), trace_id:None,request_id:None })?;
@@ -126,9 +126,9 @@ pub fn decode(bytes: &[u8]) -> Result<Input, Rejected> {
                 .context
                 .into_iter()
                 .map(|entry| crate::contract::normalize_entry(match entry {
-                    protocol::interfaces::turn::Entry::Message { message } => WireEntry::Message { message },
-                    protocol::interfaces::turn::Entry::ToolResult { id, output } => WireEntry::ToolResult { id, output },
-                    protocol::interfaces::turn::Entry::Continuation { continuation } => WireEntry::Continuation {
+                    mrc_wire_provider::turn::Entry::Message { message } => WireEntry::Message { message },
+                    mrc_wire_provider::turn::Entry::ToolResult { id, output } => WireEntry::ToolResult { id, output },
+                    mrc_wire_provider::turn::Entry::Continuation { continuation } => WireEntry::Continuation {
                         continuation: serde_json::from_value(continuation).expect("validated provider replay"),
                     },
                 }))
@@ -154,7 +154,7 @@ mod tests {
         let mut v=value();
         v["config"]["credential_source"]=json!({"directory":"/tmp/auth","account_id":"selected-account","endpoint":{"command":"/usr/bin/python3","args":["/tmp/auth.py"]}});
         definition().validate(&mut v).unwrap();
-        let wire:protocol::interfaces::turn::Request=serde_json::from_value(v.clone()).unwrap();
+        let wire:mrc_wire_provider::turn::Request=serde_json::from_value(v.clone()).unwrap();
         wire.validate().unwrap();
         let decoded=decode(&serde_json::to_vec(&v).unwrap()).unwrap();
         assert!(decoded.credential_source.is_some());
@@ -163,9 +163,9 @@ mod tests {
     #[test]
     fn output_modes_default_and_reject_invalid_selections() {
         let base = value();
-        assert_eq!(decode(&serde_json::to_vec(&base).unwrap()).unwrap().output_mode, protocol::interfaces::turn::OutputMode::Single);
+        assert_eq!(decode(&serde_json::to_vec(&base).unwrap()).unwrap().output_mode, mrc_wire_provider::turn::OutputMode::Single);
         let mut stream = base.clone(); stream["config"]["output_mode"] = json!("stream");
-        assert_eq!(decode(&serde_json::to_vec(&stream).unwrap()).unwrap().output_mode, protocol::interfaces::turn::OutputMode::Stream);
+        assert_eq!(decode(&serde_json::to_vec(&stream).unwrap()).unwrap().output_mode, mrc_wire_provider::turn::OutputMode::Stream);
         for invalid in [Value::Null, json!(true), json!("auto")] {
             let mut bad = base.clone(); bad["config"]["output_mode"] = invalid;
             assert!(decode(&serde_json::to_vec(&bad).unwrap()).is_err());

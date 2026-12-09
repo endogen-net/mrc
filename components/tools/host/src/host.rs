@@ -1,6 +1,6 @@
 //! Bounded service-protocol client. Host remains the sole activity owner.
 use crate::{contract::*, dependency::Call, output, session};
-use protocol::interfaces::host;
+use mrc_wire_host::host;
 use serde_json::{json, Value};
 use std::{cell::Cell, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -106,9 +106,9 @@ async fn exchange(call: &Call) -> Value {
             host::Reply::Mailbox { invocation_id, component, closed, pending, acknowledged, position } => ActivityResult::Controls { invocation_id, component, closed, pending, acknowledged, position },
             host::Reply::CancelRequested { invocation_id, requested } => ActivityResult::CancelRequested { invocation_id, requested },
             host::Reply::Accepted {} => match &live_request.as_ref().unwrap_or(&call.host_request).command {
-                host::Command::MailboxSubmit { invocation_id, submission_id, command, .. } => match serde_json::from_value::<protocol::interfaces::run::RuntimeControl>(command.clone()) {
-                    Ok(protocol::interfaces::run::RuntimeControl::SetReasoningEffort{effort})=>ActivityResult::ReasoningRequested { invocation_id: *invocation_id, submission_id: *submission_id, effort },
-                    Ok(protocol::interfaces::run::RuntimeControl::Steering{..})=>ActivityResult::SteeringRequested { invocation_id: *invocation_id, submission_id: *submission_id },
+                host::Command::MailboxSubmit { invocation_id, submission_id, command, .. } => match serde_json::from_value::<mrc_wire_session::run::RuntimeControl>(command.clone()) {
+                    Ok(mrc_wire_session::run::RuntimeControl::SetReasoningEffort{effort})=>ActivityResult::ReasoningRequested { invocation_id: *invocation_id, submission_id: *submission_id, effort },
+                    Ok(mrc_wire_session::run::RuntimeControl::Steering{..})=>ActivityResult::SteeringRequested { invocation_id: *invocation_id, submission_id: *submission_id },
                     _=>return Err("dependency_response_invalid"),
                 },
                 _ => return Err(native("dependency_response_invalid","validate_reply",&protocol::validation::Invalid("service reply framing, correlation or operation does not match request"),Some((&bytes,true,protocol::report::EndedBy::Eof)))),
@@ -167,7 +167,7 @@ mod steering_tests {
                 let mailbox_id=protocol::interfaces::mailbox::Reference{service_id:invocation_id,allocation:1.try_into().unwrap()};
                 if mode=="describe_lost"{return;}
                 let response=host::Response{request_id:request.request_id,report_id:None,protocol:host::HostProtocol::MrcHost,version:host::VERSION,trace_id:request.trace_id,
-                    reply:host::Reply::MailboxDescription{mailbox_id,invocation_id:if mode=="describe_wrong"{request.trace_id}else{invocation_id},component:"run".into(),closed:false,description:Some(protocol::interfaces::run::live_description())}};
+                    reply:host::Reply::MailboxDescription{mailbox_id,invocation_id:if mode=="describe_wrong"{request.trace_id}else{invocation_id},component:"run".into(),closed:false,description:Some(mrc_wire_session::run::live_description())}};
                 let mut bytes=serde_json::to_vec(&response).unwrap();bytes.push(b'\n');stream.write_all(&bytes).unwrap();drop(stream);
                 if mode=="describe_wrong"{return;}
                 let (mut stream,_)=listener.accept().unwrap();let mut line=String::new();std::io::BufReader::new(&stream).read_line(&mut line).unwrap();

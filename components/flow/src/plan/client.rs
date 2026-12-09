@@ -1,7 +1,7 @@
 //! Public Host and runtime-client contracts. No storage internals or replay.
 use super::*;
 use serde_json::{Value,json};
-use mrc_discovery_protocol::{interfaces::host};
+use mrc_wire_host::host;
 use tokio::io::{AsyncReadExt,AsyncWriteExt};
 /// Immediate-owner facts survive io::Error transport without parsing messages.
 #[derive(Debug)]
@@ -35,13 +35,13 @@ pub(super) async fn host(config:&Config,trace:TraceId,command:host::Command)->io
     tokio::time::timeout(std::time::Duration::from_secs(config.runtime.timeout_seconds),work).await.map_err(native)?
 }
 pub(super) async fn accepted(config:&Config,command:host::Command)->io::Result<()>{
-    match host(config,fresh(),command).await?{host::Reply::QueueData{result:mrc_discovery_protocol::interfaces::queue::SubmissionResult::Accepted{..}}=>Ok(()),_=>Err(io::Error::other("Queue operation receipt mismatch; effects unconfirmed"))}
+    match host(config,fresh(),command).await?{host::Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Accepted{..}}=>Ok(()),_=>Err(io::Error::other("Queue operation receipt mismatch; effects unconfirmed"))}
 }
-pub(super) async fn package(config:&Config,queue:&str,id:TraceId)->io::Result<mrc_discovery_protocol::interfaces::queue::QueuedSubmission>{
+pub(super) async fn package(config:&Config,queue:&str,id:TraceId)->io::Result<mrc_wire_host::queue::QueuedSubmission>{
     let mut bytes=Vec::new();let mut total=None;
     loop {
-        match host(config,fresh(),host::Command::QueueData{command:mrc_discovery_protocol::interfaces::queue::SubmissionCommand::QueueRead{queue_id:queue.into(),invocation_id:id,offset:bytes.len(),max_bytes:65536}}).await?{
-            host::Reply::QueueData{result:mrc_discovery_protocol::interfaces::queue::SubmissionResult::Bytes{invocation_id,offset,total_bytes,bytes:chunk,handoff:false,..}}
+        match host(config,fresh(),host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRead{queue_id:queue.into(),invocation_id:id,offset:bytes.len(),max_bytes:65536}}).await?{
+            host::Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Bytes{invocation_id,offset,total_bytes,bytes:chunk,handoff:false,..}}
                 if invocation_id==id&&offset==bytes.len()&&total_bytes<=host::MAX_REQUEST&&total.is_none_or(|n|n==total_bytes)=>{
                 total=Some(total_bytes);bytes.extend(chunk);
                 if bytes.len()==total_bytes{break;}
@@ -49,9 +49,9 @@ pub(super) async fn package(config:&Config,queue:&str,id:TraceId)->io::Result<mr
             },_=>return Err(io::Error::other("Queue package read mismatch")),
         }
     }
-    let package:mrc_discovery_protocol::interfaces::queue::QueuedSubmission=serde_json::from_slice(&bytes).map_err(native)?;
+    let package:mrc_wire_host::queue::QueuedSubmission=serde_json::from_slice(&bytes).map_err(native)?;
     package.validate(id).map_err(native)?;
-    let _:mrc_discovery_protocol::interfaces::submit::Request=mrc_discovery_protocol::codec::decode_detailed(&serde_json::to_vec(&package.invocation.payload).map_err(native)?,host::MAX_REQUEST).map_err(native)?;
+    let _:mrc_wire_session::submit::Request=mrc_discovery_protocol::codec::decode_detailed(&serde_json::to_vec(&package.invocation.payload).map_err(native)?,host::MAX_REQUEST).map_err(native)?;
     if package.queue_id!=queue||package.invocation.payload["operation"]!="run"{return Err(io::Error::other("Flow requires an ordinary Run submission in the selected Queue"));}
     Ok(package)
 }

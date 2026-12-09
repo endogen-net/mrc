@@ -1,6 +1,7 @@
 fn reference(n:u64)->protocol::interfaces::mailbox::Reference{protocol::interfaces::mailbox::Reference{service_id:"00000000-0000-4000-8000-000000000099".parse().unwrap(),allocation:n.try_into().unwrap()}}
 use mrc_cli::{capabilities,exec_stats::ExecStats,stats::Stats};
-use protocol::{interfaces::cli as c,validation::Validate};
+use mrc_wire_session::cli as c;
+use protocol::validation::Validate;
 use serde_json::{json,Value};
 use std::io::Write;
 
@@ -16,15 +17,15 @@ fn contracts_validate_and_do_not_advertise_static_support_as_instances(){
         assert_eq!(cap.owner,"cli");assert_eq!(cap.target,protocol::commands::Target::ExactInstance);
         let command=match cap.command.operation {"measurement"=>c::LiveCommand::Measurement{view:c::Measurement::History},"exec_snapshot"=>c::LiveCommand::ExecSnapshot {},
             "future_settings"=>c::LiveCommand::FutureSettings{},
-            "future_reasoning_set"=>c::LiveCommand::FutureReasoningSet{effort:protocol::interfaces::turn::Effort::High},
+            "future_reasoning_set"=>c::LiveCommand::FutureReasoningSet{effort:mrc_wire_provider::turn::Effort::High},
             "future_reasoning_reset"=>c::LiveCommand::FutureReasoningReset{},
             "detach"=>c::LiveCommand::Detach{},
             "picker_open"=>c::LiveCommand::PickerOpen{candidates:vec![c::PickerCandidate{id:"one".into(),label:"One".into()}]},
             "picker_status"=>c::LiveCommand::PickerStatus{picker_id:mrc_cli::client::trace()},
             "picker_dismiss"=>c::LiveCommand::PickerDismiss{picker_id:mrc_cli::client::trace()},
             "goal_selection"=>c::LiveCommand::GoalSelection{},"goal_previous"=>c::LiveCommand::GoalPrevious{},"goal_choose"=>c::LiveCommand::GoalChoose{},
-            "goal_select"=>c::LiveCommand::GoalSelect{goal:protocol::interfaces::goal::Selector::Id{id:"g".into()}},
-            "wizard_open"=>c::LiveCommand::WizardOpen{goal:Some(protocol::interfaces::goal::Selector::Id{id:"g".into()})},
+            "goal_select"=>c::LiveCommand::GoalSelect{goal:mrc_wire_session::goal::Selector::Id{id:"g".into()}},
+            "wizard_open"=>c::LiveCommand::WizardOpen{goal:Some(mrc_wire_session::goal::Selector::Id{id:"g".into()})},
             "target"=>c::LiveCommand::Target{name:"ordinary".into()},
             "edit"=>c::LiveCommand::Edit{action:c::EditAction::Left},
             "spawn"=>c::LiveCommand::Spawn{name:"bunny".into()},
@@ -124,7 +125,7 @@ async fn release_transport_failure_retains_the_exact_correlation(){
 
 #[test]
 fn future_settings_and_detach_are_owned_by_one_ui_and_do_not_retarget_work(){
-    use protocol::interfaces::turn::Effort;
+    use mrc_wire_provider::turn::Effort;
     let mut a=capabilities::Session::default();let mut b=capabilities::Session::default();
     let stats=Stats::default();let exec=ExecStats::default();
     a.apply(c::LiveCommand::FutureReasoningSet{effort:Effort::High},&stats,&exec).unwrap();

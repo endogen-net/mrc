@@ -220,7 +220,7 @@ impl Catalogue {
             // Host's client advertises its delegated Queue operations as a separate owner.
             static DATA: std::sync::OnceLock<BTreeSet<String>>=std::sync::OnceLock::new();
             let queue_data=DATA.get_or_init(||{
-                let schema=protocol::interfaces::queue::submission_requests::<protocol::interfaces::tool_host::ClientConfig>();
+                let schema=mrc_wire_host::queue::submission_requests::<mrc_wire_management::tool_host::ClientConfig>();
                 protocol::commands::declared(&schema,"operation",true).expect("Queue owner schema")
                     .iter().map(|command|command.operation.to_owned()).collect()
             }).contains(operation);

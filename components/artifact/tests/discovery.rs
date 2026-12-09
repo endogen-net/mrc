@@ -172,7 +172,7 @@ fn declared_bounds_defaults_and_validation_agree() {
     // Only Input supplies defaults; typed Core values do not repeat that policy.
     let mut normalized = json!({"protocol":"mrc-component","trace_id":"12345678-1234-4234-8234-123456789abc","version":1,"operation":"index",
         "input":{"artifact_id":request["input"]["artifact_id"]},"config":{"store_root":"/not-inspected","preview":{}}});
-    mrc_discovery_protocol::interfaces::artifact::normalize_request(&mut normalized).unwrap();
+    mrc_wire_artifact::artifact::normalize_request(&mut normalized).unwrap();
     let defaults: mrc_artifact::index::PreviewOptions = serde_json::from_value(normalized["config"]["preview"].take()).unwrap();
     assert!(defaults.exclude_paths.is_empty());
     let mut decimal = request.clone();
@@ -187,12 +187,12 @@ fn declared_bounds_defaults_and_validation_agree() {
     let mut args = request["input"].clone();
     args["store_root"] = request["config"]["store_root"].clone();
     args["max_bytes"] = json!(tool_max);
-    assert!(mrc_discovery_protocol::interfaces::artifact::retrieval_arguments(true).normalize(&mut args).is_ok());
+    assert!(mrc_wire_artifact::artifact::retrieval_arguments(true).normalize(&mut args).is_ok());
     // Begin each normalization at the wire boundary, not already-normalized paths.
     let mut oversized = request["input"].clone();
     oversized["store_root"] = request["config"]["store_root"].clone();
     oversized["max_bytes"] = json!(tool_max + 1);
-    assert!(mrc_discovery_protocol::interfaces::artifact::retrieval_arguments(true).normalize(&mut oversized).is_err());
+    assert!(mrc_wire_artifact::artifact::retrieval_arguments(true).normalize(&mut oversized).is_err());
     for value in [json!({"socket_path":"relative"}), json!({"socket_path":"/bad\u{0}path"}),
         Value::Null, json!({"socket_path":"/ok","unknown":1})] {
         let tool = json!({"protocol":"mrc-component","trace_id":"12345678-1234-4234-8234-123456789abc","version":1,"operation":"describe_tools",

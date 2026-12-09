@@ -1,6 +1,7 @@
 //! Bounded, explicit filesystem discovery. Directory symlinks are never traversed.
 use crate::{error::{check, Error, Result}, filesystem::{Filesystem, metadata, path_text}};
-use protocol::{interfaces::tool_files::*, message::ErrorCode as Code};
+use mrc_wire_files::tool_files::*;
+use protocol::message::ErrorCode as Code;
 use std::{fs, path::{Path, PathBuf}};
 
 fn skip(scan: &mut Scan, reason: &str) {*scan.skipped.entry(reason.into()).or_default()+=1;}

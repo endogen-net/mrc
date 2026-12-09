@@ -13,7 +13,7 @@ async fn discovery_replacement_preserves_independent_and_rejects_partial_updates
     let (_dir,endpoint)=fixture(description(),"failure");let mut catalogue=Catalogue::default();
     catalogue.bind(Commands::discover(&endpoint,"mrc-fixture").await.unwrap(),json!({"store":"selected"})).unwrap();
     let id=mrc_cli::client::trace();
-    let live=||Live::bound("run".into(),id,reference(1),protocol::interfaces::run::live_description(),Delivery::Mailbox("/not-used".into())).unwrap();
+    let live=||Live::bound("run".into(),id,reference(1),mrc_wire_session::run::live_description(),Delivery::Mailbox("/not-used".into())).unwrap();
     catalogue.replace_live(vec![live()]).unwrap();let before=catalogue.completions();
     assert!(catalogue.replace_live(vec![live(),live()]).is_err());assert_eq!(catalogue.completions(),before);
     catalogue.replace_live(vec![]).unwrap();assert!(catalogue.completions().contains_key("/bin fixture"));assert!(!catalogue.completions().contains_key("/live run"));
@@ -283,7 +283,7 @@ async fn failed_or_invalid_products_are_uncertain_and_never_replayed() {
 #[tokio::test]
 #[ignore="requires explicit MRC_TEST_GOAL_BIN; optional MRC_TEST_GOAL_CLIENT JSON address"]
 async fn real_goal_existing_alias_adapter_uses_discovery_without_host() {
-    use protocol::interfaces::goal::{GoalDefinition, Operation, Selector, StatusFilter};
+    use mrc_wire_session::goal::{GoalDefinition, Operation, Selector, StatusFilter};
     let binary = std::env::var("MRC_TEST_GOAL_BIN").expect("explicit Goal binary");
     let directory = tempfile::tempdir().unwrap();
     let endpoint = Endpoint { command: "/remote-local/not-on-client".into(), args: vec!["invoke".into()],
@@ -423,7 +423,7 @@ async fn supported_live_interfaces_do_not_activate_a_mailbox_and_owner_is_not_ad
     let mut d = description();
     d["component"]["id"] = json!("adapter-executable-identity");
     d["contracts"][0]["owner"] = json!("semantic-owner");
-    d["live_interfaces"] = json!([protocol::interfaces::run::live_description()]);
+    d["live_interfaces"] = json!([mrc_wire_session::run::live_description()]);
     let (directory, endpoint) = fixture(d, "ok");
     let mut catalogue = Catalogue::default();
     catalogue.bind(Commands::discover(&endpoint, "adapter-executable-identity").await.unwrap(), json!({"store":"original"})).unwrap();

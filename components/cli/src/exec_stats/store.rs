@@ -102,10 +102,10 @@ fn aggregate(path: &Path, goal: &str) -> Result<(ExecStats, u64, bool), Error> {
     }
     Ok((stats, runs, present))
 }
-pub fn query(path: &Path, goal: &str) -> Result<protocol::interfaces::cli::ExecHistory, Error> {
-    protocol::interfaces::state::identifier(goal)?;
+pub fn query(path: &Path, goal: &str) -> Result<mrc_wire_session::cli::ExecHistory, Error> {
+    mrc_wire_session::state::identifier(goal)?;
     let (stats, runs, present) = aggregate(path, goal)?;
-    Ok(protocol::interfaces::cli::ExecHistory { goal_id:goal.into(), database_present:present,
+    Ok(mrc_wire_session::cli::ExecHistory { goal_id:goal.into(), database_present:present,
         retention_days:RETENTION_DAYS, observed_runs:runs, reattached:stats.reattached,
         observation_complete:false, counts:stats.snapshot().counts })
 }

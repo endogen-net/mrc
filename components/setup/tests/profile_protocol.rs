@@ -17,7 +17,7 @@ fn discovery_and_resolution_are_side_effect_free() {
  let bytes=serde_json::to_vec(&value).unwrap();std::fs::write(d.path().join("personal.json"),&bytes).unwrap();
  let request=json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"request_id":"resolve-test","operation":"resolve","input":{"directory":d.path(),"name":"personal","account":"chosen"},"config":{}});
  let out=invoke(&request);assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));assert!(out.stderr.is_empty());
- let product:protocol::component::Product<protocol::interfaces::submit::RuntimeDefinition>=protocol::codec::decode(&out.stdout,protocol::interfaces::setup::MAX_RESPONSE).unwrap();
+ let product:protocol::component::Product<mrc_wire_session::submit::RuntimeDefinition>=protocol::codec::decode(&out.stdout,mrc_wire_session::setup::MAX_RESPONSE).unwrap();
  assert_eq!(product.trace_id.to_string(),TRACE);assert_eq!(product.request_id.as_deref(),Some("resolve-test"));assert_eq!(product.result.account,"chosen");
  assert_eq!(std::fs::read(d.path().join("personal.json")).unwrap(),bytes);assert_eq!(std::fs::read_dir(d.path()).unwrap().count(),1);
  let mut bad=request.clone();bad["input"]["name"]=json!("../escape");let out=invoke(&bad);assert_eq!(out.status.code(),Some(2));assert!(out.stdout.is_empty());

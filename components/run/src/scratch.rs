@@ -1,6 +1,6 @@
 //! Transient, model-authored working data. Conversation recording retains its
 //! existing meaning. Only the current views are projected into a provider request.
-use protocol::interfaces::turn::{Entry,Message,Role};
+use mrc_wire_provider::turn::{Entry,Message,Role};
 use serde_json::Value;
 
 #[derive(Clone,Default)]

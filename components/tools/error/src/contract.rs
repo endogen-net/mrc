@@ -1,1 +1,1 @@
-pub use protocol::interfaces::tool_error::*;
+pub use mrc_wire_error::tool_error::*;

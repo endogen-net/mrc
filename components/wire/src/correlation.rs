@@ -49,7 +49,7 @@ pub type TimestampMs = i64;
 
 /// Admission for boundaries using operation-specific normalization. Check the
 /// required trace before normalizing operation input; never generate a fallback.
-pub(crate) fn required_trace(value: &serde_json::Value) -> Result<TraceId, Invalid> {
+pub fn required_trace(value: &serde_json::Value) -> Result<TraceId, Invalid> {
     TraceId::parse(value.get("trace_id").and_then(serde_json::Value::as_str)
         .ok_or(Invalid("missing or invalid trace_id"))?)
 }

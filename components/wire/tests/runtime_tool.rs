@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{interfaces::tool_runtime::*, validation::Validate};
+use mrc_wire_routing::tool_runtime::*;
+use mrc_discovery_protocol::validation::Validate;
 use serde_json::{Value, json};
 const ID: &str = "12345678-1234-4234-8234-123456789abc";
 fn config() -> Value {
@@ -85,7 +86,7 @@ fn result_cursors_and_collection_identity_are_validated() {
         invocation_id: ID.parse().unwrap(),
         collection_id: ID.parse().unwrap(),
     };
-    let collection = mrc_discovery_protocol::interfaces::broker::CollectionInfo {
+    let collection = mrc_wire_broker::broker::CollectionInfo {
         collection_id: handle.collection_id,
         max_bytes: 100,
         retained_bytes: 3,

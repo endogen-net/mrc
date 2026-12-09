@@ -1,11 +1,8 @@
 //! Auth-owned credential acquisition client. Auth alone owns refresh and storage.
 //! Credential products and raw diagnostics never enter Run evidence or history.
 use mrc_invocation::{failure::Failure, exchange as transport};
-use protocol::{
-    TraceId,
-    interfaces::{auth::{self, CredentialSource}, turn::Credentials},
-    message::ErrorOutcome,
-};
+use protocol::{TraceId, message::ErrorOutcome};
+use mrc_wire_provider::{auth::{self, CredentialSource}, turn::Credentials};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio_util::sync::CancellationToken;
 

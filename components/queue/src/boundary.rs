@@ -1,7 +1,7 @@
 // This executable's input, product and record delivery boundary.
 use serde_json::{Value, json};
 use std::{io::{self}, time::{Duration, Instant}};
-pub const MAX_PRODUCT_BYTES: usize = mrc_discovery_protocol::interfaces::queue::MAX_RESPONSE;
+pub const MAX_PRODUCT_BYTES: usize = mrc_wire_host::queue::MAX_RESPONSE;
 pub fn read_frame(max: usize) -> io::Result<Result<Vec<u8>, &'static str>> {
     let mut bytes=Vec::new();
     loop {

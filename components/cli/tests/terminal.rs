@@ -143,7 +143,7 @@ fn terminal_child() {
             panic!("transfer returned: {}",plan.replace());
         }
         if mode.starts_with("picker-") {
-            let goals:Vec<protocol::interfaces::goal::Goal>=serde_json::from_value(serde_json::json!([{"id":"chosen","revision":1,"name":"a goal","instructions":"","locations":[],"scope_id":"scope","runtime_ref":"test"}])).unwrap();
+            let goals:Vec<mrc_wire_session::goal::Goal>=serde_json::from_value(serde_json::json!([{"id":"chosen","revision":1,"name":"a goal","instructions":"","locations":[],"scope_id":"scope","runtime_ref":"test"}])).unwrap();
             let mut goals = goals;
             if mode.starts_with("picker-real") {
                 let mut other = goals[0].clone(); other.id = "other".into(); other.definition.name = "beta goal".into();

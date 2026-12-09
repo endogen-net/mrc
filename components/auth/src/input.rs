@@ -1,7 +1,7 @@
 //! Auth input normalization. Wire owns the exchanged contract; Auth owns
 //! storage precedence, host constraints and safe credential delivery policy.
 use crate::{AuthError, Result, definitions};
-use mrc_discovery_protocol::{interfaces::auth as wire};
+use mrc_wire_provider::auth as wire;
 use serde_json::Value;
 use std::path::PathBuf;
 

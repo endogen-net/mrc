@@ -215,6 +215,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "mrc-discovery-protocol",
+ "mrc-reporting",
  "serde",
  "serde_json",
 ]

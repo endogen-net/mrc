@@ -81,7 +81,7 @@ struct StreamOutput {
 }
 impl mrc_turn::text::TextSink for StreamOutput {
     fn required_delivery(&self) -> bool { self.delivery == protocol::output::ResultDelivery::Stdout }
-    fn emit(&mut self, delta: &protocol::interfaces::turn::TextDelta) -> Result<(), Failure> {
+    fn emit(&mut self, delta: &mrc_wire_provider::turn::TextDelta) -> Result<(), Failure> {
         let lines=clock::timestamp_ms().map_err(|_| Failure::uncertain("output_encode_failed")).and_then(|time|self.encoder.encode(delta,time));
         let lines=match lines {Ok(lines)=>lines,Err(_) if self.delivery==protocol::output::ResultDelivery::Targets=>return Ok(()),Err(error)=>return Err(error)};
         for line in lines {
@@ -111,9 +111,9 @@ impl Observer for Output {
                 connection.data("turn.stats",&stats);
                 self.stats=Some(stats);
             },
-            Event::Stream{object}=>connection.data("provider.event",&protocol::interfaces::turn::readable_provider_data(object)),
+            Event::Stream{object}=>connection.data("provider.event",&mrc_wire_provider::turn::readable_provider_data(object)),
             Event::FinalResponse{response}=>{
-                connection.data("provider.response",&protocol::interfaces::turn::readable_provider_data(response));
+                connection.data("provider.response",&mrc_wire_provider::turn::readable_provider_data(response));
                 if let Some(stats)=&mut self.stats {
                     stats["usage"]=mrc_turn::observation::usage_summary(response);
                     stats["response_status"]=response.get("status").cloned().unwrap_or(serde_json::Value::Null);
@@ -213,8 +213,8 @@ async fn operate(cli: Cli) {
     let result = match prepared {
         Ok(i) => {
             output.records.select(&i.output_targets,i.result_delivery);
-            if i.output_mode == protocol::interfaces::turn::OutputMode::Stream || i.output_targets.iter().any(|t|t.selects_surface("mrc-turn",protocol::output::Kind::Text,"text")) {
-                stream_output = Some(StreamOutput {publisher:mrc_turn::publication::Publisher::new(&i.output_targets,i.trace_id,"mrc-turn",&output.records.instance_id),delivery:if i.output_mode==protocol::interfaces::turn::OutputMode::Stream{i.result_delivery}else{protocol::output::ResultDelivery::Targets}, encoder: mrc_turn::output::StreamEncoder::new(i.trace_id, i.request_id.clone()), delivery_failed: false });
+            if i.output_mode == mrc_wire_provider::turn::OutputMode::Stream || i.output_targets.iter().any(|t|t.selects_surface("mrc-turn",protocol::output::Kind::Text,"text")) {
+                stream_output = Some(StreamOutput {publisher:mrc_turn::publication::Publisher::new(&i.output_targets,i.trace_id,"mrc-turn",&output.records.instance_id),delivery:if i.output_mode==mrc_wire_provider::turn::OutputMode::Stream{i.result_delivery}else{protocol::output::ResultDelivery::Targets}, encoder: mrc_turn::output::StreamEncoder::new(i.trace_id, i.request_id.clone()), delivery_failed: false });
             }
             match OpenAi::new(
                 i.credentials,
@@ -239,7 +239,7 @@ async fn operate(cli: Cli) {
     let mut result=result;
     if let Err(failure)=&mut result {if failure.report_id.is_none()&&!failure.facts.is_empty(){
         let context=mrc_reporting::Reporter::new("mrc-turn",env!("CARGO_PKG_VERSION")).context(trace_id,request_id.clone(),None);
-        if let Ok(report)=context.error(failure.code,"Native turn boundary failed",protocol::interfaces::turn::readable_provider_data(&serde_json::Value::Object(failure.facts.clone())).as_object().unwrap().clone(),None,failure.uncertain){failure.report_id=Some(report.id().into());}
+        if let Ok(report)=context.error(failure.code,"Native turn boundary failed",mrc_wire_provider::turn::readable_provider_data(&serde_json::Value::Object(failure.facts.clone())).as_object().unwrap().clone(),None,failure.uncertain){failure.report_id=Some(report.id().into());}
     }}
     let mut outcome = Outcome::from_result(result);
     outcome.request_id = request_id; outcome.trace_id = trace_id;
@@ -277,7 +277,7 @@ mod entry_tests {
         use mrc_turn::text::TextSink;
         let trace="12345678-1234-4234-8234-123456789abc".parse().unwrap();
         let mut sink=super::StreamOutput{publisher:mrc_turn::publication::Publisher::new(&[],trace,"mrc-turn","test"),delivery:protocol::output::ResultDelivery::Targets,encoder:mrc_turn::output::StreamEncoder::new(trace,None),delivery_failed:false};
-        let delta=protocol::interfaces::turn::TextDelta{channel:protocol::interfaces::turn::TextChannel::Answer,phase:None,output_index:0,part_index:0,text:"x".repeat(8192)};
+        let delta=mrc_wire_provider::turn::TextDelta{channel:mrc_wire_provider::turn::TextChannel::Answer,phase:None,output_index:0,part_index:0,text:"x".repeat(8192)};
         for _ in 0..2200 {assert!(sink.emit(&delta).is_ok());}
         assert!(!sink.delivery_failed);
     }

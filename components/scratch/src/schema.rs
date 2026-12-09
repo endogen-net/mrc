@@ -13,7 +13,7 @@ pub fn definitions(component: &str) -> Vec<Value> {
         let reference = json!({"type":"object","properties":{"pad":{"type":"string","enum":["run","goal"]},
             "id":integer,"revision":integer,"field":{"type":"string","enum":["title","summary","body","progress","prospect"]}},
             "required":["pad","id"],"additionalProperties":false});
-        let artifact = protocol::interfaces::artifact::retrieval_arguments(true).schema();
+        let artifact = mrc_wire_artifact::artifact::retrieval_arguments(true).schema();
         let operand = json!({"anyOf":[
             {"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false},
             {"type":"object","properties":{"scratch":reference},"required":["scratch"],"additionalProperties":false},

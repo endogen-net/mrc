@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 /// contract. Never serialize an entire request, submission or configuration.
 pub fn operation_facts(operation: &crate::contract::Operation) -> Value {
     use crate::contract::Operation;
-    use protocol::interfaces::tool_queue::Action;
+    use mrc_wire_routing::tool_queue::Action;
     let target = match operation {
         Operation::Describe => json!({}),
         Operation::Submit(input, binding) => json!({
@@ -64,7 +64,7 @@ pub fn recovery_facts(reply: &Value) -> Value {
         facts.insert("invocation_id".into(), json!(id));
     }
     if let Some(handle) = result.get("handle").and_then(|value| {
-        serde_json::from_value::<protocol::interfaces::tool_runtime::Handle>(value.clone()).ok()
+        serde_json::from_value::<mrc_wire_routing::tool_runtime::Handle>(value.clone()).ok()
     }) {
         facts.insert("handle".into(), json!(handle));
     }

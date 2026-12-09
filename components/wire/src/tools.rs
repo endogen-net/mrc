@@ -68,7 +68,7 @@ impl crate::validation::Validate for Description {
                 return Err(crate::validation::Invalid("overlapping config bindings"));
             }
         }
-        if self.runtime_target.as_deref().is_some_and(|s|!crate::interfaces::runtime_gate::target(s)) || self.version != 1 || !crate::interfaces::turn::valid_tool_name(&self.name)
+        if self.runtime_target.as_deref().is_some_and(|s|!crate::interfaces::runtime_gate::target(s)) || self.version != 1 || !crate::validation::valid_tool_name(&self.name)
             || self.description.is_empty() || self.parameters.get("type").and_then(Value::as_str) != Some("object") {
             return Err(crate::validation::Invalid("invalid tool definition"));
         }
@@ -127,5 +127,18 @@ mod tests {
         tool.working_directory_config=Some("runtime.cwd".into());
         tool.host_session_config=Some("runtime.current_session_id".into());
         tool.validate().unwrap();
+    }
+}
+
+/// Shared by the Goal and Artifact tool contracts. Their result schema
+/// permits both boolean values, unlike the generic pre-dispatch rejection.
+pub mod storage {
+    pub struct AbsolutePath(pub String);
+
+    #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+    #[serde(deny_unknown_fields)]
+    pub struct RejectedResult {
+        pub result_complete: bool,
+        pub error: crate::tools::OperationError,
     }
 }

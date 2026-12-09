@@ -1,5 +1,6 @@
 use mrc_discovery_protocol::{self as protocol, Component, Contract, Discovery};
-use protocol::{interfaces::{queue,queue_handoff}, validation::Validate};
+use mrc_wire_host::{queue, queue_handoff};
+use protocol::validation::Validate;
 use serde_json::Value;
 pub const MAX_REQUEST_BYTES:usize=queue::MAX_REQUEST;
 pub type Request=protocol::component::Request<serde_json::Map<String,Value>,queue::Config>;

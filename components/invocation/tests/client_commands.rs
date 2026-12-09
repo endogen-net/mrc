@@ -1,5 +1,6 @@
 //! Independent discovery and invocation have no Host, Submit or model dependency.
-use protocol::{interfaces::{invocation::{Address,Endpoint,Discovery as DiscoveryArgs},state,ssh::Connection}, validation::Validate};
+use protocol::{interfaces::invocation::{Address,Endpoint,Discovery as DiscoveryArgs}, interfaces::ssh::Connection, validation::Validate};
+use mrc_wire_session::state;
 use serde_json::{Value,json};
 use std::{io::Write,process::{Command,Stdio}};
 

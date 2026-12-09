@@ -152,7 +152,7 @@ impl Host {
     }
     pub fn configure(&mut self, configs: BTreeMap<String,Value>, runtime: protocol::interfaces::runtime_gate::Routes, workdir: Option<String>, session_id: Option<String>) -> Result<(), Failure> {
         if let Some(path)=&workdir {protocol::interfaces::invocation::absolute(path).map_err(|_|Failure::new("input_invalid"))?;}
-        if let Some(id)=&session_id {protocol::interfaces::state::identifier(id).map_err(|_|Failure::new("input_invalid"))?;}
+        if let Some(id)=&session_id {protocol::validation::identifier(id).map_err(|_|Failure::new("input_invalid"))?;}
         self.workdir=workdir;
         self.session_id=session_id;
         for (_,d) in self.registered.values() {

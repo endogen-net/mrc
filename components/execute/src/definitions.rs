@@ -1,9 +1,9 @@
 //! Execute discovery composition; exchanged shape rules are owned by Wire.
-pub use protocol::interfaces::execute::{MAX_INPUT_BYTES, DEFAULT_TIMEOUT_SECONDS,
+pub use mrc_wire_execute::execute::{MAX_INPUT_BYTES, DEFAULT_TIMEOUT_SECONDS,
     MAX_TIMEOUT_SECONDS, DISCOVERY_ARGUMENTS, HELP_ARGUMENTS, VERSION_ARGUMENTS,
     TOOL_REQUEST_BYTES, TOOL_DISCOVERY_OUTPUT_BYTES, TOOL_OUTPUT_BYTES,
     normalize_request, valid_name};
-use protocol::interfaces::execute::{request_schema, empty_schema};
+use mrc_wire_execute::execute::{request_schema, empty_schema};
 use serde_json::json;
 const OPERATIONS: [&str; 2] = ["describe", "execute"];
 pub fn discovery() -> protocol::Discovery {

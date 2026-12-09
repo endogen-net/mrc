@@ -1,6 +1,8 @@
 fn reference(n:u64)->protocol::interfaces::mailbox::Reference{protocol::interfaces::mailbox::Reference{service_id:"00000000-0000-4000-8000-000000000099".parse().unwrap(),allocation:n.try_into().unwrap()}}
 use mrc_cli::{command_frontend::{Catalogue,Resolution},live_discovery::{Source,watch_host}};
-use protocol::{TraceId,interfaces::{host as h,mailbox as m,run}};
+use protocol::{TraceId, interfaces::mailbox as m};
+use mrc_wire_host::host as h;
+use mrc_wire_session::run;
 use std::sync::{Arc,Mutex};
 use tokio::{io::{AsyncBufReadExt,AsyncWriteExt,BufReader},net::UnixListener};
 fn id(n:u8)->TraceId{format!("00000000-0000-4000-8000-{n:012}").parse().unwrap()}

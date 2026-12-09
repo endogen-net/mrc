@@ -119,3 +119,12 @@ impl Validate for ReportStream {
   require(self.streaming && self.max_frame_bytes==crate::report::FRAME_BYTES && self.max_evidence_chunk_bytes==crate::report::CHUNK_BYTES,"invalid reporting stream bounds")
  }
 }
+
+pub fn identifier(value: &str) -> Result<(), Invalid> {
+    if value.is_empty() || value.len() > 256 || value.contains('\0') { return Err(Invalid("identifier must be 1..256 UTF-8 bytes without NUL")); }
+    Ok(())
+}
+
+pub fn valid_tool_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}

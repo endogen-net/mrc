@@ -1,6 +1,6 @@
 //! Entry owns transport, signals and bounded delivery, not publication logic.
 use crate::output;
-use protocol::interfaces::tool_code::*;
+use mrc_wire_files::tool_code::*;
 use protocol::message::{ErrorCode, ErrorOutcome};
 use serde_json::Value;
 use std::{
@@ -189,7 +189,7 @@ pub fn serve() -> i32 {
                 records.request_id = envelope.request_id.clone();
                 records.select(&envelope.output_targets, envelope.result_delivery);
                 let message = match &reason { protocol::codec::DecodeError::Validation(reason) => reason.0, _ => "Invalid Code tool request" };
-                let result = protocol::interfaces::tool_code::OperationErrorResult { is_error: true,
+                let result = mrc_wire_files::tool_code::OperationErrorResult { is_error: true,
                     error: protocol::tools::OperationError { code: ErrorCode::InvalidRequest, message: message.into() } };
                 let product = protocol::component::Product { protocol: envelope.protocol, version: envelope.version, trace_id: envelope.trace_id, request_id: envelope.request_id, result };
                 let reported = records.error(ErrorCode::InvalidRequest, ErrorOutcome::Rejected, false,

@@ -3,7 +3,9 @@
 //! interpret historical provider continuations to guess an answer.
 use std::time::Instant;
 use serde_json::{Value, json};
-use mrc_discovery_protocol::{interfaces::{run, turn}, validation::Validate};
+use mrc_wire_session::run;
+use mrc_wire_provider::turn;
+use mrc_discovery_protocol::validation::Validate;
 use crate::{contract::Outcome, domain::{Evidence, HistoryRecord}, session::Cancellation};
 
 pub struct Projection {

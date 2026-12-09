@@ -1,7 +1,7 @@
 //! The Run indexes native provider turns in its existing in-memory history.
 //! A model request borrows a selection. Retained products use a readable projection.
 use crate::core_contract::Entry;
-use protocol::interfaces::turn::{Entry as Input, ToolDefinition};
+use mrc_wire_provider::turn::{Entry as Input, ToolDefinition};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -75,9 +75,9 @@ impl Register {
             context.push(match item {
                 Entry::Message(message) => Input::Message { message: message.clone() },
                 Entry::Turn(value) => Input::Continuation { continuation: if index < initial {
-                    protocol::interfaces::turn::historical_continuation(value)
+                    mrc_wire_provider::turn::historical_continuation(value)
                 } else if expired {
-                    protocol::interfaces::turn::call_continuation(value)
+                    mrc_wire_provider::turn::call_continuation(value)
                 } else { value.clone() } },
                 Entry::ToolResult { id, output } => Input::ToolResult { id: id.clone(), output: output.clone() },
             });
@@ -122,7 +122,7 @@ impl Register {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use protocol::interfaces::turn::{Message,Role};
+    use mrc_wire_provider::turn::{Message,Role};
     fn turn(n:usize) -> Entry<Value> {
         Entry::Turn(json!({"version":1,"provider":"openai_responses","output":[
             {"type":"reasoning","encrypted_content":format!("opaque-{n}")},

@@ -1,4 +1,4 @@
-use mrc_discovery_protocol::interfaces::queue::{SubmissionCommand as C, SubmissionResult as R};
+use mrc_wire_host::queue::{SubmissionCommand as C, SubmissionResult as R};
 use mrc_queue::submissions::Store;
 
 #[test]

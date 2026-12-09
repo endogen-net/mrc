@@ -1,4 +1,4 @@
-use mrc_discovery_protocol::interfaces::{run, submit};
+use mrc_wire_session::{run, submit};
 use serde_json::{Value, json};
 
 fn runtime() -> Value {

@@ -1,7 +1,8 @@
 //! Goal-owned account selection through Auth's public executable protocol.
 use crate::error::{Error,Result};
 use std::{io::{self,Read,Write},os::fd::AsRawFd,process::{Command,Stdio},time::{Instant,Duration}};
-use mrc_discovery_protocol::{component,interfaces::auth};
+use mrc_discovery_protocol::component;
+use mrc_wire_provider::auth;
 fn nonblocking(fd:i32)->io::Result<()> {
  let flags=unsafe{libc::fcntl(fd,libc::F_GETFL)};
  if flags<0||unsafe{libc::fcntl(fd,libc::F_SETFL,flags|libc::O_NONBLOCK)}<0{return Err(io::Error::last_os_error());}Ok(())

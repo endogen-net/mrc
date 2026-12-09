@@ -1,5 +1,6 @@
 //! Own one bounded Git process, its pipes and process-group settlement.
-use protocol::{interfaces::tool_git::*, message::ErrorCode as Code};
+use mrc_wire_files::tool_git::*;
+use protocol::message::ErrorCode as Code;
 use std::{io::{self, Read}, os::{fd::AsRawFd, unix::process::CommandExt},
     process::{Child, Command, Stdio}, time::{Duration, Instant}};
 #[derive(Debug)]

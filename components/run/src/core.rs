@@ -320,7 +320,7 @@ pub async fn run_session_controlled<P:Provider,H:ToolHost>(
 async fn apply_controls<P:Provider,H:ToolHost>(provider:&mut P,host:&H,history:&mut Vec<Entry<P::Replay>>,
     recorder:&mut impl Recorder<P::Replay>,controls:&mut impl crate::control::Input,
     settings:&mut Settings,pending_effort:&mut Option<(::protocol::TraceId,Effort)>,finish:bool,paused:&mut bool,observer:&mut impl Observer,boundary:Option<(usize,usize,Option<&Call>)>,cancel:&CancellationToken)->Result<bool,Failure> {
-    use ::protocol::interfaces::{run::{RuntimeControl,RuntimeChange}};
+    use mrc_wire_session::run::{RuntimeControl, RuntimeChange};
     let tool_boundary=boundary.is_some_and(|(_,_,call)|call.is_some());
     let mut waiting=None;
     let mut changed=true;

@@ -1,8 +1,8 @@
 //! Operation schemas derive from the exact normalized operation types used at input.
 use mrc_discovery_protocol::{Component, Contract, Discovery};
 pub fn describe() -> Discovery {
-    let request = mrc_discovery_protocol::interfaces::goal::request_schema();
-    let response = mrc_discovery_protocol::interfaces::goal::response_schema();
+    let request = mrc_wire_session::goal::request_schema();
+    let response = mrc_wire_session::goal::response_schema();
     Discovery {
         live_interfaces: vec![],
         discovery_version: 2,

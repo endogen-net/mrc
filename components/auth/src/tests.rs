@@ -1367,7 +1367,7 @@ async fn default_account_is_explicit_persistent_and_rejects_unknown_accounts() {
 
 #[tokio::test]
 async fn account_identity_is_explicit_local_metadata_without_credentials_or_mutations() {
-    use mrc_discovery_protocol::interfaces::auth::{AccountQuery,AccountQueryInput};
+    use mrc_wire_provider::auth::{AccountQuery,AccountQueryInput};
     let mock=Mock::new().await;let dir=tempfile::tempdir().unwrap();let auth=mock.auth(dir.path());
     let first=mock.login(&auth).await;
     let before=std::fs::read(dir.path().join("credentials.json")).unwrap();
@@ -1381,7 +1381,8 @@ async fn account_identity_is_explicit_local_metadata_without_credentials_or_muta
 
 #[tokio::test]
 async fn account_queries_audit_grant_without_credentials_or_refresh() {
-    use mrc_discovery_protocol::{interfaces::auth::{AccountOutcome, AccountQuery, AccountQueryInput, AnalyticsReport}, validation::Validate};
+    use mrc_wire_provider::auth::{AccountOutcome, AccountQuery, AccountQueryInput, AnalyticsReport};
+    use mrc_discovery_protocol::validation::Validate;
     let mock = Mock::new().await;
     let dir = tempfile::tempdir().unwrap();
     let auth = mock.auth(dir.path());
@@ -1484,7 +1485,7 @@ fn params_for_test(pending: &PendingLogin) -> HashMap<String, String> { params(p
 
 #[tokio::test]
 async fn domain_defaults_are_independent_explicit_and_old_records_remain_dynamic() {
-    use mrc_discovery_protocol::interfaces::auth::{AccountQuery, AccountQueryInput};
+    use mrc_wire_provider::auth::{AccountQuery, AccountQueryInput};
     let mock = Mock::new().await;
     let dir = tempfile::tempdir().unwrap();
     let auth = mock.auth(dir.path());
@@ -1512,7 +1513,7 @@ async fn domain_defaults_are_independent_explicit_and_old_records_remain_dynamic
 
 #[tokio::test]
 async fn quota_uses_account_domain_preserves_rejections_and_does_not_mutate_login_on_401() {
-    use mrc_discovery_protocol::interfaces::auth::{AccountQuery, AccountQueryInput, AccountOutcome};
+    use mrc_wire_provider::auth::{AccountQuery, AccountQueryInput, AccountOutcome};
     let mock = Mock::new().await;
     let dir = tempfile::tempdir().unwrap();
     let auth = mock.auth(dir.path());

@@ -1,5 +1,6 @@
 //! Live receiver ownership. No desired declarations or presences survive Host restart.
-use protocol::{TraceId, interfaces::host::*};
+use protocol::TraceId;
+use mrc_wire_host::host::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 const PRESENCE_LIMIT: usize = 256;

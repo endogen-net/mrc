@@ -1,7 +1,9 @@
 //! Read Run's recorded tool calls on the selected State route. The mailbox
 //! supplies the dispatch cursor, including while Run is parked between calls.
 use crate::{client, component_commands::Commands, failure::Failure, last::state_call};
-use protocol::{TraceId, interfaces::{host, state, submit::RecordingSelection}};
+use protocol::TraceId;
+use mrc_wire_host::host;
+use mrc_wire_session::{state, submit::RecordingSelection};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::Path};
 

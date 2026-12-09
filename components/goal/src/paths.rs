@@ -1,6 +1,6 @@
 //! Goal-owned path index. Paths are interpreted on the executor, never probed here.
 use crate::{error::{Error,Result},goals::resolve_goal};
-use mrc_discovery_protocol::interfaces::goal::{GoalPath,Operation,PathDefinition,MAX_PATHS};
+use mrc_wire_session::goal::{GoalPath,Operation,PathDefinition,MAX_PATHS};
 use mrc_reporting::sqlite::{Connection,OptionalExtension};use rusqlite::{Row,params};
 use serde_json::{Value,json};
 

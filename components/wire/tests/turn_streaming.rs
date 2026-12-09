@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{codec, interfaces::turn::{self, StreamData, StreamFrame}, validation::Validate};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_provider::turn::{self, StreamData, StreamFrame};
 use serde_json::{Value, json};
 const TRACE: &str = "12345678-1234-4234-8234-123456789abc";
 fn frame(result: Value) -> Value {

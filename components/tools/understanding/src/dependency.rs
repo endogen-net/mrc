@@ -28,7 +28,7 @@ impl Call {
         let mut request = json!({"protocol":"mrc-component","version":1,"trace_id":trace_id,"operation":if publication.is_some(){"publish"}else{"current"},"input":input,"config":{"database_path":database}});
         request["output_targets"]=json!(output_targets);
         if let Some(id) = &correlation { request["request_id"] = json!(id); }
-        protocol::interfaces::understanding::Request::parse(request.clone()).map_err(|_|output::failure("failed","invalid_request",false))?;
+        mrc_wire_knowledge::understanding::Request::parse(request.clone()).map_err(|_|output::failure("failed","invalid_request",false))?;
         let request:protocol::tools::Request=serde_json::from_value(request).expect("constructed component request");
         let adapter=protocol::interfaces::runtime_gate::AdapterRequest{socket_path:binding.socket_path,call:protocol::interfaces::runtime_gate::Request{
             protocol:protocol::interfaces::runtime_gate::Protocol::Gate,version:protocol::interfaces::runtime_gate::VERSION,id:gate_id.clone(),target:"understanding".into(),timeout_seconds:seconds.map(|seconds| seconds.0 as u64),request}};

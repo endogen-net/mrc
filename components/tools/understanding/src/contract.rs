@@ -1,1 +1,1 @@
-pub use protocol::interfaces::tool_understanding::*;
+pub use mrc_wire_knowledge::tool_understanding::*;

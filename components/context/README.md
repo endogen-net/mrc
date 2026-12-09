@@ -168,7 +168,7 @@ Error reporting and retention: [common architecture](../../docs/error-architectu
 Submit selects the history policy for an ordinary scoped conversation in the runtime profile. The default is equivalent to this member inside `context`.
 
 ```json
-"history": {"mode":"windowed","recent":16,"notes":128}
+"history": {"mode":"windowed","recent":16,"notes":64}
 ```
 
 An interaction is one recorded exchange, including its user input and terminal answer. The recent window takes the last 16 ordinals after consolidation. The note window takes the preceding 128 in the same scope. A zero limit disables one window. The existing projection rules still govern pending and failed interactions. An old interaction without a note has an ID and outcome in the index. Full originals remain available from State.

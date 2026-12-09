@@ -227,6 +227,8 @@ dependencies = [
  "mrc-invocation",
  "mrc-output",
  "mrc-reporting",
+ "mrc-wire-execute",
+ "mrc-wire-scratch",
  "nix",
  "serde",
  "serde_json",
@@ -272,6 +274,25 @@ dependencies = [
  "serde_json",
  "sha2",
  "uuid",
+]
+
+[[package]]
+name = "mrc-wire-execute"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-scratch"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "mrc-discovery-protocol",
+ "serde_json",
 ]
 
 [[package]]

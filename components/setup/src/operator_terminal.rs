@@ -1,6 +1,6 @@
 //! Provision the editable working profile through Setup's normal revision guards.
 use crate::{Failure,profiles,tool_profiles};
-use protocol::interfaces::setup::{Config,Input,ResolveInput,ResultData};
+use mrc_wire_session::setup::{Config,Input,ResolveInput,ResultData};
 use serde_json::{Value,json};
 use std::path::Path;
 

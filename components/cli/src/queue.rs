@@ -1,6 +1,6 @@
 //! Human projection of owner-produced Queue stop diagnostics.
-pub fn stop_diagnostic(event: &protocol::interfaces::host::QueueStopEvent) -> String {
-    use protocol::interfaces::host::QueueStopPhase::*;
+pub fn stop_diagnostic(event: &mrc_wire_host::host::QueueStopEvent) -> String {
+    use mrc_wire_host::host::QueueStopPhase::*;
     let text = match event.phase {
         Requested => "Stop requested; autostart off. Unfinished request retained.",
         SteeringAccepted => {

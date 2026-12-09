@@ -1,5 +1,9 @@
 //! One explicitly requested synthesis and guarded publication; no automatic retry.
-use protocol::{interfaces::{consolidate as api,context,run,turn,understanding},validation::Validate};
+use mrc_wire_session::{consolidate as api, run};
+use mrc_wire_context::context;
+use mrc_wire_provider::turn;
+use mrc_wire_knowledge::understanding;
+use protocol::validation::Validate;
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 use crate::adapter::{call,call_counted,envelope,Failure};

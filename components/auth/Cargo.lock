@@ -689,6 +689,7 @@ dependencies = [
  "mrc-entry-config",
  "mrc-output",
  "mrc-reporting",
+ "mrc-wire-provider",
  "rand 0.8.8",
  "reqwest",
  "serde",
@@ -746,6 +747,17 @@ dependencies = [
  "serde_json",
  "sha2",
  "uuid",
+]
+
+[[package]]
+name = "mrc-wire-provider"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "zeroize",
 ]
 
 [[package]]

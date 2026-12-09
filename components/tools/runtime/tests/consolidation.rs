@@ -1,5 +1,5 @@
 use mrc_tool_runtime::dependency::Call;
-use protocol::interfaces::tool_runtime::{Request, RuntimeResult};
+use mrc_wire_routing::tool_runtime::{Request, RuntimeResult};
 use serde_json::{Value, json};
 
 fn call() -> Call {

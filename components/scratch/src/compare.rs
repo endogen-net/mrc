@@ -32,7 +32,7 @@ pub(crate) fn select_cancellation()->Result<()> {
 enum Operand {
     Text { text:String },
     Scratch { scratch:Reference },
-    Artifact { artifact:protocol::interfaces::tool_artifact::Input },
+    Artifact { artifact:mrc_wire_artifact::tool_artifact::Input },
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -68,7 +68,7 @@ fn load(value:Value,req:&Request,reporter:&mrc_reporting::Context)->Result<Text>
             let request=json!({"protocol":"mrc-component","version":1,"trace_id":req.trace_id,
                 "operation":"artifact_retrieve","input":artifact,"config":{"runtime_gate":gate}});
             // Give the model ordinary argument feedback before starting a Gate exchange.
-            protocol::interfaces::tool_artifact::Request::parse(request.clone())
+            mrc_wire_artifact::tool_artifact::Request::parse(request.clone())
                 .map_err(|e|Fault::input(&format!("Invalid Artifact range or binding: {e}")))?;
             let reply=mrc_tool_artifact::invoke(request,&||CANCELLED.load(Ordering::Relaxed),reporter);
             let result=&reply["result"];

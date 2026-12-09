@@ -1,4 +1,4 @@
-use mrc_discovery_protocol::interfaces::run;
+use mrc_wire_session::run;
 use serde_json::{Value, json};
 
 const TRACE: &str = "12345678-1234-4234-8234-123456789abc";

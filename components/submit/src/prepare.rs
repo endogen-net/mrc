@@ -1,5 +1,8 @@
 //! Resolve selected public inputs once and freeze the owner invocation.
-use protocol::{interfaces::{submit as api,goal,setup,auth,run,turn,context,consolidate,invocation::Endpoint}};
+use mrc_wire_session::{submit as api, goal, setup, run, consolidate};
+use mrc_wire_provider::{auth, turn};
+use mrc_wire_context::context;
+use protocol::interfaces::invocation::Endpoint;
 use serde_json::{Value,json};
 use protocol::validation::Validate;
 use tokio_util::sync::CancellationToken;
@@ -292,7 +295,7 @@ mod numbering_tests {
 /// Shared by resume and abandon; State remains the sole owner of interaction settlement.
 async fn recover_previous(submission:&mut run::SubmissionOrigin,scope_id:Option<&str>,runtime:&api::RuntimeDefinition,targets:&[protocol::output::Target],trace:protocol::TraceId,id:Option<&str>,cancel:&CancellationToken,retention:&mrc_invocation::observation::RetentionSelection)->Result<(),Failure>{
  if let (Some(previous),Some(scope_id),Some(recording))=(submission.previous_trace_id,scope_id,runtime.recording.as_ref()) {
-  let recovered:protocol::interfaces::state::RecoveryResult=call(&recording.state_endpoint,"mrc-state",envelope(targets,trace,id,"interaction_recover",json!({"trace_id":previous,"scope_id":scope_id}),json!({"database_path":recording.database_path,"busy_timeout_ms":recording.busy_timeout_ms})),protocol::interfaces::state::MAX_RESPONSE,recording.timeout_seconds,runtime.launch_cwd.as_deref(),cancel,retention).await?;
+  let recovered:mrc_wire_session::state::RecoveryResult=call(&recording.state_endpoint,"mrc-state",envelope(targets,trace,id,"interaction_recover",json!({"trace_id":previous,"scope_id":scope_id}),json!({"database_path":recording.database_path,"busy_timeout_ms":recording.busy_timeout_ms})),mrc_wire_session::state::MAX_RESPONSE,recording.timeout_seconds,runtime.launch_cwd.as_deref(),cancel,retention).await?;
   if recovered.trace_id!=previous || recovered.scope_id!=scope_id {return Err(Failure::new("dependency_error"));}
   submission.previous_interaction_id=recovered.interaction_id;
  }

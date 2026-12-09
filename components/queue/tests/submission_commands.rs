@@ -1,5 +1,6 @@
 //! Queue-owned protocol dispatch, without Host, Submit, or a live Run.
-use mrc_discovery_protocol::{TraceId, interfaces::queue::{QueuedSubmission, SubmissionCommand as Command, SubmissionResult as Reply}};
+use mrc_discovery_protocol::TraceId;
+use mrc_wire_host::queue::{QueuedSubmission, SubmissionCommand as Command, SubmissionResult as Reply};
 use mrc_queue::submissions::Store;
 use serde_json::json;
 fn id(n:u8)->TraceId { format!("00000000-0000-4000-8000-{n:012}").parse().unwrap() }

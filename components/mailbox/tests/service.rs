@@ -1,6 +1,6 @@
 //! Public executable/socket checks. No Host, Goal, State, Submit or model needed.
 use mrc_mailbox::client::{Client,Process};
-use protocol::{TraceId,interfaces::mailbox::*};
+use protocol::{TraceId, interfaces::mailbox::*};
 fn id(n:usize)->TraceId{format!("00000000-0000-4000-8000-{n:012}").parse().unwrap()}
 fn start()->Process{Process::start(std::path::Path::new(env!("CARGO_BIN_EXE_mrc-mailbox"))).unwrap()}
 fn call(client:&Client,command:Command)->Reply{client.command(id(1),command).unwrap()}

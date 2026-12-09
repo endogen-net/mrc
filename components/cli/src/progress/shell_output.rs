@@ -1,9 +1,7 @@
 //! Presentation only: selected pipe portions are not Error reports or model messages.
 use super::{Entry, Fields};
-use protocol::{
-    interfaces::tool_exec::{Encoding, PipeStream, ShellOutput},
-    output::Record,
-};
+use mrc_wire_shell::tool_exec::{Encoding, PipeStream, ShellOutput};
+use protocol::output::Record;
 #[derive(Default)]
 pub(super) struct View {
     identity: Option<(String, String, String)>,

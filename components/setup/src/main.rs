@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 use mrc_setup::setup;
-use protocol::{interfaces::setup as contract, validation::Validate};
+use mrc_wire_session::setup as contract;
+use protocol::validation::Validate;
 use std::{io::{BufRead, Write}, path::PathBuf};
 #[derive(Parser)]
 #[command(name="mrc-setup",about="MRC runtime and tool profile management")]

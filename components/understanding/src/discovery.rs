@@ -41,7 +41,7 @@ pub fn describe() -> Discovery {
             owner: Some("understanding".into()),
             id: COMPONENT.into(), version: 1, invocation: vec!["invoke".into()], transport: "json-lines".into(),
             max_input_bytes: MAX_REQUEST as u64, max_output_bytes: Some(MAX_RESPONSE as u64), response: Some(response),
-            request: mrc_discovery_protocol::interfaces::understanding::request_schema(),
+            request: mrc_wire_knowledge::understanding::request_schema(),
             configuration, execution: Some(crate::contract::execution()), configuration_location: "config".into(),
         }],
     }

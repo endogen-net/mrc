@@ -6,15 +6,15 @@ use crate::{
 };
 use std::io::{self, Write};
 
-fn wire_product(outcome: &Outcome) -> protocol::interfaces::turn::Product<crate::replay::Replay> {
-    let evidence = protocol::interfaces::turn::Evidence {
+fn wire_product(outcome: &Outcome) -> mrc_wire_provider::turn::Product<crate::replay::Replay> {
+    let evidence = mrc_wire_provider::turn::Evidence {
         result_complete: outcome.status == crate::Status::Completed,
         turn: outcome.result.clone(),
         provider_response: outcome.provider_response.as_ref().map(|v| v.as_object().expect("provider response object").clone()),
         provider_events: outcome.provider_events.clone(),
         provider_error: outcome.provider_error.as_ref().map(|v| v.as_object().expect("provider error object").clone()),
     };
-    let product = protocol::interfaces::turn::Product(protocol::component::Product {
+    let product = mrc_wire_provider::turn::Product(protocol::component::Product {
         protocol: protocol::component::ComponentProtocol::Component, version: 1,
         trace_id: outcome.trace_id.expect("admitted turn product"),
         request_id: outcome.request_id.clone(), result: evidence,
@@ -97,8 +97,9 @@ impl StreamEncoder {
     pub fn new(trace_id: protocol::TraceId, request_id: Option<String>) -> Self {
         Self { trace_id, request_id, sequence: 0, bytes: 0 }
     }
-    pub fn encode(&mut self, delta: &protocol::interfaces::turn::TextDelta, timestamp_ms: i64) -> Result<Vec<Vec<u8>>, Failure> {
-        use protocol::{interfaces::turn::{DeltaData, DeltaType, StreamData, StreamFrame}, validation::Validate};
+    pub fn encode(&mut self, delta: &mrc_wire_provider::turn::TextDelta, timestamp_ms: i64) -> Result<Vec<Vec<u8>>, Failure> {
+        use mrc_wire_provider::turn::{DeltaData, DeltaType, StreamData, StreamFrame};
+        use protocol::validation::Validate;
         delta.validate().map_err(|_| Failure::uncertain("output_encode_failed"))?;
         let mut remaining = delta.text.as_str();
         let mut lines = Vec::new();
@@ -107,7 +108,7 @@ impl StreamEncoder {
         while !remaining.is_empty() {
             let mut end = remaining.len().min(crate::definitions::MAX_DELTA_TEXT_BYTES);
             while !remaining.is_char_boundary(end) { end -= 1; }
-            let piece = protocol::interfaces::turn::TextDelta {
+            let piece = mrc_wire_provider::turn::TextDelta {
                 channel: delta.channel, phase: delta.phase, output_index: delta.output_index, part_index: delta.part_index, text: remaining[..end].into(),
             };
             sequence += 1;
@@ -139,7 +140,8 @@ mod tests {
     use serde_json::json;
     #[test]
     fn delta_frames_split_utf8_and_enforce_cumulative_budget_without_truncation() {
-        use protocol::{codec, interfaces::turn::{TextDelta, TextChannel, StreamFrame, StreamData}};
+        use protocol::codec;
+        use mrc_wire_provider::turn::{TextDelta, TextChannel, StreamFrame, StreamData};
         let trace = protocol::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap();
         let mut encoder = StreamEncoder::new(trace, Some("turn-1".into()));
         let delta = TextDelta { channel: TextChannel::Answer, phase: None, output_index: 1, part_index: 2, text: "界\n\"".repeat(5000) };
@@ -196,18 +198,18 @@ mod tests {
         assert_eq!(&line[..line.len() - 1], expected);
         assert_eq!(outcome.status, Status::Completed);
         let value: serde_json::Value = serde_json::from_slice(&line).unwrap();
-        protocol::codec::decode::<protocol::interfaces::turn::Product>(&serde_json::to_vec(&value).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize)
+        protocol::codec::decode::<mrc_wire_provider::turn::Product>(&serde_json::to_vec(&value).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize)
             .unwrap();
         let line = encode_with_limit(&mut outcome, expected.len() - 1).unwrap();
         let value: serde_json::Value = serde_json::from_slice(&line).unwrap();
         let checked = value.clone();
-        protocol::codec::decode::<protocol::interfaces::turn::Product>(&serde_json::to_vec(&checked).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize)
+        protocol::codec::decode::<mrc_wire_provider::turn::Product>(&serde_json::to_vec(&checked).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize)
             .unwrap();
         for marker in [serde_json::json!(false), serde_json::json!(null)] {
             let mut bad = value.clone();
             bad["result"]["turn"]["provider_completed"] = marker;
             assert!(
-                protocol::codec::decode::<protocol::interfaces::turn::Product>(&serde_json::to_vec(&bad).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize)
+                protocol::codec::decode::<mrc_wire_provider::turn::Product>(&serde_json::to_vec(&bad).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize)
                     .is_err()
             );
         }

@@ -1,4 +1,4 @@
-use mrc_discovery_protocol::interfaces::tool_state;
+use mrc_wire_management::tool_state;
 use serde_json::{Value,json};
 fn request(op:&str,input:Value)->Value{json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc","operation":op,"input":input,"config":{"runtime_gate":{"adapter_binary":"/adapter","socket_path":"/gate.sock"},"state":{"database_path":"/state.sqlite"}}})}
 #[test]
@@ -25,7 +25,8 @@ fn result_catalog_includes_scope_allocation_not_history_mutations(){
 
 #[test]
 fn bounded_read_schemas_match_parser_and_result_contracts() {
- use mrc_discovery_protocol::{interfaces::state as s, validation::Validate};
+ use mrc_wire_session::state as s;
+ use mrc_discovery_protocol::validation::Validate;
  let schema=jsonschema::validator_for(&tool_state::request_schema()).unwrap();
  for (op,input) in [
   ("state_history_list",json!({"scope_id":"s","limit":100,"actor":{"kind":"user"}})),
@@ -56,7 +57,7 @@ fn bounded_read_schemas_match_parser_and_result_contracts() {
 
 #[test]
 fn bounded_metadata_validates_trace_scope_actor_pages_and_schema() {
- use mrc_discovery_protocol::interfaces::state as s;
+ use mrc_wire_session::state as s;
  let trace="12345678-1234-4234-8234-123456789abc".parse().unwrap();
  let summary=json!({"id":"i","scope_id":"s","ordinal":1,"actor":{"kind":"user"},"trace_id":trace,
   "lifecycle":"pending","outcome":null,"created_at":"now","finalized_at":null,"version":"a".repeat(64),

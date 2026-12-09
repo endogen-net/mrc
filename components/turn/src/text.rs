@@ -1,6 +1,6 @@
 //! Normalized public text delivery, separate from diagnostic observations.
 use crate::contract::Failure;
-pub use protocol::interfaces::turn::{TextChannel, TextDelta, TextPhase};
+pub use mrc_wire_provider::turn::{TextChannel, TextDelta, TextPhase};
 use protocol::validation::Validate;
 use serde_json::Value;
 

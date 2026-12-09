@@ -2,7 +2,9 @@
 use clap::{Parser,Subcommand};
 mod session_commands;
 use mrc_cli::{client::{self,Viewer},failure::Failure,goals::Goals,runtime};
-use protocol::{TraceId,interfaces::{host::{Command,Reply},goal,run,consolidate},output::{Kind,Record}};
+use protocol::{TraceId, output::{Kind,Record}};
+use mrc_wire_host::host::{Command,Reply};
+use mrc_wire_session::{goal, run, consolidate};
 use std::path::PathBuf;
 use mrc_cli::terminal::{Console,Input,PickerError};
 use tokio::io::{AsyncReadExt,BufReader};
@@ -15,7 +17,7 @@ struct Options {
  // Capture once, before a long-lived session can outlive an atomic installation.
  // A late current_exe lookup on Linux may instead name an unlinked inode.
  #[arg(skip = std::env::current_exe())] executable:std::io::Result<PathBuf>,
- #[arg(skip)] terminal_attachment:std::sync::RwLock<Option<protocol::interfaces::cli::TerminalAttachment>>,
+ #[arg(skip)] terminal_attachment:std::sync::RwLock<Option<mrc_wire_session::cli::TerminalAttachment>>,
  /// Use this instance entry directly, bypassing named launcher selection.
  #[arg(long="environment-config", alias="config-path",global=true)] config_path:Option<PathBuf>,
  /// Select a named environment from the effective registry.
@@ -215,13 +217,13 @@ impl Transcript {
   self.exec_stats.record(&record);
   let Some(payload)=record.values.get("") else{return Ok(())};
   if record.component=="mrcd" && record.surface=="queue.stop" {
-   let event:protocol::interfaces::host::QueueStopEvent=serde_json::from_value(payload.clone()).map_err(|_|fail())?;
+   let event:mrc_wire_host::host::QueueStopEvent=serde_json::from_value(payload.clone()).map_err(|_|fail())?;
    output.print(&mrc_cli::queue::stop_diagnostic(&event))?;
    return Ok(());
   }
-  if protocol::interfaces::tool_inform::is_note(&record) {
+  if mrc_wire_scratch::tool_inform::is_note(&record) {
    if self.selected==Some(record.trace_id) && !self.settled_received
-    && let Some(message)=protocol::interfaces::tool_inform::message(payload) {
+    && let Some(message)=mrc_wire_scratch::tool_inform::message(payload) {
     output.print_styled(&self.text.close_styled())?;
     output.print_entry(presentation::model::Origin::Assistant,presentation::model::Purpose::ModelNote,"[model note]",message)?;
    }
@@ -335,9 +337,9 @@ impl Transcript {
   }Ok(())
  }
 }
-fn compose_submission(options:&Options,goals:&Goals,current:&CurrentGoal,prompt:Option<String>,effort:Option<protocol::interfaces::turn::Effort>)->Result<(TraceId,protocol::interfaces::host::Invocation),Failure>{
+fn compose_submission(options:&Options,goals:&Goals,current:&CurrentGoal,prompt:Option<String>,effort:Option<mrc_wire_provider::turn::Effort>)->Result<(TraceId,mrc_wire_host::host::Invocation),Failure>{
  let CurrentGoal{goal,transcript,..}=current;
- if prompt.as_ref().is_some_and(|p|p.trim().is_empty()||p.len()>protocol::interfaces::submit::MAX_PROMPT){return Err(fail());}
+ if prompt.as_ref().is_some_and(|p|p.trim().is_empty()||p.len()>mrc_wire_session::submit::MAX_PROMPT){return Err(fail());}
  let consolidating=prompt.is_none();
  let submission=match &prompt {
   Some(prompt)=>runtime::Submission::Run{prompt:prompt.clone(),carry_forward:transcript.carry.clone()},
@@ -348,11 +350,11 @@ fn compose_submission(options:&Options,goals:&Goals,current:&CurrentGoal,prompt:
   mrc_cli::output_format::load(selection,Some(&options.entry().paths.config))
    .map_err(|error|{fail().native_error(&error)})
  ).transpose()?};
- let overrides=protocol::interfaces::submit::Overrides{terminal_attachment:options.terminal_attachment.read().expect("terminal attachment").clone(),effort,output_format,investigation_target:current.investigation_target.clone(),..Default::default()};
+ let overrides=mrc_wire_session::submit::Overrides{terminal_attachment:options.terminal_attachment.read().expect("terminal attachment").clone(),effort,output_format,investigation_target:current.investigation_target.clone(),..Default::default()};
  let invocation=runtime::submission_with_revision(goals,options.runtime_directory.as_deref().ok_or_else(fail)?,goal,options.expected_goal_revision.map(|_|goal.revision),submission,id,options.broker.as_deref().ok_or_else(fail)?,overrides,&options.entry().auth().map_err(|e|fail().native(e))?,options.setup_config())?;
  Ok((id,invocation))
 }
-async fn submit(options:&Options,goals:&Goals,current:&mut CurrentGoal,prompt:Option<String>,effort:Option<protocol::interfaces::turn::Effort>)->Result<TraceId,Failure>{
+async fn submit(options:&Options,goals:&Goals,current:&mut CurrentGoal,prompt:Option<String>,effort:Option<mrc_wire_provider::turn::Effort>)->Result<TraceId,Failure>{
  let (id,invocation)=compose_submission(options,goals,current,prompt.clone(),effort)?;
  let CurrentGoal{goal,transcript,viewer,..}=current;
  let reply=viewer.submit(id,invocation,session_id(goal)?.to_owned(),prompt.is_some()).await
@@ -417,9 +419,9 @@ async fn apply_attachment(attachment:mrc_cli::attachment::Attachment,options:&Op
  Ok(())
 }
 async fn steer(path:&std::path::Path,id:TraceId,text:String)->Result<(),Failure>{
- send_control(path,id,protocol::interfaces::run::RuntimeControl::Steering{text}).await
+ send_control(path,id,mrc_wire_session::run::RuntimeControl::Steering{text}).await
 }
-async fn send_control(path:&std::path::Path,id:TraceId,command:protocol::interfaces::run::RuntimeControl)->Result<(),Failure>{
+async fn send_control(path:&std::path::Path,id:TraceId,command:mrc_wire_session::run::RuntimeControl)->Result<(),Failure>{
  let commands=mrc_cli::live::Commands::discover_host(path,id).await?;
  let mut payload=serde_json::to_value(command).map_err(|_|fail())?;
  let operation=payload.as_object_mut().ok_or_else(fail)?.remove("type").and_then(|v|v.as_str().map(str::to_owned)).ok_or_else(fail)?;
@@ -459,7 +461,7 @@ impl CurrentGoal {
   }
   Ok(())
  }
- fn observe_exit(&mut self,output:&mut Console,id:TraceId,result:&protocol::interfaces::host::ExitStatus)->Result<(),Failure>{
+ fn observe_exit(&mut self,output:&mut Console,id:TraceId,result:&mrc_wire_host::host::ExitStatus)->Result<(),Failure>{
   self.cancelled=result.cancellation_requested;
   self.uncertain_exit=result.uncertain;
   self.exit=if result.exit_code==Some(0)&&!result.uncertain&&result.code.is_none()&&!self.cancelled{0}else{1};
@@ -553,7 +555,8 @@ async fn poll_ui(consumer:Option<&mrc_cli::capabilities::Consumer>,ui:&mut mrc_c
  if let Some(consumer)=consumer {
   for message in consumer.read().await?.into_iter().take(1) {
    consumer.acknowledge(message.submission_id).await?;
-   use protocol::{interfaces::cli::LiveCommand as C,validation::Validate};
+   use mrc_wire_session::cli::LiveCommand as C;
+   use protocol::validation::Validate;
    let operation=message.command["type"].as_str().ok_or_else(fail)?.to_owned();
    let result=(||{
     let command:C=serde_json::from_value(message.command).map_err(|e|fail().native_error(&e))?;
@@ -572,10 +575,10 @@ async fn poll_ui(consumer:Option<&mrc_cli::capabilities::Consumer>,ui:&mut mrc_c
  Ok(())
 }
 async fn choose_goal(options:&Options,output:&mut Console,current:&mut CurrentGoal,goals:&[goal::Goal],ui:&mut mrc_cli::capabilities::Session,picker:&mut mrc_cli::picker::Interaction,consumer:Option<&mrc_cli::capabilities::Consumer>)->Result<Option<String>,PickerError>{
- let candidates=goals.iter().filter(|g|g.active).map(|g|protocol::interfaces::cli::PickerCandidate{id:g.id.clone(),label:g.definition.name.clone()}).collect();
+ let candidates=goals.iter().filter(|g|g.active).map(|g|mrc_wire_session::cli::PickerCandidate{id:g.id.clone(),label:g.definition.name.clone()}).collect();
  choose_candidates(options,output,current,candidates,"mrc-goals",ui,picker,consumer).await
 }
-async fn choose_candidates(options:&Options,output:&mut Console,current:&mut CurrentGoal,candidates:Vec<protocol::interfaces::cli::PickerCandidate>,group:&'static str,ui:&mut mrc_cli::capabilities::Session,picker:&mut mrc_cli::picker::Interaction,consumer:Option<&mrc_cli::capabilities::Consumer>)->Result<Option<String>,PickerError>{
+async fn choose_candidates(options:&Options,output:&mut Console,current:&mut CurrentGoal,candidates:Vec<mrc_wire_session::cli::PickerCandidate>,group:&'static str,ui:&mut mrc_cli::capabilities::Session,picker:&mut mrc_cli::picker::Interaction,consumer:Option<&mrc_cli::capabilities::Consumer>)->Result<Option<String>,PickerError>{
  let opened=picker.open_group(candidates,output,group).map_err(|error|{
   if matches!(error.code.as_str(),"input_invalid"|"conflict") {PickerError::Message(error.facts.get("reason").and_then(serde_json::Value::as_str).unwrap_or("Picker could not open: no valid candidates, no interactive terminal, or another picker is active.").into())}
   else{PickerError::Terminal(error)}
@@ -586,7 +589,7 @@ async fn choose_candidates(options:&Options,output:&mut Console,current:&mut Cur
    _=tick.tick()=>{
     picker.poll(output).await?;
     if ui.detaching(){return Ok(None);}
-    use protocol::interfaces::cli::PickerState;
+    use mrc_wire_session::cli::PickerState;
     match picker.status(opened.picker_id)?.outcome {
      PickerState::Pending{..}=>{},PickerState::Selected{id}=>return Ok(Some(id)),
      PickerState::Dismissed{}=>return Ok(None),PickerState::Failed{code}=>return Err(Failure::new(code.as_str(),false)),
@@ -741,7 +744,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
  let component_cancel=tokio_util::sync::CancellationToken::new();
  if let Some(words)=once {
   let mut prompt=words.join(" ");
-  if prompt.is_empty(){tokio::io::stdin().take(protocol::interfaces::submit::MAX_PROMPT as u64+1).read_to_string(&mut prompt).await.map_err(|error|fail().native(error))?;}
+  if prompt.is_empty(){tokio::io::stdin().take(mrc_wire_session::submit::MAX_PROMPT as u64+1).read_to_string(&mut prompt).await.map_err(|error|fail().native(error))?;}
   output.remember_input(&prompt)?;
   current.active=Some(submit(options,&goals,&mut current,Some(prompt),ui.effort()).await?);
  }else{
@@ -774,7 +777,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
  let mut input_tasks=tokio::task::JoinSet::new();
  if !single && !interactive {input_tasks.spawn(async move {
   let mut stdin=BufReader::new(tokio::io::stdin());
-  loop {let line=mrc_cli::input::read_line(&mut stdin,protocol::interfaces::submit::MAX_PROMPT+2).await;let done=matches!(line,Ok(None));if input_sender.send(line).await.is_err()||done{break;}}
+  loop {let line=mrc_cli::input::read_line(&mut stdin,mrc_wire_session::submit::MAX_PROMPT+2).await;let done=matches!(line,Ok(None));if input_sender.send(line).await.is_err()||done{break;}}
  });}
 
  let mut control_interval=tokio::time::interval(std::time::Duration::from_millis(250));
@@ -794,7 +797,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
   Some(mrc_cli::capabilities::Consumer::publish(binding).await?)
  }else{None};
  let ui_instance=consumer.as_ref().map(|c|c.instance_id()).unwrap_or_else(client::trace);
- component_commands.bind_local(ui_instance,protocol::interfaces::cli::live_description())?;
+ component_commands.bind_local(ui_instance,mrc_wire_session::cli::live_description())?;
  output.set_component_commands(component_commands.completions());
  let session_result:Result<(),Failure>=loop {
  let result:Result<(),Failure>=async { loop {
@@ -854,7 +857,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
      if let Some(message)=consumer.read().await?.into_iter().next(){
       let operation=message.command["type"].as_str().ok_or_else(fail)?.to_owned();
       consumer.acknowledge(message.submission_id).await?;
-      let result=match serde_json::from_value::<protocol::interfaces::cli::LiveCommand>(message.command){
+      let result=match serde_json::from_value::<mrc_wire_session::cli::LiveCommand>(message.command){
        Ok(command)=>session_commands::Context{options,goals:&goals,preferences:&preferences,presentation:&presentation,current:&mut current,previous_goal:&mut previous_goal,ui:&mut ui,picker:&mut picker,output:&mut output,catalogue:&mut component_commands,connections:&mut connections,registrations_pending:&mut registrations_pending,consumer:Some(consumer),transfer:&mut *transfer}.apply(command).await,
        Err(error)=>Err(fail().native_error(&error)),
       };
@@ -871,7 +874,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
       input_tick.tick().await;
       if !crossterm::event::poll(std::time::Duration::ZERO).map_err(|error|fail().native(error))? {continue;}
       let event=crossterm::event::read().map_err(|error|fail().native(error))?;
-      match output.event(event,protocol::interfaces::submit::MAX_PROMPT)? {
+      match output.event(event,mrc_wire_session::submit::MAX_PROMPT)? {
        Input::Pending=>{},Input::Line(line)=>break Ok(Some((line,false))),Input::Command(command)=>break Ok(Some((command,true))),Input::Detach=>break Ok(None),
       }
      }
@@ -973,7 +976,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
         let human=head!="/live";
         if operation=="scratch" && human {
          match serde_json::from_value(payload) {
-          Ok(protocol::interfaces::cli::LiveCommand::Scratch{goal_id,scope,before}) if goal_id==current.goal.id=>{
+          Ok(mrc_wire_session::cli::LiveCommand::Scratch{goal_id,scope,before}) if goal_id==current.goal.id=>{
            let target=session_commands::scratch_target(options,&current.goal);
            let name=current.goal.definition.name.clone();
            scratch_tasks.spawn(async move {target.display(&name,scope,before).await});
@@ -1116,7 +1119,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
    _=interval.tick(),if current.active.is_some() && !connections.lost(mrc_cli::connection::Service::Host)=>{
     let id=current.active.expect("selected activity");
     let inspected=if current.completion.is_none(){mrc_cli::attachment::inspect(options.host()?,id).await?}else{None};
-    let interrupted=inspected.as_ref().is_some_and(|a|a.state==protocol::interfaces::host::ActivityState::Interrupted);
+    let interrupted=inspected.as_ref().is_some_and(|a|a.state==mrc_wire_host::host::ActivityState::Interrupted);
     if current.completion.is_none() && (inspected.is_none()||interrupted){
      output.print(if interrupted{"Host records the selected activity as interrupted; its outcome is unconfirmed.\n"}else{"The selected activity is no longer retained by Host; its outcome is unconfirmed.\n"})?;
      current.transcript.stop_answer(&mut output)?;

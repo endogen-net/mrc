@@ -69,7 +69,7 @@ async fn unsupported_and_invalid_live_operations_reach_the_selected_boundary_onc
    let mut bytes=protocol::codec::encode(&response,m::MAX_FRAME).unwrap();bytes.push(b'\n');stream.get_mut().write_all(&bytes).await.unwrap();
   }
  });
- let commands=Commands::bound("run".into(),instance,reference(1),protocol::interfaces::run::live_description(),Delivery::Mailbox(socket)).unwrap();
+ let commands=Commands::bound("run".into(),instance,reference(1),mrc_wire_session::run::live_description(),Delivery::Mailbox(socket)).unwrap();
  tokio::time::timeout(std::time::Duration::from_secs(5),async {
   for (operation,input) in [("future_operation",json!({})),("set_reasoning_effort",json!({"effort":"future-effort"}))] {
    let failure=commands.call_consuming(operation,input,client::trace()).await.unwrap_err();

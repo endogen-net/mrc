@@ -3,7 +3,7 @@ use protocol as error_test_wire;
 #[allow(dead_code)] mod error_test;
 use serde_json::{Value, json};
 use std::{fs, io::Write, path::Path, process::{Command, Stdio}};
-use protocol::interfaces::tool_git as wire;
+use mrc_wire_files::tool_git as wire;
 const BIN: &str = env!("CARGO_BIN_EXE_mrc-tool-git");
 fn git(root: &Path, args: &[&str]) {
     let out = Command::new("/usr/bin/git").current_dir(root).args(args)

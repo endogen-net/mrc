@@ -3,8 +3,8 @@ use mrc_discovery_protocol::{Component, Contract, Discovery};
 pub fn describe() -> Discovery {
     let configuration = mrc_discovery_protocol::schemas::generated::<crate::contract::Config>();
 
-    let request = mrc_discovery_protocol::interfaces::state::request_schema();
-    let response = mrc_discovery_protocol::interfaces::state::response_schema();
+    let request = mrc_wire_session::state::request_schema();
+    let response = mrc_wire_session::state::response_schema();
     Discovery {
         live_interfaces: vec![],
         discovery_version: 2,

@@ -1,4 +1,7 @@
-use mrc_discovery_protocol::interfaces::{tool_exec, tool_files, tool_runtime, tool_understanding};
+use mrc_wire_shell::tool_exec;
+use mrc_wire_files::tool_files;
+use mrc_wire_routing::tool_runtime;
+use mrc_wire_knowledge::tool_understanding;
 use serde_json::{Value, json};
 
 fn product(result: Value) -> Value {

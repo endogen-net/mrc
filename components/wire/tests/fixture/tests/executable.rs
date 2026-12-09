@@ -1,7 +1,7 @@
 use mrc_discovery_protocol as error_test_wire;
 #[path="../../../../../tests/verification/test-support/reports.rs"]
 #[allow(dead_code)] mod error_test;
-use mrc_discovery_protocol::{component::*, message::Message, Discovery};
+use mrc_discovery_protocol::{component::*, report::Report, Discovery};
 use serde_json::{Value, json};
 use std::{io::{Read, Write}, os::unix::net::UnixListener, process::{Child, Command, Stdio}, thread, time::{Duration, Instant}};
 use tempfile::TempDir;
@@ -52,8 +52,8 @@ fn product(out: &Received) -> Value {
 fn record(out: &Received) -> Value {
     assert!(!out.over); assert!(out.stderr.len() <= 2049); assert!(out.stderr.ends_with(b"\n"));
     assert_eq!(out.stderr.iter().filter(|b| **b == b'\n').count(), 1);
-    let _: Message<Value> = mrc_discovery_protocol::codec::decode(&out.stderr, BOUND).unwrap();
-    error_test::terminal(&out.stderr).unwrap()
+    let report: Report = mrc_discovery_protocol::codec::decode(&out.stderr, BOUND).unwrap();
+    serde_json::to_value(report).unwrap()
 }
 #[test]
 fn discovery_is_static_and_single_request_without_eof() {
@@ -90,7 +90,7 @@ fn failures_partial_evidence_and_rejections_never_use_stdout_errors() {
     let msg = record(&out); assert_eq!(msg["outcome"], "failed"); assert_eq!(msg["request_id"], "request-α");
     let out = invoke(&request("partial")); assert_eq!(out.exit, Some(1));
     assert_eq!(product(&out), json!({"complete":false,"bytes_received":7}));
-    assert_eq!(record(&out)["details"], json!({"complete":false,"bytes_received":7}));
+    assert_eq!(record(&out)["facts"], json!({"complete":false,"bytes_received":7}));
     for bytes in [b"".to_vec(), b"{}".to_vec(), b"not json\n".to_vec(), vec![b'x'; 16_385], b"{\"protocol\":1,\"protocol\":1}\n".to_vec()] {
         let out = raw(&["invoke"], &bytes); assert_eq!(out.exit, Some(2)); assert!(out.stdout.is_empty()); assert_eq!(record(&out)["outcome"], "rejected");
     }
@@ -114,13 +114,13 @@ fn socket_invalids_and_ids_are_rejected_before_connections_and_secret_safe() {
     }
 }
 #[test]
-fn selected_error_is_a_framed_copy_of_constructed_record() {
+fn selected_warning_is_a_framed_projection_of_constructed_record() {
  let dir=TempDir::new().unwrap();let path=dir.path().join("receiver.sock");let listener=UnixListener::bind(&path).unwrap();
  let mut v=request("warn");v["output_targets"]=json!([{"id":"warnings","socket_path":path,"select":{"kinds":["warning"],"components":[]}}]);
  let out=invoke(&v);assert_eq!(out.exit,Some(0));
  let (mut stream,_)=listener.accept().unwrap();let mut bytes=String::new();stream.read_to_string(&mut bytes).unwrap();
  let records:Vec<Value>=bytes.lines().map(|line|serde_json::from_str(line).unwrap()).collect();
- assert_eq!(records.len(),1);assert_eq!(records[0]["target_id"],"warnings");assert_eq!(records[0]["values"][""],record(&out));
+ assert_eq!(records.len(),1);assert_eq!(records[0]["target_id"],"warnings");error_test::assert_projections(&[records[0]["values"][""].clone()], &out.stderr);
 }
 
 
@@ -137,7 +137,7 @@ fn required_stdout_or_stderr_delivery_failure_exits_three() {
     let out = thread::spawn({ let stream = child.stdout.take().unwrap(); move || drain(stream) });
     assert_eq!(child.wait().unwrap().code(), Some(3)); assert!(!out.join().unwrap().0.is_empty());
     let (mut stream, _) = listener.accept().unwrap(); stream.set_read_timeout(Some(Duration::from_secs(1))).unwrap(); let mut copy = Vec::new(); stream.read_to_end(&mut copy).unwrap();
-    let msg: Value = serde_json::from_slice(&copy).unwrap(); assert_eq!(msg["level"], "warning");
+    let msg: Value = serde_json::from_slice(&copy).unwrap(); assert_eq!(msg["values"][""]["level"], "warning");
     // Optional copy does not repair required stderr delivery failure.
 }
 
@@ -148,8 +148,8 @@ fn accepted(out: &Received) -> (bool, usize, usize) {
     for bytes in out.stderr.split_inclusive(|b| *b == b'\n') {
         if bytes.len() > 2049 || !bytes.ends_with(b"\n") { diagnostics += 1; continue; }
         let value: Value = match serde_json::from_slice(bytes) { Ok(v) => v, Err(_) => { diagnostics += 1; continue; } };
-        if serde_json::from_value::<Message<Value>>(value.clone()).is_err()
-            || value["version"] != 1 || value["component"] != "mrc-contract-fixture"
+        if mrc_discovery_protocol::codec::decode::<Report>(bytes, BOUND).is_err()
+            || value["version"] != mrc_discovery_protocol::report::VERSION || value["component"] != "mrc-contract-fixture"
             || value["request_id"] != "request-α" { diagnostics += 1; continue; }
         structured += 1; terminal_error |= value["level"] == "error";
     }

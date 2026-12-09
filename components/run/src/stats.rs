@@ -1,5 +1,5 @@
 //! Measurements of the prepared Turn input, not provider-specific replay interpretation.
-use protocol::interfaces::turn::{Entry, Input, Settings};
+use mrc_wire_provider::turn::{Entry, Input, Settings};
 use serde_json::{Value, json};
 fn bytes(value: &impl serde::Serialize) -> usize {
     serde_json::to_vec(value).expect("prepared input serializes").len()
@@ -65,7 +65,7 @@ pub(crate) fn body_with_scratch(input:&Input,window:&crate::working_context::Win
 #[cfg(test)]
 mod tests {
     use super::*;
-    use protocol::interfaces::turn::{Message,Role};
+    use mrc_wire_provider::turn::{Message,Role};
     #[test]
     fn run_body_excludes_the_entire_initial_prefix_and_reconciles_window_projection() {
         let result = |id: &str| Entry::ToolResult { id:id.into(), output:json!({
@@ -77,7 +77,7 @@ mod tests {
             Entry::Message{message:Message{role:Role::User,content:"steering".into()}},
             Entry::Continuation{continuation:json!({"current":"replay"})},result("a"),result("b")];
         for start in 0..=original.len() {
-            let mut input=Input{origin:Some(protocol::interfaces::turn::InputOrigin{initial_entries:start,invocation:2}),
+            let mut input=Input{origin:Some(mrc_wire_provider::turn::InputOrigin{initial_entries:start,invocation:2}),
                 context:original.clone(),tools:vec![]};
             let window=crate::working_context::apply(&mut input.context,1,original.len(),true);
             let body=body(&input,&window);
@@ -105,7 +105,7 @@ mod tests {
         let result=|id:&str|Entry::ToolResult{id:id.into(),output:json!({"output":"retained",
             "reference":{"retrieve_response":{"store_root":"/a","artifact_id":"12345678-1234-4234-8234-123456789abc",
             "relative_path":"response","offset":0,"max_bytes":4096}}})};
-        let mut input=Input{origin:Some(protocol::interfaces::turn::InputOrigin{initial_entries:1,invocation:36}),
+        let mut input=Input{origin:Some(mrc_wire_provider::turn::InputOrigin{initial_entries:1,invocation:36}),
             context:vec![message("prompt"),result("old"),result("new"),message("steer")],tools:vec![]};
         let window=crate::working_context::apply(&mut input.context,1,4,true);
         let sections=view.insert(&mut input.context,1);

@@ -13,7 +13,7 @@ pub fn render(name:&str,value:&Value,columns:usize)->Option<String>{
     use protocol::validation::Validate;
     use std::fmt::Write;
     if matches!(name,"/account"|"/quota"){
-        let account:protocol::interfaces::auth::AccountData=serde_json::from_value(value.clone()).ok()?;
+        let account:mrc_wire_provider::auth::AccountData=serde_json::from_value(value.clone()).ok()?;
         account.validate().ok()?;
         let now=time::OffsetDateTime::now_utc().unix_timestamp();
         let content=account::render(&Command::parse(name),&[account],&Default::default(),columns,now);
@@ -21,7 +21,7 @@ pub fn render(name:&str,value:&Value,columns:usize)->Option<String>{
     }
     let data=value.get("data").unwrap_or(value);
     if let Some(status)=data.get("status").filter(|v|v.is_object()).or_else(||data.get("queue_id").map(|_|data)) {
-        if let Ok(q)=serde_json::from_value::<protocol::interfaces::host::QueueStatus>(status.clone()){
+        if let Ok(q)=serde_json::from_value::<mrc_wire_host::host::QueueStatus>(status.clone()){
             let mut text=format!("Queue {} · {} pending · drain {} · continuation {}\n",q.queue_id,q.pending_count,
                 if q.enabled{"running"}else{"off"},if q.autostart{"on"}else{"off"});
             for item in q.items{let _=writeln!(text,"{}  {}  {}{}",item.position,item.state,crate::input::safe(&item.prompt_prefix),if item.prompt_truncated{"…"}else{""});}

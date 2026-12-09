@@ -189,22 +189,22 @@ mod tests {
         use protocol::validation::Validate;
         for text in ["/goal","/goal -","/goal /projects/example","/future-reasoning","/future-reasoning high","/future-reasoning reset","/env","/env other","/wizard","/wizard global","/consolidate","/last","/stats","/stats history","/stats exec","/detach"] {
             let r=request(text);let mut input=r.input;input["type"]=json!(r.operation);
-            let command:protocol::interfaces::cli::LiveCommand=serde_json::from_value(input).unwrap();
+            let command:mrc_wire_session::cli::LiveCommand=serde_json::from_value(input).unwrap();
             command.validate().unwrap();
         }
         for text in ["/reasoning high","/steer literal text"] {
             let r=request(text);let mut input=r.input;input["type"]=json!(r.operation);
-            let command:protocol::interfaces::run::RuntimeControl=serde_json::from_value(input).unwrap();
+            let command:mrc_wire_session::run::RuntimeControl=serde_json::from_value(input).unwrap();
             command.validate().unwrap();
         }
         let r=request("/goals");let mut input=r.input;input["op"]=json!(r.operation);
-        let command:protocol::interfaces::goal::Operation=serde_json::from_value(input).unwrap();
+        let command:mrc_wire_session::goal::Operation=serde_json::from_value(input).unwrap();
         command.validate().unwrap();
     }
     #[test]
     fn ui_does_not_validate_owner_values_or_require_advertised_support(){
         let mut catalogue=crate::command_frontend::Catalogue::default();
-        catalogue.bind_local(context().cli,protocol::interfaces::cli::live_description()).unwrap();
+        catalogue.bind_local(context().cli,mrc_wire_session::cli::live_description()).unwrap();
         assert!(request("/stats future-view").resolve(&catalogue).is_ok());
         assert!(request("/future-reasoning future-effort").resolve(&catalogue).is_ok());
     }

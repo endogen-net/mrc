@@ -1,6 +1,6 @@
 //! Read-only projection of Broker-owned facts. Never reconcile or probe Host here.
 use crate::{State, endpoints};
-use protocol::interfaces::broker::{AdvertisementInfo, EndpointInfo, ExportInfo, Reply};
+use mrc_wire_broker::broker::{AdvertisementInfo, EndpointInfo, ExportInfo, Reply};
 use std::path::Path;
 
 pub fn inspect(state: &mut State, id: &str) -> Reply {

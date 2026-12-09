@@ -119,7 +119,7 @@ fn create_only_and_input_rejection_preserve_existing_files(){
 fn side_effect_free_discovery_projects_wire_and_idle_cancel_has_no_storage_effect(){
  let d=tempfile::tempdir().unwrap();
  let out=Command::new(env!("CARGO_BIN_EXE_mrc-goal")).args(["describe","--json"]).current_dir(d.path()).output().unwrap();assert!(out.status.success());assert!(out.stderr.is_empty());
- let discovery:mrc_discovery_protocol::Discovery=mrc_discovery_protocol::codec::decode(&out.stdout,16*1024*1024).unwrap();assert_eq!(discovery.component.id,"mrc-goal");assert_eq!(discovery.contracts[0].request,mrc_discovery_protocol::interfaces::goal::request_schema());
+ let discovery:mrc_discovery_protocol::Discovery=mrc_discovery_protocol::codec::decode(&out.stdout,16*1024*1024).unwrap();assert_eq!(discovery.component.id,"mrc-goal");assert_eq!(discovery.contracts[0].request,mrc_wire_session::goal::request_schema());
  let mut child=Command::new(env!("CARGO_BIN_EXE_mrc-goal")).arg("invoke").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();std::thread::sleep(std::time::Duration::from_millis(50));unsafe{libc::kill(child.id() as i32,libc::SIGTERM);}
  let deadline=std::time::Instant::now()+std::time::Duration::from_secs(2);
  while child.try_wait().unwrap().is_none(){assert!(std::time::Instant::now()<deadline);std::thread::sleep(std::time::Duration::from_millis(10));}

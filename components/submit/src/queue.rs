@@ -1,6 +1,9 @@
 //! Preparation owns AI recovery input. Host schedules opaque packages; Queue stores them.
 use crate::adapter::Failure;
-use protocol::{TraceId,interfaces::{host,submit,submit_queue as api},validation::Validate};
+use protocol::{TraceId, validation::Validate};
+use mrc_wire_host::host;
+use mrc_wire_session::submit;
+use mrc_wire_routing::submit_queue as api;
 use serde_json::json;
 use tokio::io::{AsyncReadExt,AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
@@ -36,28 +39,28 @@ impl Client<'_>{
    host::Reply::Queue{status} if status.queue_id==queue=>Ok(status),_=>Err(Failure::new("dependency_error").at("queue_status")),
   }
  }
- async fn package(&self,queue:&str,trace:TraceId,handoff:bool)->Result<protocol::interfaces::queue::QueuedSubmission,Failure>{
+ async fn package(&self,queue:&str,trace:TraceId,handoff:bool)->Result<mrc_wire_host::queue::QueuedSubmission,Failure>{
   let mut bytes=Vec::new();let mut total=None;
-  loop{match self.host(fresh(),host::Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueRead{queue_id:queue.into(),invocation_id:trace,offset:bytes.len(),max_bytes:65536}}).await?{
-   host::Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Bytes{invocation_id,offset,total_bytes,bytes:chunk,handoff:actual,..}}
+  loop{match self.host(fresh(),host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRead{queue_id:queue.into(),invocation_id:trace,offset:bytes.len(),max_bytes:65536}}).await?{
+   host::Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Bytes{invocation_id,offset,total_bytes,bytes:chunk,handoff:actual,..}}
     if invocation_id==trace&&offset==bytes.len()&&actual==handoff&&total_bytes<=host::MAX_REQUEST&&total.is_none_or(|t|t==total_bytes)=>{
      total=Some(total_bytes);bytes.extend(chunk);if bytes.len()==total_bytes{break;}if bytes.len()==offset{return Err(Failure::new("dependency_error"));}
     },_=>return Err(Failure::new("dependency_error").at("queue_read")),
   }}
-  let package:protocol::interfaces::queue::QueuedSubmission=serde_json::from_slice(&bytes).map_err(|e|Failure::new("input_invalid").native(&e))?;
+  let package:mrc_wire_host::queue::QueuedSubmission=serde_json::from_slice(&bytes).map_err(|e|Failure::new("input_invalid").native(&e))?;
   package.validate(trace).map_err(|e|Failure::new("input_invalid").native(&e))?;
   if package.queue_id!=queue{return Err(Failure::new("input_invalid"));}Ok(package)
  }
 }
 /// Validate Submit's own input before changing it. No runtime/profile resolution
 /// or model dispatch is needed merely to prepare an edited package.
-fn prepare(mut package:protocol::interfaces::queue::QueuedSubmission,trace:TraceId,previous:Option<TraceId>,text:Option<&str>,acknowledge:bool)->Result<protocol::interfaces::queue::QueuedSubmission,Failure>{
+fn prepare(mut package:mrc_wire_host::queue::QueuedSubmission,trace:TraceId,previous:Option<TraceId>,text:Option<&str>,acknowledge:bool)->Result<mrc_wire_host::queue::QueuedSubmission,Failure>{
  let mut request:submit::Request=protocol::codec::decode_detailed(&serde_json::to_vec(&package.invocation.payload).expect("JSON"),submit::MAX_REQUEST).map_err(|e|Failure::new("input_invalid").native(&e))?;
  if request.0.operation!="run"{return Err(Failure::new("input_invalid").at("queue_submission"));}
  if let Some(text)=text{package.text=text.into();}
  let previous=previous.or(request.0.input.submission.previous_trace_id);
  request.0.trace_id=trace;request.0.request_id=Some(mrc_reporting::fresh_id());
- request.0.input.submission.path=protocol::interfaces::run::SubmissionPath::Queue;
+ request.0.input.submission.path=mrc_wire_session::run::SubmissionPath::Queue;
  request.0.input.submission.previous_trace_id=previous;
  request.0.input.submission.previous_interaction_id=None;
  request.0.input.prompt=match previous{
@@ -74,7 +77,7 @@ fn prepare(mut package:protocol::interfaces::queue::QueuedSubmission,trace:Trace
 pub async fn run(request:&api::Request,cancel:&CancellationToken)->Result<host::QueueStatus,Failure>{
  let client=Client{config:&request.0.config,cancel};let queue=&request.0.input.queue_id;
  let (trace,command)=match &request.0.input.action{
-  api::Action::Stop{}=>(fresh(),host::Command::QueueStop{queue_id:queue.clone(),command:protocol::interfaces::run::RuntimeControl::Steering{text:"Stop the current task gracefully. Do not continue ordinary task work. After already-dispatched tool work has settled, provide a concise handoff describing completed progress, remaining work, important references, and uncertainties, then finish your response. Do not interrupt ongoing external operations merely to stop quickly.".into()}}),
+  api::Action::Stop{}=>(fresh(),host::Command::QueueStop{queue_id:queue.clone(),command:mrc_wire_session::run::RuntimeControl::Steering{text:"Stop the current task gracefully. Do not continue ordinary task work. After already-dispatched tool work has settled, provide a concise handoff describing completed progress, remaining work, important references, and uncertainties, then finish your response. Do not interrupt ongoing external operations merely to stop quickly.".into()}}),
   api::Action::Start{session_id}=>{
    let status=client.status(queue,0,1).await?;
    if status.unresolved_handoffs.is_empty(){(fresh(),host::Command::QueueStart{queue_id:queue.clone(),session_id:session_id.clone()})}
@@ -92,7 +95,7 @@ pub async fn run(request:&api::Request,cancel:&CancellationToken)->Result<host::
    if let api::Action::Edit{prompt,..}=&request.0.input.action{
     let package=client.package(queue,previous,false).await?;let expected_text=package.text.clone();
     let submission=prepare(package,previous,None,Some(prompt),false)?;
-    (fresh(),host::Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueReplace{queue_id:queue.clone(),number:*number,expected_trace_id:previous,expected_text,submission}})
+    (fresh(),host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueReplace{queue_id:queue.clone(),number:*number,expected_trace_id:previous,expected_text,submission}})
    }else if status.unresolved_handoffs.contains(&previous){
     if !status.active.is_empty(){return Err(Failure::new("conflict"));}
     let package=client.package(queue,previous,true).await?;let trace=fresh();
@@ -100,12 +103,12 @@ pub async fn run(request:&api::Request,cancel:&CancellationToken)->Result<host::
     let acknowledgement=prepare(package.clone(),trace,Some(previous),None,true)?.invocation;
     let restorable=prepare(package,fresh(),Some(previous),None,false)?;
     (trace,host::Command::QueueAbandon{session_id,previous,acknowledgement,restorable})
-   }else{(fresh(),host::Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueDelete{queue_id:queue.clone(),number:*number}})}
+   }else{(fresh(),host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueDelete{queue_id:queue.clone(),number:*number}})}
   },
  };
  match client.host(trace,command).await?{
   host::Reply::Queue{status} if status.queue_id==*queue=>Ok(status),
-  host::Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Accepted{queue_id}} if queue_id==*queue=>client.status(queue,0,16).await,
+  host::Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Accepted{queue_id}} if queue_id==*queue=>client.status(queue,0,16).await,
   _=>Err(Failure::uncertain("dependency_error").at("queue_mutation_receipt")),
  }
 }
@@ -132,7 +135,7 @@ pub fn entry(value:serde_json::Value,boundary:&mut crate::error_path::Boundary)-
 
 #[cfg(test)]mod tests{
  use super::*;
- fn package()->protocol::interfaces::queue::QueuedSubmission{
+ fn package()->mrc_wire_host::queue::QueuedSubmission{
   let trace=fresh();let ep=json!({"command":"/bin/false","args":["invoke"]});
   serde_json::from_value(json!({"queue_id":"queue","text":"original task","mailbox":true,"invocation":{"endpoint":ep,"cwd":null,"payload":{"protocol":"mrc-component","version":1,"trace_id":trace,"operation":"run","input":{"actor":{"kind":"user"},"selection":{"type":"scoped","scope_id":"history","instructions":"","paths":[]},"runtime":{"type":"profile","directory":"/profiles","name":"test","expected_revision":null},"prompt":"original task"},"config":{"setup_endpoint":ep,"auth_endpoint":ep,"consolidate_endpoint":ep}}}})).unwrap()
  }

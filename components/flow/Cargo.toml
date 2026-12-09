@@ -15,6 +15,10 @@ tokio-util = { version = "0.7", features = ["rt"] }
 zeroize = "1"
 
 mrc-discovery-protocol = { path = "../wire" }
+mrc-wire-automation = { path = "../wire/automation" }
+mrc-wire-host = { path = "../wire/host" }
+mrc-wire-provider = { path = "../wire/provider" }
+mrc-wire-session = { path = "../wire/session" }
 schemars = "1"
 rustix = { version = "1", features = ["net", "event"] }
 uuid = { version = "1", features = ["v4"] }

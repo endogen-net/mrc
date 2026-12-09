@@ -135,7 +135,7 @@ fn static_discovery_never_reads_stdin_or_uses_runtime_resources() {
     assert_eq!(ad.live_interfaces.len(), 1);
     let live = &ad.live_interfaces[0];
     assert_eq!(live.component, "run");
-    assert_eq!(live.schema, protocol::interfaces::run::live_description().schema);
+    assert_eq!(live.schema, mrc_wire_session::run::live_description().schema);
     let operations:std::collections::BTreeSet<_>=live.commands().unwrap().iter().map(|c| c.operation).collect();
     assert_eq!(operations,std::collections::BTreeSet::from(["pause","resume","scratch","steering","set_reasoning_effort"]));
     let text = String::from_utf8(output.stdout).unwrap();
@@ -167,7 +167,7 @@ fn advertisement_covers_the_owned_contract_and_sensitive_fields() {
     );
     assert_eq!(
         contract.response.as_ref().unwrap(),
-        &protocol::interfaces::run::stream_schema()
+        &mrc_wire_session::run::stream_schema()
     );
     assert_eq!(contract.invocation, vec!["invoke"]);
     assert_eq!(
@@ -188,7 +188,7 @@ fn advertisement_covers_the_owned_contract_and_sensitive_fields() {
     assert_eq!(properties["dynamic_reasoning"]["default"], true);
     assert_eq!(properties["dynamic_reasoning"]["type"], "boolean");
     assert!(!properties.contains_key("credential_source"));
-    assert_eq!(properties["credentials"]["oneOf"][0]["properties"]["source"]["properties"]["account_id"]["x-mrc-max-utf8-bytes"], protocol::interfaces::auth::MAX_ACCOUNT_ID_BYTES);
+    assert_eq!(properties["credentials"]["oneOf"][0]["properties"]["source"]["properties"]["account_id"]["x-mrc-max-utf8-bytes"], mrc_wire_provider::auth::MAX_ACCOUNT_ID_BYTES);
     assert_eq!(properties["artifact"]["default"], Value::Null);
     assert_eq!(properties["tool_binaries"]["default"], json!([]));
     assert!(
@@ -493,7 +493,7 @@ fn input_establishes_owned_conversation_and_declared_defaults() {
         fields["tool_timeout_seconds"]["default"].as_u64().unwrap()
     );
     assert!(request.settings.instructions.is_empty());
-    assert!(matches!(request.settings.reasoning_effort,protocol::interfaces::turn::Effort::None));
+    assert!(matches!(request.settings.reasoning_effort,mrc_wire_provider::turn::Effort::None));
     assert!(request.execute_endpoint.args.is_empty());
     assert!(request.tool_binaries.is_empty());
     assert!(request.artifact.is_none());

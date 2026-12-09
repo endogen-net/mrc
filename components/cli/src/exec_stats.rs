@@ -50,8 +50,8 @@ impl ExecStats {
         self.profile.heredocs += profile.heredocs;
     }
 
-    pub fn snapshot(&self) -> protocol::interfaces::cli::ExecSnapshot {
-        use protocol::interfaces::cli::{ExecSnapshot, ExecCounts};
+    pub fn snapshot(&self) -> mrc_wire_session::cli::ExecSnapshot {
+        use mrc_wire_session::cli::{ExecSnapshot, ExecCounts};
         ExecSnapshot { trace_id:self.trace, reattached:self.reattached, observation_complete:false,
             counts:ExecCounts { submissions:self.submissions, missing:self.missing, parse_errors:self.parse_errors,
                 unresolved:self.profile.unresolved, functions:self.profile.functions, heredocs:self.profile.heredocs,

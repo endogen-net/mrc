@@ -4,7 +4,8 @@ use crate::{
     native_fixture::Listener,
     recovery, session,
 };
-use protocol::interfaces::{broker, host};
+use mrc_wire_broker::broker;
+use mrc_wire_host::host;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::{

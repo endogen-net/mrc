@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2024"
 [dependencies]
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-host = { path = "../wire/host" }
 tokio = { version = "1", features = ["io-util", "net", "time"] }
 uuid = { version = "1", features = ["v4"] }
 

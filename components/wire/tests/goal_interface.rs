@@ -1,4 +1,4 @@
-use mrc_discovery_protocol::interfaces::{goal,state};
+use mrc_wire_session::{goal, state};
 use serde_json::{Value,json};
 fn request()->Value{json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc","operation":"goal_create","input":{"definition":{"name":"work","instructions":"instructions","scope_id":"scope","runtime_ref":"frontend","locations":[]}},"config":{"database_path":"/goals.sqlite"}})}
 #[test]

@@ -11,6 +11,11 @@ mrc-reporting = { path = "../reporting" }
 mrc-output = { path = "../output" }
 libc = "0.2"
 protocol = { package = "mrc-discovery-protocol", version = "0.1.0", path = "../wire" }
+mrc-wire-artifact = { path = "../wire/artifact" }
+mrc-wire-execute = { path = "../wire/execute" }
+mrc-wire-provider = { path = "../wire/provider" }
+mrc-wire-scratch = { path = "../wire/scratch" }
+mrc-wire-session = { path = "../wire/session" }
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

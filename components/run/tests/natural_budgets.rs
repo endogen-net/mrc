@@ -26,9 +26,9 @@ impl ToolHost for ToolsFixture {
 }
 fn settings() -> Settings {
     Settings { model: "fixture".into(), instructions: String::new(),
-        reasoning_effort: protocol::interfaces::turn::Effort::None,
-        reasoning_summary: protocol::interfaces::turn::ReasoningSummary::None,
-        reasoning_context: protocol::interfaces::turn::ReasoningContext::CurrentTurn,
+        reasoning_effort: mrc_wire_provider::turn::Effort::None,
+        reasoning_summary: mrc_wire_provider::turn::ReasoningSummary::None,
+        reasoning_context: mrc_wire_provider::turn::ReasoningContext::CurrentTurn,
         reasoning_mode: None, text_verbosity: None, output_format: None, tool_choice: None,
         parallel_tool_calls: false, max_output_tokens: None }
 }

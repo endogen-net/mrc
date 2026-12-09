@@ -108,7 +108,7 @@ fn invoke(directory:&Path,submit:&Path,payload:Value,remote:bool)->Value{
   fs::set_permissions(&launcher,fs::Permissions::from_mode(0o700)).unwrap();
   Some(protocol::interfaces::ssh::Connection{ssh_binary:launcher,destination:"fixture".into(),config_file:"/dev/null".into()})
  }else{None};
- let invocation=protocol::interfaces::host::Invocation{reporting_component:Some("mrc-submit".into()),retention:protocol::interfaces::invocation::Retention::Prepared,
+ let invocation=mrc_wire_host::host::Invocation{reporting_component:Some("mrc-submit".into()),retention:protocol::interfaces::invocation::Retention::Prepared,
   endpoint:protocol::interfaces::invocation::Endpoint{client:None,command:submit.into(),args:vec!["invoke".into()],ssh,discovery:None},cwd:None,payload};
  fs::write(directory.join("invocation"),serde_json::to_vec(&invocation).unwrap()).unwrap();
  let output=Command::new(std::env::current_exe().unwrap()).args(["--exact","prepared_entry_fixture","--nocapture"])

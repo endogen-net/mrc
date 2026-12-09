@@ -32,6 +32,16 @@ serde_yaml = "0.9"
 zeroize = "1"
 base64 = "0.22"
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-automation = { path = "../wire/automation" }
+mrc-wire-broker = { path = "../wire/broker" }
+mrc-wire-entry = { path = "../wire/entry" }
+mrc-wire-execute = { path = "../wire/execute" }
+mrc-wire-host = { path = "../wire/host" }
+mrc-wire-management = { path = "../wire/management" }
+mrc-wire-provider = { path = "../wire/provider" }
+mrc-wire-scratch = { path = "../wire/scratch" }
+mrc-wire-session = { path = "../wire/session" }
+mrc-wire-shell = { path = "../wire/shell" }
 uuid = { version = "1", features = ["v4"] }
 
 

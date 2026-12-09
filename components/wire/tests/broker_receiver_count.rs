@@ -1,8 +1,5 @@
-use mrc_discovery_protocol::{
-    codec,
-    interfaces::{broker, tool_broker::EndpointResult},
-    validation::Validate,
-};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_broker::{broker, tool_broker::EndpointResult};
 
 #[test]
 fn receiver_lists_exceed_128_in_service_and_tool_replies() {

@@ -2,7 +2,8 @@
 //! Only State knows storage columns. All queries share the caller's read transaction.
 use crate::{contract::Operation, error::{Error, Result}};
 use mrc_reporting::sqlite::{Connection, OptionalExtension};
-use mrc_discovery_protocol::{interfaces::state as wire, validation::Validate};
+use mrc_wire_session::state as wire;
+use mrc_discovery_protocol::validation::Validate;
 use rusqlite::params;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

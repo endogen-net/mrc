@@ -403,6 +403,8 @@ dependencies = [
  "mrc-output",
  "mrc-queue",
  "mrc-reporting",
+ "mrc-wire-host",
+ "mrc-wire-provider",
  "nix",
  "serde",
  "serde_json",
@@ -464,6 +466,7 @@ dependencies = [
  "mrc-discovery-protocol",
  "mrc-output",
  "mrc-reporting",
+ "mrc-wire-host",
  "rusqlite",
  "rustix",
  "serde",
@@ -482,6 +485,28 @@ dependencies = [
  "serde_json",
  "sha2",
  "uuid",
+]
+
+[[package]]
+name = "mrc-wire-host"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "mrc-wire-provider",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-provider"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "zeroize",
 ]
 
 [[package]]

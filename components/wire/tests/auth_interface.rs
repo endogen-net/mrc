@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{codec, interfaces::auth, validation::Validate};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_provider::auth;
 use serde_json::json;
 
 #[test]

@@ -1,7 +1,7 @@
 //! Version-1 one-shot wire shapes; all paths refer to their endpoint host.
 use crate::core::Outcome as Summary;
-use ::protocol::interfaces::artifact::{ArtifactOptions};
-use ::protocol::interfaces::turn::{Entry, Settings};
+use ::mrc_wire_artifact::artifact::{ArtifactOptions};
+use ::mrc_wire_provider::turn::{Entry, Settings};
 use serde::Serialize;
 use std::path::PathBuf;
 pub use ::protocol::interfaces::invocation::Endpoint;
@@ -11,16 +11,16 @@ pub struct Request {
     pub result_delivery: ::protocol::output::ResultDelivery,
     pub trace_id: ::protocol::correlation::TraceId,
     pub request_id: Option<String>,
-    pub tool_targets:std::collections::BTreeMap<String,::protocol::interfaces::run::ToolAccess>,
-    pub history_window:Option<::protocol::interfaces::run::PreparedWindow>,
+    pub tool_targets:std::collections::BTreeMap<String,::mrc_wire_session::run::ToolAccess>,
+    pub history_window:Option<::mrc_wire_session::run::PreparedWindow>,
     pub turn_number: Option<u64>,
-    pub credentials: ::protocol::interfaces::run::CredentialSelection,
+    pub credentials: ::mrc_wire_session::run::CredentialSelection,
     pub mailbox:Option<::protocol::interfaces::mailbox::Binding>,
     pub return_context:bool,
     pub include_evidence:bool,
     pub history: Vec<crate::core_contract::Entry<serde_json::Value>>,
     pub items: Vec<crate::core_contract::Entry<serde_json::Value>>,
-    pub output_mode: ::protocol::interfaces::turn::OutputMode,
+    pub output_mode: ::mrc_wire_provider::turn::OutputMode,
     pub settings: Settings,
     pub turn_endpoint: Endpoint,
     pub response_url: Option<String>,
@@ -43,7 +43,7 @@ pub struct Request {
 
 // Conversion only: required/unknown fields and defaults are enforced by the
 // authoritative definition before this representation is constructed.
-use ::protocol::interfaces::run::Config as PreparedConfig;
+use ::mrc_wire_session::run::Config as PreparedConfig;
 impl Request {
     pub(crate) fn from_value(
         mut value: serde_json::Value,
@@ -118,13 +118,13 @@ impl Request {
         })
     }
 }
-pub use ::protocol::interfaces::run::TurnArtifact;
+pub use ::mrc_wire_session::run::TurnArtifact;
 #[derive(Serialize)]
 pub struct Outcome {
     pub version: u8,
     pub run_id: String,
     pub summary: Summary,
-    pub evidence: Option<::protocol::interfaces::run::Evidence>,
+    pub evidence: Option<::mrc_wire_session::run::Evidence>,
     #[serde(skip)]
     pub links:crate::dependency_records::Links,
     #[serde(skip_serializing_if="Option::is_none")]
@@ -157,9 +157,9 @@ pub struct Error {
     pub code: &'static str,
     pub message: &'static str,
 }
-pub type ResponseResult=::protocol::interfaces::run::ResponseResult<crate::recording::Status,crate::core::ErrorDetails>;
-pub type Undeliverable=::protocol::interfaces::run::Undeliverable<crate::recording::Status>;
-pub type ResultData = ::protocol::interfaces::run::ResultData<crate::recording::Status,crate::core::ErrorDetails>;
+pub type ResponseResult=::mrc_wire_session::run::ResponseResult<crate::recording::Status,crate::core::ErrorDetails>;
+pub type Undeliverable=::mrc_wire_session::run::Undeliverable<crate::recording::Status>;
+pub type ResultData = ::mrc_wire_session::run::ResultData<crate::recording::Status,crate::core::ErrorDetails>;
 impl Response {
     pub fn rejected(failure: crate::core_contract::Failure, request_id: Option<String>, trace_id: ::protocol::correlation::TraceId) -> Self {
         Self {
@@ -219,5 +219,5 @@ impl Response {
 
 /// Discovery uses the public product API, not a second response definition.
 pub fn response_schema() -> serde_json::Value {
-    ::protocol::interfaces::run::product_schema()
+    ::mrc_wire_session::run::product_schema()
 }

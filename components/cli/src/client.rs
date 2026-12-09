@@ -1,7 +1,9 @@
 //! Host control and broker attachments, both explicit. No execution output relay.
 use crate::failure::Failure;
 use crate::connection::Service;
-use protocol::{TraceId,interfaces::{host,broker},output::{Kind,Selection,Record}};
+use protocol::{TraceId, output::{Kind,Selection,Record}};
+use mrc_wire_host::host;
+use mrc_wire_broker::broker;
 use std::path::Path;
 use tokio::{io::{AsyncBufReadExt,AsyncReadExt,AsyncWriteExt,BufReader},net::UnixStream,sync::mpsc,task::JoinSet};
 fn failed()->Failure{Failure::new("session_failed",false)}
@@ -63,7 +65,7 @@ async fn host_connection(path:&Path,id:TraceId,command:host::Command)->Result<(h
 }
 pub async fn control(path:&Path,id:TraceId,command:host::Command)->Result<host::Reply,Failure>{Ok(host_connection(path,id,command).await.map_err(|e|service(e,Service::Host))?.0)}
 /// Queue owns submission data requests/results; Host supplies the selected store route.
-pub async fn queue_data(path:&Path,command:protocol::interfaces::queue::SubmissionCommand)->Result<protocol::interfaces::queue::SubmissionResult,Failure>{
+pub async fn queue_data(path:&Path,command:mrc_wire_host::queue::SubmissionCommand)->Result<mrc_wire_host::queue::SubmissionResult,Failure>{
  let write=command.is_write();
  match control(path,trace(),host::Command::QueueData{command}).await? {
   host::Reply::QueueData{result}=>Ok(result),
@@ -183,7 +185,7 @@ fn receive(workers:&mut JoinSet<()>,sender:mpsc::Sender<Result<Record,Failure>>,
   loop {
    let received=read::<Record>(&mut reader,protocol::output::MAX_RECORD).await.map_err(|e|service(e,Service::Broker));
    let received=received.and_then(|r|if r.target_id==expected{Ok(r)}else{Err(failed())});
-   if notes_only && received.as_ref().is_ok_and(|r|!protocol::interfaces::tool_inform::is_note(r)) {continue;}
+   if notes_only && received.as_ref().is_ok_and(|r|!mrc_wire_scratch::tool_inform::is_note(r)) {continue;}
    let done=received.is_err();if sender.send(received).await.is_err()||done{break;}
   }
  });

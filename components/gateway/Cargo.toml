@@ -7,6 +7,8 @@ rust-version = "1.88"
 
 [dependencies]
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-broker = { path = "../wire/broker" }
+mrc-wire-host = { path = "../wire/host" }
 tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "signal", "time", "net"] }
 tokio-util = "0.7"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }

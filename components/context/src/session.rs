@@ -133,7 +133,7 @@ pub fn run() -> u8 {
     selected.publisher.emit_surface(mrc_discovery_protocol::output::Kind::Lifecycle,"context.started",&serde_json::json!({}));
     let mut outcome = crate::core::build(admission.build, &cancellation, admission.trace_id, &admission.output_targets);
     if matches!(outcome.status, contract::Status::Completed) {
-        let valid=outcome.result.as_ref().and_then(|v|serde_json::from_value::<mrc_discovery_protocol::interfaces::context::ResultData>(v.clone()).ok()).is_some_and(|v|mrc_discovery_protocol::validation::Validate::validate(&v).is_ok());
+        let valid=outcome.result.as_ref().and_then(|v|serde_json::from_value::<mrc_wire_context::context::ResultData>(v.clone()).ok()).is_some_and(|v|mrc_discovery_protocol::validation::Validate::validate(&v).is_ok());
         if !valid {outcome=Outcome::failed("output_encode_failed","Prepared product violates its wire contract");}
     }
     if matches!(outcome.status, contract::Status::Completed) && serde_json::to_vec(&outcome.response(id.as_deref(), admission.trace_id)).expect("owned product encodes").len()>MAX_OUTPUT {outcome=Outcome::response_limit();}

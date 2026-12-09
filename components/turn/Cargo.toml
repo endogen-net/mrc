@@ -18,6 +18,7 @@ httpdate = "1"
 sha2 = "0.10"
 base64 = "0.22"
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-provider = { path = "../wire/provider" }
 uuid = { version = "1", features = ["v4"] }
 libc = "0.2"
 

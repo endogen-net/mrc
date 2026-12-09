@@ -1,6 +1,6 @@
 //! Atomic collection metadata and transfers. Submission identity and settings survive moves.
 use super::*;
-use mrc_discovery_protocol::interfaces::queue::{Collection,CollectionChange,ChangeRejection,DestinationPolicy,MovedItem,TransferSelection};
+use mrc_wire_host::queue::{Collection,CollectionChange,ChangeRejection,DestinationPolicy,MovedItem,TransferSelection};
 
 impl Store {
     pub fn collections(&self, ids:&[String])->io::Result<Vec<Collection>> {
@@ -13,7 +13,7 @@ impl Store {
 
     pub fn rename_collection(&mut self, id:&str, name:Option<&str>, expected_revision:i64)->io::Result<bool> {
         self.require_queue(id)?;
-        mrc_discovery_protocol::interfaces::queue::collection_name(name).map_err(native)?;
+        mrc_wire_host::queue::collection_name(name).map_err(native)?;
         if expected_revision<0||expected_revision==i64::MAX {return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid or exhausted collection revision"));}
         self.db.execute("UPDATE counters SET name=?2,revision=revision+1 WHERE queue_id=?1 AND revision=?3",params![id,name,expected_revision]).map(|n|n==1).map_err(native)
     }

@@ -1,8 +1,6 @@
-use mrc_discovery_protocol::{
-    interfaces::{execute, goal, run},
-    tools::Description,
-    validation::Validate,
-};
+use mrc_wire_execute::execute;
+use mrc_wire_session::{goal, run};
+use mrc_discovery_protocol::{tools::Description, validation::Validate};
 use serde_json::{Value, json};
 
 #[test]

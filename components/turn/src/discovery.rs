@@ -1,6 +1,6 @@
 //! Definition-only discovery. No operational adapters or probes are called here.
 use mrc_turn::definitions::{MAX_INPUT_BYTES, WIRE_VERSION};
-use protocol::interfaces::turn;
+use mrc_wire_provider::turn;
 use protocol::{Component, Contract, Discovery};
 use serde_json::json;
 

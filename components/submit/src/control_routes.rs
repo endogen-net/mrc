@@ -2,7 +2,7 @@
 //! The mailbox service, not this one-shot composer, owns SSH export lifetime.
 #[cfg(test)] mod tests;
 use crate::adapter::Failure;
-use protocol::{TraceId,interfaces::{mailbox,invocation::Endpoint}};
+use protocol::{TraceId, interfaces::mailbox, interfaces::invocation::Endpoint};
 use tokio::{io::{AsyncBufReadExt,AsyncReadExt,AsyncWriteExt,BufReader},net::UnixStream};
 use tokio_util::sync::CancellationToken;
 

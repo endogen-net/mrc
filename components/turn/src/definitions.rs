@@ -100,7 +100,7 @@ impl Constraint {
         }
     }
 }
-use protocol::interfaces::turn::valid_tool_name;
+use mrc_wire_provider::turn::valid_tool_name;
 fn valid_token_characters(s: &str) -> bool {
     !s.chars().any(char::is_control)
 }
@@ -206,7 +206,7 @@ impl Rule {
         match &self.shape {
             Shape::CredentialSource => {
                 use protocol::validation::Validate;
-                let source: protocol::interfaces::auth::CredentialSource = serde_json::from_value(value.clone()).map_err(|_| bad())?;
+                let source: mrc_wire_provider::auth::CredentialSource = serde_json::from_value(value.clone()).map_err(|_| bad())?;
                 source.validate().map_err(|_| bad())?;
             }
             Shape::Outputs => {if !protocol::output::valid_value(value){return Err(Failure::new("input_invalid"));}},
@@ -313,7 +313,7 @@ impl Rule {
     }
     pub fn schema(&self) -> Value {
         let mut schema = match &self.shape {
-            Shape::CredentialSource => protocol::schemas::generated::<protocol::interfaces::auth::CredentialSource>(),
+            Shape::CredentialSource => protocol::schemas::generated::<mrc_wire_provider::auth::CredentialSource>(),
             Shape::Outputs => protocol::output::targets_schema(),
             Shape::Any => json!({}),
 

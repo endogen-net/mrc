@@ -1,6 +1,6 @@
 //! mrc-bubblepicker is only a target picker. It returns an ID from the supplied candidates;
 //! it never reads Goal storage or performs a switch.
-use protocol::interfaces::goal::Goal;
+use mrc_wire_session::goal::Goal;
 use std::{process::Stdio, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -11,19 +11,19 @@ fn label(text: &str) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
 }
-fn from_goals(goals:&[Goal])->Vec<protocol::interfaces::cli::PickerCandidate>{
-    goals.iter().filter(|g|g.active).map(|g|protocol::interfaces::cli::PickerCandidate{id:g.id.clone(),label:g.definition.name.clone()}).collect()
+fn from_goals(goals:&[Goal])->Vec<mrc_wire_session::cli::PickerCandidate>{
+    goals.iter().filter(|g|g.active).map(|g|mrc_wire_session::cli::PickerCandidate{id:g.id.clone(),label:g.definition.name.clone()}).collect()
 }
-pub fn environments(registry: &mrc_entry_config::collection::Collection) -> Vec<protocol::interfaces::cli::PickerCandidate> {
-    registry.runtimes.keys().map(|name| protocol::interfaces::cli::PickerCandidate {
+pub fn environments(registry: &mrc_entry_config::collection::Collection) -> Vec<mrc_wire_session::cli::PickerCandidate> {
+    registry.runtimes.keys().map(|name| mrc_wire_session::cli::PickerCandidate {
         id: name.clone(), label: name.clone(),
     }).collect()
 }
 #[cfg(test)]
 fn candidates(goals:&[Goal])->Result<String,String>{candidate_rows(&from_goals(goals))}
-fn candidate_rows(goals: &[protocol::interfaces::cli::PickerCandidate]) -> Result<String, String> {
+fn candidate_rows(goals: &[mrc_wire_session::cli::PickerCandidate]) -> Result<String, String> {
     if goals.is_empty(){return Ok(String::new());}
-    protocol::interfaces::cli::validate_candidates(goals).map_err(|e|e.to_string())?;
+    mrc_wire_session::cli::validate_candidates(goals).map_err(|e|e.to_string())?;
     let mut rows = String::new();
     for goal in goals {
         let name = &goal.label;
@@ -34,7 +34,7 @@ fn candidate_rows(goals: &[protocol::interfaces::cli::PickerCandidate]) -> Resul
 }
 #[cfg(test)]
 fn selection(output:&str,goals:&[Goal])->Result<String,String>{candidate_selection(output,&from_goals(goals))}
-fn candidate_selection(output: &str, goals: &[protocol::interfaces::cli::PickerCandidate]) -> Result<String, String> {
+fn candidate_selection(output: &str, goals: &[mrc_wire_session::cli::PickerCandidate]) -> Result<String, String> {
     let id = output.strip_suffix('\n').unwrap_or(output);
     goals.iter().find(|goal| goal.id == id)
         .map(|goal| goal.id.clone())
@@ -68,10 +68,10 @@ pub async fn pick(
 ) -> Result<Option<String>, String> {
     pick_candidates(&from_goals(goals),cancel).await
 }
-pub async fn pick_candidates(goals:&[protocol::interfaces::cli::PickerCandidate],cancel:&tokio_util::sync::CancellationToken)->Result<Option<String>,String>{
+pub async fn pick_candidates(goals:&[mrc_wire_session::cli::PickerCandidate],cancel:&tokio_util::sync::CancellationToken)->Result<Option<String>,String>{
     pick_group(goals,cancel,"mrc-goals").await
 }
-async fn pick_group(goals:&[protocol::interfaces::cli::PickerCandidate],cancel:&tokio_util::sync::CancellationToken,group:&str)->Result<Option<String>,String>{
+async fn pick_group(goals:&[mrc_wire_session::cli::PickerCandidate],cancel:&tokio_util::sync::CancellationToken,group:&str)->Result<Option<String>,String>{
     if goals.is_empty() || cancel.is_cancelled() { return Ok(None); }
     let rows = candidate_rows(goals)?;
     let executable = crate::runtime::executable("mrc-bubblepicker")
@@ -214,37 +214,37 @@ mod tests {
 /// explicit new open replaces it. Candidate selection never attaches a Goal.
 #[derive(Default)]
 pub struct Interaction {
-    snapshot:Option<protocol::interfaces::cli::PickerSnapshot>,
+    snapshot:Option<mrc_wire_session::cli::PickerSnapshot>,
     active:Option<(tokio_util::sync::CancellationToken,tokio::task::JoinHandle<Result<Option<String>,String>>)>,
 }
 impl Drop for Interaction {fn drop(&mut self){if let Some((cancel,_))=&self.active{cancel.cancel();}}}
 impl Interaction {
     pub fn active(&self)->bool{self.active.is_some()}
-    pub fn open(&mut self,candidates:Vec<protocol::interfaces::cli::PickerCandidate>,output:&mut crate::terminal::Console)->Result<protocol::interfaces::cli::PickerSnapshot,crate::failure::Failure>{
+    pub fn open(&mut self,candidates:Vec<mrc_wire_session::cli::PickerCandidate>,output:&mut crate::terminal::Console)->Result<mrc_wire_session::cli::PickerSnapshot,crate::failure::Failure>{
         self.open_group(candidates,output,"mrc-goals")
     }
-    pub fn open_group(&mut self,candidates:Vec<protocol::interfaces::cli::PickerCandidate>,output:&mut crate::terminal::Console,group:&'static str)->Result<protocol::interfaces::cli::PickerSnapshot,crate::failure::Failure>{
+    pub fn open_group(&mut self,candidates:Vec<mrc_wire_session::cli::PickerCandidate>,output:&mut crate::terminal::Console,group:&'static str)->Result<mrc_wire_session::cli::PickerSnapshot,crate::failure::Failure>{
         use crate::{failure::Failure,terminal::PickerError};
-        protocol::interfaces::cli::validate_candidates(&candidates).map_err(|e|Failure::new("input_invalid",false).native_error(&e))?;
+        mrc_wire_session::cli::validate_candidates(&candidates).map_err(|e|Failure::new("input_invalid",false).native_error(&e))?;
         if self.active(){return Err(Failure::new("conflict",false));}
         output.suspend_for_picker().map_err(|error|match error {PickerError::Terminal(e)=>e,PickerError::Message(message)=>Failure::new("input_invalid",false).context("reason",message)})?;
         let cancel=tokio_util::sync::CancellationToken::new();let child_cancel=cancel.clone();
         self.active=Some((cancel,tokio::spawn(async move{pick_group(&candidates,&child_cancel,group).await})));
-        let snapshot=protocol::interfaces::cli::PickerSnapshot{picker_id:crate::client::trace(),outcome:protocol::interfaces::cli::PickerState::Pending{dismissal_requested:false}};
+        let snapshot=mrc_wire_session::cli::PickerSnapshot{picker_id:crate::client::trace(),outcome:mrc_wire_session::cli::PickerState::Pending{dismissal_requested:false}};
         self.snapshot=Some(snapshot.clone());Ok(snapshot)
     }
-    pub fn status(&self,id:protocol::TraceId)->Result<protocol::interfaces::cli::PickerSnapshot,crate::failure::Failure>{
+    pub fn status(&self,id:protocol::TraceId)->Result<mrc_wire_session::cli::PickerSnapshot,crate::failure::Failure>{
         self.snapshot.as_ref().filter(|s|s.picker_id==id).cloned().ok_or_else(||crate::failure::Failure::new("not_found",false))
     }
-    pub fn dismiss(&mut self,id:protocol::TraceId)->Result<protocol::interfaces::cli::PickerSnapshot,crate::failure::Failure>{
+    pub fn dismiss(&mut self,id:protocol::TraceId)->Result<mrc_wire_session::cli::PickerSnapshot,crate::failure::Failure>{
         self.status(id)?;
         if let Some((cancel,_))=&self.active {
-            cancel.cancel();self.snapshot.as_mut().expect("active picker").outcome=protocol::interfaces::cli::PickerState::Pending{dismissal_requested:true};
+            cancel.cancel();self.snapshot.as_mut().expect("active picker").outcome=mrc_wire_session::cli::PickerState::Pending{dismissal_requested:true};
         }
         self.status(id)
     }
     async fn finish(&mut self,output:&mut crate::terminal::Console)->Result<(),crate::failure::Failure>{
-        use protocol::interfaces::cli::PickerState;
+        use mrc_wire_session::cli::PickerState;
         let (_,task)=self.active.take().expect("active picker");
         let result=task.await;
         let outcome=match result {

@@ -87,7 +87,7 @@ impl Bindings {
         if layer.mode==MapMode::Replace {self.layers.clear();}
         self.layers.push(layer);
     }
-    pub fn select_goal(&mut self,goal:&protocol::interfaces::goal::Goal)->Vec<String>{
+    pub fn select_goal(&mut self,goal:&mrc_wire_session::goal::Goal)->Vec<String>{
         self.goal.clear();
         self.goal_command.clear();
         let mut errors=vec![];
@@ -141,7 +141,7 @@ impl Bindings {
                 if matches!(*name,"/cli"|"/live"|"/bin"|"/help") {
                     crate::aliases::validate_local_operation(&words)?;
                     if let ["/cli","edit",arg]=words.as_slice(){
-                        if !arg.starts_with('{') && serde_json::from_value::<protocol::interfaces::cli::EditAction>(serde_json::Value::String((*arg).into())).is_err(){return Err(format!("Unknown CLI edit action {arg}"));}
+                        if !arg.starts_with('{') && serde_json::from_value::<mrc_wire_session::cli::EditAction>(serde_json::Value::String((*arg).into())).is_err(){return Err(format!("Unknown CLI edit action {arg}"));}
                     }
                 }else if !aliases.contains(name){return Err(format!("Unknown keybinding command {name}"));}
                 else if !aliases.enabled(name){(if command {&mut disabled.command}else{&mut disabled.insert}).insert((code,mods),None);}
@@ -190,9 +190,9 @@ pub(crate) fn is_environment_action(action: &str) -> bool {
 }
 /// Resolve a shortcut against the same freshly read command list used for execution.
 pub fn bound_goal_command<'a>(
-    commands: &'a [protocol::interfaces::goal::ShellCommand],
+    commands: &'a [mrc_wire_session::goal::ShellCommand],
     chord: &str,
-) -> Result<&'a protocol::interfaces::goal::ShellCommand, String> {
+) -> Result<&'a mrc_wire_session::goal::ShellCommand, String> {
     let pressed = goal_key(chord)?;
     let mut matching = commands.iter().filter(|command| {
         command.key.as_deref().and_then(|binding| goal_key(binding).ok()) == Some(pressed)
@@ -393,7 +393,7 @@ pub fn load_vocabulary(dir: &Path) -> Result<Vec<String>, Error> {
 mod tests {
     use super::*;
 
-    fn shortcut_goal()->protocol::interfaces::goal::Goal {
+    fn shortcut_goal()->mrc_wire_session::goal::Goal {
         serde_json::from_value(serde_json::json!({
             "id":"g","revision":1,"name":"/g","instructions":"","locations":[],
             "scope_id":"s","runtime_ref":"r","commands":[
@@ -459,7 +459,7 @@ mod tests {
 
     #[test]
     fn held_shortcut_uses_current_assignment_after_external_edit() {
-        use protocol::interfaces::goal::Goal;
+        use mrc_wire_session::goal::Goal;
         use serde_json::json;
         let mut goal: Goal = serde_json::from_value(json!({
             "id":"g","revision":1,"name":"/g","instructions":"","locations":[],

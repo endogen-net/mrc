@@ -306,6 +306,7 @@ dependencies = [
  "mrc-entry-config",
  "mrc-output",
  "mrc-reporting",
+ "mrc-wire-knowledge",
  "rusqlite",
  "rustix",
  "schemars",
@@ -313,6 +314,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "uuid",
+]
+
+[[package]]
+name = "mrc-wire-knowledge"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 //! Run-owned projection for model input only. Recording and carry-forward keep originals.
-use protocol::interfaces::turn::Entry;
+use mrc_wire_provider::turn::Entry;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -119,7 +119,7 @@ fn retrieval(output: &Value) -> Option<Value> {
     // Validation normalizes paths to Artifact-private byte arrays. Retain the public
     // wire representation, not that admitted internal form.
     let mut checked = args.clone();
-    protocol::interfaces::artifact::retrieval_arguments(true)
+    mrc_wire_artifact::artifact::retrieval_arguments(true)
         .normalize(&mut checked)
         .ok()?;
     Some(args)
@@ -128,7 +128,7 @@ fn retrieval(output: &Value) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use protocol::interfaces::turn::{Message, Role};
+    use mrc_wire_provider::turn::{Message, Role};
     fn result(n: usize) -> Entry {
         Entry::ToolResult {
             id: format!("call-{n}"),

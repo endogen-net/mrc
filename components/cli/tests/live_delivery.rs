@@ -1,6 +1,7 @@
 fn reference(n:u64)->protocol::interfaces::mailbox::Reference{protocol::interfaces::mailbox::Reference{service_id:"00000000-0000-4000-8000-000000000099".parse().unwrap(),allocation:n.try_into().unwrap()}}
 use mrc_cli::{client,live};
-use protocol::{TraceId,interfaces::host::{self,Command,Reply}};
+use protocol::TraceId;
+use mrc_wire_host::host::{self,Command,Reply};
 use serde_json::json;
 use tokio::{io::{AsyncBufReadExt,AsyncWriteExt,BufReader},net::UnixListener};
 

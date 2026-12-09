@@ -1,6 +1,8 @@
 //! One daemon owns all entry triggers, including manual starts. No per-entry tasks.
 use crate::{client::{host_call,Failure}, fresh, native, store::{Store,lock}};
-use protocol::{interfaces::{cron::*,host}, validation::Validate, TraceId};
+use mrc_wire_automation::cron::*;
+use mrc_wire_host::host;
+use protocol::{validation::Validate, TraceId};
 use std::{collections::BTreeMap, io, path::Path, fs::File, os::unix::fs::{FileTypeExt,PermissionsExt}, time::{Duration,Instant}};
 use tokio::{net::{UnixListener,UnixStream},io::{AsyncReadExt,AsyncWriteExt,AsyncBufReadExt,BufReader}};
 
@@ -62,11 +64,11 @@ fn report_in(context:&mrc_reporting::Context,mut facts:serde_json::Map<String,se
     let report=context.emit(header)?;
     Ok(Reply::Error{code:code.parse().expect("Wire code"),effects_uncertain:uncertain,report_id:report.id().into()})
 }
-async fn trigger(runtime:&protocol::interfaces::tool_runtime::ClientConfig,entry:&Entry,trace:TraceId)->Result<Reply,Failure> {
+async fn trigger(runtime:&mrc_wire_routing::tool_runtime::ClientConfig,entry:&Entry,trace:TraceId)->Result<Reply,Failure> {
     let queue=&entry.spec.queue_id;
     if entry.spec.skip_if_queued {
-        match host_call(&runtime.host_socket_path,trace,host::Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueContainsOrigin{queue_id:queue.clone(),origin_id:entry.id}},runtime.timeout_seconds,false).await? {
-            host::Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Origin{queue_id,origin_id,present}} if &queue_id==queue && origin_id==entry.id=>{
+        match host_call(&runtime.host_socket_path,trace,host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueContainsOrigin{queue_id:queue.clone(),origin_id:entry.id}},runtime.timeout_seconds,false).await? {
+            host::Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Origin{queue_id,origin_id,present}} if &queue_id==queue && origin_id==entry.id=>{
                 if present{return Ok(Reply::Triggered{id:entry.id,disposition:TriggerDisposition::Skipped,invocation_id:None});}
             },
             _=>return Err(Failure{report_id:None,error:io::Error::other("Queue origin receipt mismatch"),effects_uncertain:false}),
@@ -74,7 +76,7 @@ async fn trigger(runtime:&protocol::interfaces::tool_runtime::ClientConfig,entry
     }
     let mut payload=mrc_tool_runtime::compose_submission_as(runtime,&entry.spec.submission,trace,&entry.actor_id).map_err(|e|Failure{report_id:None,error:native(e),effects_uncertain:false})?;
     payload["input"]["submission"]["path"]=serde_json::json!("queue");
-    let submission=protocol::interfaces::queue::QueuedSubmission{text:entry.spec.submission.prompt.clone(),
+    let submission=mrc_wire_host::queue::QueuedSubmission{text:entry.spec.submission.prompt.clone(),
         origin_id:Some(entry.id), queue_id:queue.clone(), mailbox:true,
         invocation:host::Invocation{reporting_component:Some("mrc-submit".into()),retention:protocol::interfaces::invocation::Retention::Prepared,endpoint:runtime.submit_endpoint.clone(),cwd:None,payload},
     };

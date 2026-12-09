@@ -1,6 +1,8 @@
 //! Public text products, kept separate from observations and retained evidence.
 use crate::core_contract::Failure;
-use protocol::{interfaces::{run,turn},validation::Validate};
+use mrc_wire_session::run;
+use mrc_wire_provider::turn;
+use protocol::validation::Validate;
 use zeroize::Zeroizing;
 
 pub trait TextSink: Send {

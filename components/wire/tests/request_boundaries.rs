@@ -1,4 +1,6 @@
-use mrc_discovery_protocol::{codec, interfaces::{context, run}, validation::Validate};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_context::context;
+use mrc_wire_session::run;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
@@ -123,7 +125,7 @@ fn modifying_extracted_data_requires_new_admission() {
 
 #[test]
 fn artifact_named_decode_admits_and_returns_normalized_input() {
-    use mrc_discovery_protocol::interfaces::artifact;
+    use mrc_wire_artifact::artifact;
     let value = json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"retrieve",
         "input":{"artifact_id":"00000000-0000-4000-8000-000000000001","relative_path":{"base64":"/w=="},"offset":0,"max_bytes":4},
         "config":{"store_root":"/not-present"},"output_targets":[{"id":"a","socket_path":"/tmp/observe.sock","select":{"kinds":["diagnostic"],"components":[]}}]});
@@ -144,7 +146,7 @@ fn artifact_named_decode_admits_and_returns_normalized_input() {
 
 #[test]
 fn exec_named_decode_admits_arguments_and_config_without_extra_validation() {
-    use mrc_discovery_protocol::interfaces::tool_exec;
+    use mrc_wire_shell::tool_exec;
     let value = json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"exec",
         "input":{"command":"true","cwd":"/not-present","timeout_seconds":1,"max_output_bytes":1},"config":{}});
     let admitted = decode::<tool_exec::Request>(&value).unwrap();

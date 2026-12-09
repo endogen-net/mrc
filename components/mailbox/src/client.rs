@@ -1,5 +1,5 @@
 //! Synchronous public-protocol adapter for composition sites. Never retries.
-use protocol::{TraceId,interfaces::mailbox::*};
+use protocol::{TraceId, interfaces::mailbox::*};
 use std::{io::{self,BufRead,Read,Write},os::unix::net::UnixStream,path::{Path,PathBuf},time::Duration};
 
 #[derive(Clone)] pub struct Client {pub socket:PathBuf}

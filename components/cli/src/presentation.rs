@@ -3,10 +3,8 @@
 //! answer blocks and retains existing labels, commentary and notices.
 use crate::text::Part;
 use presentation::{content::Content, style::Style, model::{Context,Origin,Purpose,Role}};
-use protocol::{
-    TraceId,
-    interfaces::turn::{TextChannel, TextPhase},
-};
+use protocol::TraceId;
+use mrc_wire_provider::turn::{TextChannel, TextPhase};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -268,7 +266,7 @@ mod tests {
 
     #[test]
     fn schema_transcript_uses_passed_formatting_without_changing_order() {
-        use protocol::interfaces::turn::{TextChannel, TextPhase};
+        use mrc_wire_provider::turn::{TextChannel, TextPhase};
         let mut presenter = Presentation::default();
         let mut options = presentation::Options::default();
         options.format.heading_marker = "=".into();

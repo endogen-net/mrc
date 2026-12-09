@@ -1,6 +1,6 @@
 //! Read-only export of retained legacy goal definitions. No active goal registry.
 use crate::error::{Error,Result};
-use mrc_discovery_protocol::interfaces::goal::{Goal,GoalDefinition,Location};
+use mrc_wire_session::goal::{Goal,GoalDefinition,Location};
 use mrc_reporting::sqlite::{Connection};use rusqlite::{params};
 use serde_json::{Value,json};
 pub const SCHEMA:&str=r#"
@@ -13,7 +13,7 @@ CREATE UNIQUE INDEX goal_active ON activities(goal_id) WHERE phase IN ('accepted
 pub fn export(db:&Connection,after_id:Option<String>,limit:usize)->Result<Value>{
  let app:i64=db.query_row("PRAGMA application_id",[],|r|r.get(0))?;
  let version:i64=db.query_row("PRAGMA user_version",[],|r|r.get(0))?;
- if app!=0x4d524353||!(8..=i64::from(mrc_discovery_protocol::interfaces::state::DATABASE_SCHEMA_VERSION)).contains(&version){return Err(Error::new("unsupported_database","goal export requires State version 8 through 13; migrate older runtime references first"));}
+ if app!=0x4d524353||!(8..=i64::from(mrc_wire_session::state::DATABASE_SCHEMA_VERSION)).contains(&version){return Err(Error::new("unsupported_database","goal export requires State version 8 through 13; migrate older runtime references first"));}
  let exists:i64=db.query_row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='goals'",[],|r|r.get(0))?;
  if exists==0{return Ok(json!({"entries":[],"next_after_id":null}));}
  let mut entries=db.prepare("SELECT id,name,purpose,scope_id,runtime_ref,revision FROM goals WHERE (?1 IS NULL OR id>?1) ORDER BY id LIMIT ?2")?.query_map(params![after_id,limit as i64+1],|r|Ok(Goal{commands:Vec::new(),resources:Default::default(),active:true,id:r.get(0)?,revision:r.get(5)?,definition:GoalDefinition{name:r.get(1)?,instructions:r.get(2)?,scope_id:r.get(3)?,runtime_ref:r.get(4)?,locations:vec![],model:None,reasoning_effort:None,account:None,inline_tool_profiles:vec![]}}))?.collect::<mrc_reporting::sqlite::Result<Vec<_>>>()?;

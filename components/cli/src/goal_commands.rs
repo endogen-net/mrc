@@ -1,6 +1,8 @@
 //! Explicit operator invocation of a saved Goal command through Execute.
 use crate::{client, component, failure::Failure, goals::Goals, runtime};
-use protocol::{interfaces::{execute as x, goal, invocation::Endpoint, setup, submit},validation::Validate};
+use mrc_wire_execute::execute as x;
+use mrc_wire_session::{goal, setup, submit};
+use protocol::{interfaces::invocation::Endpoint, validation::Validate};
 use serde_json::{json,Value};
 use std::collections::{BTreeMap,BTreeSet};
 

@@ -1,4 +1,4 @@
-use protocol::interfaces::tool_code as api;
+use mrc_wire_files::tool_code as api;
 use serde_json::{Value, json};
 use std::{
     fs,

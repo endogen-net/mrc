@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{codec, interfaces::broker::*, validation::Validate};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_broker::broker::*;
 use serde_json::json;
 
 fn request(command: serde_json::Value) -> serde_json::Value {

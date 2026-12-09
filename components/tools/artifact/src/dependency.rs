@@ -67,7 +67,7 @@ impl Call {
         if product.trace_id != self.trace_id || product.request_id != self.correlation {
             return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("artifact product does not match required framing, correlation, operation or receipt")));
         }
-        protocol::interfaces::artifact::validate_result(
+        mrc_wire_artifact::artifact::validate_result(
             "artifact_retrieve",
             product.result.clone(),
         )

@@ -225,8 +225,8 @@ fn captured(out: &std::process::Output) -> (Value, std::collections::BTreeMap<St
         let value:Value=serde_json::from_slice(line).unwrap();
         assert!(product.is_none(),"no frames after terminal product");
         if value["protocol"]=="mrc-execute-capture" {
-            assert!(line.len()<=protocol::interfaces::execute::CAPTURE_FRAME_BYTES);
-            let frame:protocol::interfaces::execute::CaptureFrame=serde_json::from_value(value).unwrap();
+            assert!(line.len()<=mrc_wire_execute::execute::CAPTURE_FRAME_BYTES);
+            let frame:mrc_wire_execute::execute::CaptureFrame=serde_json::from_value(value).unwrap();
             frame.validate().unwrap();
             assert!(!ended.contains(&frame.path));
             let bytes=files.entry(frame.path.clone()).or_default();

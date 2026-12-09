@@ -1,6 +1,7 @@
 //! Submission collection operations, not the separate text-only Queue interface.
 use mrc_queue::submissions::Store;
-use mrc_discovery_protocol::{TraceId,interfaces::{queue::QueuedSubmission,queue::{CollectionChange,ChangeRejection,DestinationPolicy as Policy,TransferSelection as Selection}}};
+use mrc_discovery_protocol::TraceId;
+use mrc_wire_host::{queue::QueuedSubmission, queue::{CollectionChange,ChangeRejection,DestinationPolicy as Policy,TransferSelection as Selection}};
 use serde_json::json;
 fn id(n:u8)->TraceId{format!("00000000-0000-4000-8000-{n:012}").parse().unwrap()}
 fn package(n:u8,queue:&str)->QueuedSubmission{

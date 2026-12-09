@@ -1,8 +1,9 @@
 //! Execution-side input mailbox. No interface owns accepted steering.
 use crate::core_contract::Failure;
+use mrc_wire_session::run::ControlMessage;
 use ::protocol::{
     TraceId,
-    interfaces::{mailbox as wire,run::ControlMessage},
+    interfaces::mailbox as wire,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -124,7 +125,7 @@ impl Mailbox {
                 wire::Reply::Snapshot { mailbox_id,instance_id,ref component,ref pending,.. } if !expects_ack && instance_id == self.id && Some(mailbox_id)==self.mailbox_id && component=="run" => {
                     // Delivery is generic; Run owns payload validation.
                     for message in pending {
-                        let valid=match serde_json::from_value::<protocol::interfaces::run::RuntimeControl>(message.command.clone()){
+                        let valid=match serde_json::from_value::<mrc_wire_session::run::RuntimeControl>(message.command.clone()){
                             Ok(command)=>protocol::validation::Validate::validate(&command).is_ok(),Err(_)=>false,
                         };
                         if !valid{return Err(control_failure(&context,"reply",serde_json::json!({"reason":"invalid_run_command","submission_id":message.submission_id,"body_excluded":"Command payload may contain private steering text"}),None));}
@@ -149,7 +150,7 @@ impl Mailbox {
     pub async fn ready(&mut self)->Result<(),Failure>{
         if self.socket.is_some()&&!self.described {
             self.command(wire::Command::PublishDescription{mailbox_id:self.mailbox_id.expect("selected mailbox"),instance_id:self.id,
-                description:protocol::interfaces::run::live_description()}).await?;
+                description:mrc_wire_session::run::live_description()}).await?;
             self.described=true;
         }
         Ok(())

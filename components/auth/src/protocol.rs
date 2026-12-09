@@ -583,7 +583,7 @@ impl Account {
     }
     pub(crate) fn valid_record(&self) -> bool {
         Uuid::parse_str(&self.id).is_ok()
-            && self.name.as_deref().is_none_or(mrc_discovery_protocol::interfaces::auth::valid_name)
+            && self.name.as_deref().is_none_or(mrc_wire_provider::auth::valid_name)
             && safe_text(&self.subject, 1024)
             && issued_client(&self.client_id)
             && (self.method != LoginMethod::Codex || self.client_id == CODEX_CLIENT)

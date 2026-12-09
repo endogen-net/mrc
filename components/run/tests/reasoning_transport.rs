@@ -1,7 +1,8 @@
 //! Real Run -> Turn -> HTTP request and selected Output; only the provider and
 //! HTTP provider is a fixture; Mailbox is a real standalone service without Host.
 //! Never infer effective effort from mailbox ack.
-use protocol::{TraceId, interfaces::{mailbox as wire, turn::Effort}};
+use protocol::{TraceId, interfaces::mailbox as wire};
+use mrc_wire_provider::turn::Effort;
 use serde_json::{Value, json};
 use std::{process::Stdio, sync::{Arc, Mutex}, time::Duration};
 use tokio::{io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader}, net::{TcpListener, UnixListener}, process::Command};
@@ -121,7 +122,7 @@ async fn check() {
     ] {
         assert_eq!(record.trace_id,id(1));
         assert_eq!(record.surface,"run.control.applied");
-        let applied:protocol::interfaces::run::ControlApplied=serde_json::from_value(record.values[""].clone()).unwrap();
+        let applied:mrc_wire_session::run::ControlApplied=serde_json::from_value(record.values[""].clone()).unwrap();
         assert_eq!(applied.submission_id,submission);
         assert_eq!(applied.invocation,invocation);
         assert_eq!(serde_json::to_value(applied.change).unwrap(),json!({"type":"reasoning_effort","previous":previous,"effort":effort}));

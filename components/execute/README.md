@@ -7,7 +7,7 @@ Build with `cargo build --locked --manifest-path components/execute/Cargo.toml`;
 `invoke` accepts one bounded LF `mrc-component/1` request and starts before EOF.
 Operations are `describe` and `execute`. Selected executable paths and working
 directories refer to the execution host. Execute has no Artifact configuration. Configuration and defaults
-come from `components/wire/src/interfaces/execute_rules.rs`, not a separate schema copy.
+come from `components/wire/execute/src/execute_rules.rs`, not a separate schema copy.
 Input and final product bounds are 16 MiB excluding LF. Required delivery is
 bounded to five seconds. Exit 0 means required production and delivery completed;
 1 is production failure/cancellation/limit, 2 input rejection, 3 required delivery

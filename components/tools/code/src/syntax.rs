@@ -1,5 +1,5 @@
 //! Private syntax adapter. No tree or parser is retained between requests.
-use protocol::interfaces::tool_code::{Declaration, Kind, Range, Selector};
+use mrc_wire_files::tool_code::{Declaration, Kind, Range, Selector};
 use std::{
     ops::ControlFlow,
     time::{Duration, Instant},

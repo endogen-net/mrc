@@ -1,10 +1,9 @@
 //! Read only the latest State interaction. No prompt history, transcript cache,
 //! evidence replay, or backend persistence is owned by the frontend.
 use crate::{client, component_commands::Commands, failure::Failure, state_commands};
-use protocol::{
-    interfaces::{goal::Goal, run, state, turn},
-    validation::Validate,
-};
+use mrc_wire_session::{goal::Goal, run, state};
+use mrc_wire_provider::turn;
+use protocol::validation::Validate;
 use serde_json::Value;
 #[cfg(test)]
 use serde_json::json;
@@ -20,8 +19,8 @@ pub enum Last {
     Answer(String),
 }
 impl Last {
-    pub fn into_answer(self,output_format:Option<turn::OutputFormat>)->protocol::interfaces::cli::LastAnswer {
-        use protocol::interfaces::cli::LastAnswer as A;
+    pub fn into_answer(self,output_format:Option<turn::OutputFormat>)->mrc_wire_session::cli::LastAnswer {
+        use mrc_wire_session::cli::LastAnswer as A;
         match self {
         Last::NoState=>A::NoState{},Last::Empty=>A::Empty{},Last::InProgress=>A::InProgress{},
         Last::Unavailable=>A::Unavailable{},Last::Failed(outcome)=>A::Failed{outcome:outcome.into()},
@@ -29,8 +28,8 @@ impl Last {
     }}
 }
 /// Reuse normal answer presentation without settling or deduplicating live text.
-pub fn render(answer:protocol::interfaces::cli::LastAnswer,options:presentation::Options)->presentation::content::Content {
-    use protocol::interfaces::cli::LastAnswer as A;
+pub fn render(answer:mrc_wire_session::cli::LastAnswer,options:presentation::Options)->presentation::content::Content {
+    use mrc_wire_session::cli::LastAnswer as A;
     let notice=match answer {
         A::Answer{text,output_format}=>{
             let mut renderer=crate::text::Text::default();

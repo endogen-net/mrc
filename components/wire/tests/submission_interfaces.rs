@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{self as protocol,interfaces::{submit,consolidate,run},validation::Validate};
+use mrc_discovery_protocol::{self as protocol, validation::Validate};
+use mrc_wire_session::{submit, consolidate, run};
 use serde_json::{Value,json};
 #[test]
 fn new_owner_examples_and_channel_selections_are_public_contracts(){
@@ -26,7 +27,7 @@ fn run_carry_forward_selection_accepts_boolean_and_rejects_other_types(){
 #[test]
 fn completed_empty_turn_is_structural_success(){
  let empty=json!({"text":"","calls":[],"continuation":{"version":1,"provider":"openai_responses","output":[]}});
- protocol::codec::decode::<protocol::interfaces::turn::ResultData>(&serde_json::to_vec(&empty).unwrap(),4096).unwrap();
+ protocol::codec::decode::<mrc_wire_provider::turn::ResultData>(&serde_json::to_vec(&empty).unwrap(),4096).unwrap();
 }
 
 #[test]
@@ -69,7 +70,7 @@ fn runtime_parallel_tool_calls_defaults_on_and_accepts_explicit_override() {
     let decode = |value: &Value| protocol::codec::decode::<submit::Request>(
         &serde_json::to_vec(value).unwrap(), submit::MAX_REQUEST);
     // Omission uses the same shared Turn Settings default as an explicit override.
-    let settings: protocol::interfaces::turn::Settings = serde_json::from_value(
+    let settings: mrc_wire_provider::turn::Settings = serde_json::from_value(
         submission["input"]["runtime"]["definition"]["execution"]["settings"].clone()).unwrap();
     assert!(settings.parallel_tool_calls);
     assert!(decode(&submission).is_ok());
@@ -79,7 +80,7 @@ fn runtime_parallel_tool_calls_defaults_on_and_accepts_explicit_override() {
         value["input"]["runtime"]["definition"]["execution"]["settings"]["parallel_tool_calls"] = json!(enabled);
         assert!(validator.is_valid(&value));
         assert!(decode(&value).is_ok());
-        let settings: protocol::interfaces::turn::Settings = serde_json::from_value(
+        let settings: mrc_wire_provider::turn::Settings = serde_json::from_value(
             value["input"]["runtime"]["definition"]["execution"]["settings"].clone()).unwrap();
         assert_eq!(settings.parallel_tool_calls, enabled);
     }

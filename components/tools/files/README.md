@@ -241,7 +241,7 @@ loss of stdout does not establish that nothing changed.
 ## Protocol and tests
 
 Wire owns requests, result types, schemas and shared error codes in
-`components/wire/src/interfaces/tool_files.rs`. Core modules own filesystem effects, patch
+`components/wire/files/src/tool_files.rs`. Core modules own filesystem effects, patch
 planning and traversal. Entry owns signals, framing, required delivery and the
 optional output targets selected by kind/component. Runtime/auth profiles are not
 loaded by this component.

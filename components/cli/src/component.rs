@@ -93,7 +93,8 @@ async fn exchange(
                     "invalid dependency result"
                 })?;
                 if run_stream {
-                    use protocol::{interfaces::run::StreamData,validation::Validate};
+                    use mrc_wire_session::run::StreamData;
+                    use protocol::validation::Validate;
                     let data:StreamData=serde_json::from_value(p.result.clone()).map_err(|_|"invalid Run stream frame")?;
                     data.validate().map_err(|_|"invalid Run stream frame")?;
                     if matches!(data,StreamData::Delta(_)){return Ok(());}

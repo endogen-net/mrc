@@ -1,4 +1,4 @@
-pub use protocol::interfaces::tool_broker::*;
+pub use mrc_wire_broker::tool_broker::*;
 pub const COMPONENT: &str = if crate::CLIENT {
     CLIENT_COMPONENT
 } else {

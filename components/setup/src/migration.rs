@@ -1,6 +1,7 @@
 //! Explicit v1 split of a legacy runtime file. Never run during normal loading.
 use crate::{profiles,runtime,tool_profiles,state::Failure};
-use protocol::{interfaces::{setup,submit},validation::Validate};
+use mrc_wire_session::{setup, submit};
+use protocol::validation::Validate;
 use std::{path::Path,io::Write};
 
 pub fn split_runtime_tools(path:&Path,tool_directory:&Path,tool_name:&str)->Result<serde_json::Value,Failure>{

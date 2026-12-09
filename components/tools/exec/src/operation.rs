@@ -58,8 +58,8 @@ pub async fn run(
     let mut stdout = Capture::new(stdout, a.max_output_bytes, out_file,context.clone());
     let mut stderr = Capture::new(stderr, a.max_output_bytes, err_file,context.clone());
     if let Some(live)=live {
-        stdout.live=Some(crate::live_output::Pipe::new(live.clone(),mrc_discovery_protocol::interfaces::tool_exec::PipeStream::Stdout));
-        stderr.live=Some(crate::live_output::Pipe::new(live,mrc_discovery_protocol::interfaces::tool_exec::PipeStream::Stderr));
+        stdout.live=Some(crate::live_output::Pipe::new(live.clone(),mrc_wire_shell::tool_exec::PipeStream::Stdout));
+        stderr.live=Some(crate::live_output::Pipe::new(live,mrc_wire_shell::tool_exec::PipeStream::Stderr));
     }
     let deadline = tokio::time::sleep(Duration::from_secs(a.timeout_seconds));
     tokio::pin!(deadline);
@@ -138,7 +138,7 @@ pub async fn run(
         Some((Status::Failed, "process_cleanup_uncertain"))
     } else { failure };
     use std::os::unix::process::ExitStatusExt;
-    let output=serde_json::to_value(mrc_discovery_protocol::interfaces::tool_exec::ResultData {
+    let output=serde_json::to_value(mrc_wire_shell::tool_exec::ResultData {
         exit_code:status.as_ref().ok().and_then(|s|s.code()),signal:status.as_ref().ok().and_then(|s|s.signal()),
         command_success:status.as_ref().ok().map(|s|s.success()),process_settled,
         stdout:serde_json::from_value(stdout.observation()).expect("owned stream shape"),

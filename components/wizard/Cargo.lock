@@ -381,6 +381,87 @@ dependencies = [
 ]
 
 [[package]]
+name = "mrc-wire-artifact"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "mrc-wire-context"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "mrc-wire-knowledge",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-host"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "mrc-wire-provider",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-knowledge"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-provider"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "mrc-wire-scratch"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "mrc-discovery-protocol",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-session"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "mrc-discovery-protocol",
+ "mrc-wire-artifact",
+ "mrc-wire-context",
+ "mrc-wire-host",
+ "mrc-wire-knowledge",
+ "mrc-wire-provider",
+ "mrc-wire-scratch",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mrc-wizard"
 version = "0.1.0"
 dependencies = [
@@ -389,6 +470,8 @@ dependencies = [
  "libc",
  "mrc-discovery-protocol",
  "mrc-entry-config",
+ "mrc-wire-scratch",
+ "mrc-wire-session",
  "regex",
  "serde_json",
  "sha2",

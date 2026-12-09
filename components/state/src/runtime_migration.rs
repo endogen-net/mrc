@@ -1,6 +1,6 @@
 //! Explicit version-7 migration. State returns export data; the client owns files.
 use crate::error::{Error,Result};
-use mrc_discovery_protocol::interfaces::submit::{LegacyRuntime,RuntimeMapping};
+use mrc_wire_session::submit::{LegacyRuntime,RuntimeMapping};
 use mrc_reporting::sqlite::{Connection};use rusqlite::{params};
 use serde_json::{Value,json};
 fn legacy(db:&Connection)->Result<()> {
@@ -75,5 +75,5 @@ pub fn migrate(db:&Connection,mappings:Vec<RuntimeMapping>)->Result<Value>{
  db.execute_batch(crate::history::ACTOR_SCHEMA)?;
  db.execute_batch(crate::history::NOTE_SCHEMA)?;
  crate::storage::finish_history_schema(db)?;
- Ok(json!({"format":"mrc-state","schema_version":mrc_discovery_protocol::interfaces::state::DATABASE_SCHEMA_VERSION}))
+ Ok(json!({"format":"mrc-state","schema_version":mrc_wire_session::state::DATABASE_SCHEMA_VERSION}))
 }

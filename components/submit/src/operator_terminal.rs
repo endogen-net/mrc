@@ -1,10 +1,6 @@
 //! Resolve an opted-in tool's return address on the host that executes it.
-use protocol::interfaces::{
-    cli::{TerminalAttachment, TerminalEndpoint},
-    run::SubmissionPath,
-    ssh::Connection,
-    submit::ToolDefinition,
-};
+use mrc_wire_session::{cli::{TerminalAttachment, TerminalEndpoint}, run::SubmissionPath, submit::ToolDefinition};
+use protocol::interfaces::ssh::Connection;
 use serde_json::{Value,json};
 
 fn reachable<'a>(

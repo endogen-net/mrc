@@ -1,12 +1,11 @@
 //! Thin composer over public Host, Broker and Submit contracts. No activity or stream ownership.
 use crate::{contract::*, dependency::Call, output};
-use protocol::{
-    interfaces::{broker, host},
-    validation::Validate,
-};
+use mrc_wire_broker::broker;
+use mrc_wire_host::host;
+use protocol::validation::Validate;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use protocol::interfaces::queue::{SubmissionCommand as Data,SubmissionResult as DataResult};
+use mrc_wire_host::queue::{SubmissionCommand as Data,SubmissionResult as DataResult};
 use std::{
     cell::{Cell, RefCell},
     time::{Duration, Instant},
@@ -342,10 +341,10 @@ impl Client<'_> {
     }
     async fn queue(
         &self,
-        action: &protocol::interfaces::tool_queue::Action,
+        action: &mrc_wire_routing::tool_queue::Action,
         result: &mut RuntimeResult,
     ) -> Result<()> {
-        use protocol::interfaces::tool_queue::Action;
+        use mrc_wire_routing::tool_queue::Action;
         let queue_id = action.queue_id().map(str::to_owned);
         let mut trace = self.call.trace_id;
         let command = match action {
@@ -360,7 +359,7 @@ impl Client<'_> {
                 let mut payload = self.submission(&i.submission, trace)?;
                 payload["input"]["submission"]["path"]=json!("queue");
                 host::Command::QueueAppend {
-                    submission: protocol::interfaces::queue::QueuedSubmission {
+                    submission: mrc_wire_host::queue::QueuedSubmission {
                         text:i.submission.prompt.clone(),
                         origin_id: None,
                         invocation: host::Invocation {
@@ -380,18 +379,18 @@ impl Client<'_> {
                 after_number: i.after_number,
                 limit: i.limit,
             },
-            Action::Read(i) => host::Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueRead{
+            Action::Read(i) => host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRead{
                 queue_id: i.queue_id.clone(),
                 invocation_id: i.invocation_id,
                 offset: i.offset,
                 max_bytes: i.max_bytes,
             }},
             Action::Edit(_) => unreachable!("Submit owns preparation"),
-            Action::Delete(i) => host::Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueDelete{
+            Action::Delete(i) => host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueDelete{
                 queue_id: i.queue_id.clone(),
                 number: i.number,
             }},
-            Action::Restore(i) => host::Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueRestore{
+            Action::Restore(i) => host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRestore{
                 queue_id: i.queue_id.clone(),
                 number: i.number,
             }},
@@ -430,7 +429,7 @@ impl Client<'_> {
             {
                 result.queue = Some(status);
             }
-            host::Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Bytes{
+            host::Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Bytes{
                 invocation_id,
                 offset,
                 total_bytes,
@@ -467,7 +466,7 @@ impl Client<'_> {
             // Host composes the common Mailbox binding at dispatch, not an
             // owner-specific placeholder containing its administration socket.
             payload.as_object_mut().expect("request").remove("mailbox");
-            let _:protocol::interfaces::submit::Request=protocol::codec::decode_detailed(&serde_json::to_vec(&payload).expect("JSON"),protocol::interfaces::submit::MAX_REQUEST).map_err(|e|self.native("validate_submission",&e))?;
+            let _:mrc_wire_session::submit::Request=protocol::codec::decode_detailed(&serde_json::to_vec(&payload).expect("JSON"),mrc_wire_session::submit::MAX_REQUEST).map_err(|e|self.native("validate_submission",&e))?;
             (payload,invocation.endpoint.clone(),invocation.cwd.clone(),mailbox)
         } else {
             // A mailbox belongs to an activity, independently of organization.
@@ -699,14 +698,14 @@ async fn admission_lock(path:&std::path::Path,cancelled:&impl Fn()->bool)->std::
 }
 /// Submit an ordinary unresolved Queue package, preserving its explicit selections.
 /// The collection/admission path is identical to runtime_submit; new identities are composed.
-pub async fn invoke_queued(config:ClientConfig, trace:protocol::TraceId, package:protocol::interfaces::queue::QueuedSubmission, session_id:String, reporting:Option<mrc_reporting::Context>, cancelled:impl Fn()->bool) -> Value {
+pub async fn invoke_queued(config:ClientConfig, trace:protocol::TraceId, package:mrc_wire_host::queue::QueuedSubmission, session_id:String, reporting:Option<mrc_reporting::Context>, cancelled:impl Fn()->bool) -> Value {
     queued_inner(config,trace,package,session_id,None,reporting,cancelled).await
 }
 /// Trusted composed-unit child admission; never inherited by ordinary tools.
-pub async fn invoke_queued_owned(config:ClientConfig, trace:protocol::TraceId, package:protocol::interfaces::queue::QueuedSubmission, session_id:String, unit:protocol::TraceId, reporting:Option<mrc_reporting::Context>, cancelled:impl Fn()->bool) -> Value {
+pub async fn invoke_queued_owned(config:ClientConfig, trace:protocol::TraceId, package:mrc_wire_host::queue::QueuedSubmission, session_id:String, unit:protocol::TraceId, reporting:Option<mrc_reporting::Context>, cancelled:impl Fn()->bool) -> Value {
     queued_inner(config,trace,package,session_id,Some(unit),reporting,cancelled).await
 }
-async fn queued_inner(config:ClientConfig, trace:protocol::TraceId, package:protocol::interfaces::queue::QueuedSubmission, session_id:String, unit:Option<protocol::TraceId>, reporting:Option<mrc_reporting::Context>, cancelled:impl Fn()->bool) -> Value {
+async fn queued_inner(config:ClientConfig, trace:protocol::TraceId, package:mrc_wire_host::queue::QueuedSubmission, session_id:String, unit:Option<protocol::TraceId>, reporting:Option<mrc_reporting::Context>, cancelled:impl Fn()->bool) -> Value {
     let valid=package.invocation.payload["trace_id"].as_str().and_then(|s|s.parse().ok());
     if valid.is_none_or(|id|package.validate(id).is_err()) || config.validate().is_err() {
         return output::failure("rejected","input_invalid",false);
@@ -716,7 +715,7 @@ async fn queued_inner(config:ClientConfig, trace:protocol::TraceId, package:prot
     call.reporting=reporting;
     invoke_inner(call,cancelled,Some(package),unit).await
 }
-async fn invoke_inner(call: Call, cancelled: impl Fn() -> bool, package:Option<protocol::interfaces::queue::QueuedSubmission>, unit:Option<protocol::TraceId>) -> Value {
+async fn invoke_inner(call: Call, cancelled: impl Fn() -> bool, package:Option<mrc_wire_host::queue::QueuedSubmission>, unit:Option<protocol::TraceId>) -> Value {
     let config = match &call.operation {
         Operation::Queue(_, b)
         | Operation::Submit(_, b)
@@ -727,7 +726,7 @@ async fn invoke_inner(call: Call, cancelled: impl Fn() -> bool, package:Option<p
         _ => unreachable!(),
     };
     if let Operation::Queue(action,_) = &call.operation{
-        use protocol::interfaces::{tool_queue::Action,submit_queue::Action as Preparation};
+        use mrc_wire_routing::{tool_queue::Action, submit_queue::Action as Preparation};
         let preparation=match action{
             Action::Start(i)=>Some(Preparation::Start{session_id:i.session_id.clone()}),Action::Stop(_)=>Some(Preparation::Stop{}),
             Action::Edit(i)=>Some(Preparation::Edit{number:i.number,prompt:i.prompt.clone()}),
@@ -745,10 +744,10 @@ async fn invoke_inner(call: Call, cancelled: impl Fn() -> bool, package:Option<p
     let goal_submission=if let Some(selector) = requested_goal {
         let reply=crate::process::goal_get(&call,config,selector,&cancelled).await;
         if reply["status"]!="completed"{return reply;}
-        let goal:protocol::interfaces::goal::GoalResult=serde_json::from_value(reply["result"].clone()).expect("validated Goal result");
+        let goal:mrc_wire_session::goal::GoalResult=serde_json::from_value(reply["result"].clone()).expect("validated Goal result");
         if !goal.goal.active{return output::failure("rejected","goal_inactive",false);}
         let Some(session_id)=goal.goal.resources.session_id else{return output::failure("rejected","goal_session_missing",false);};
-        Some((session_id,protocol::interfaces::goal::Selector::Id{id:goal.goal.id}))
+        Some((session_id,mrc_wire_session::goal::Selector::Id{id:goal.goal.id}))
     }else{None};
     let client = Client {
         config,

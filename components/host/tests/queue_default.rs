@@ -1,6 +1,7 @@
 //! Real Host entry with isolated environment and storage; no operational services.
 use std::{io::{BufRead, BufReader, Write}, os::unix::{fs::PermissionsExt, net::UnixStream}, path::Path, process::{Child, Command as ProcessCommand, Stdio}, time::{Duration, Instant}};
-use protocol::{interfaces::host::*, validation::Validate};
+use mrc_wire_host::host::*;
+use protocol::validation::Validate;
 
 fn command(root:&Path)->ProcessCommand {
     let mut cmd=ProcessCommand::new(env!("CARGO_BIN_EXE_mrcd"));
@@ -25,7 +26,7 @@ fn check_queue(mut cmd:ProcessCommand, root:&Path, database:Option<&Path>) {
     socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
     socket.set_write_timeout(Some(Duration::from_secs(3))).unwrap();
     let id=uuid::Uuid::new_v4().to_string();
-    let create=Request{request_id:id.parse().unwrap(),protocol:HostProtocol::MrcHost,version:VERSION,trace_id:id.parse().unwrap(),command:Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueCreate{name:None}}};
+    let create=Request{request_id:id.parse().unwrap(),protocol:HostProtocol::MrcHost,version:VERSION,trace_id:id.parse().unwrap(),command:Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueCreate{name:None}}};
     writeln!(socket,"{}",serde_json::to_string(&create).unwrap()).unwrap();
     let mut line=String::new();BufReader::new(&mut socket).read_line(&mut line).unwrap();
     let created:Response=serde_json::from_str(&line).unwrap();created.validate().unwrap();
@@ -40,7 +41,7 @@ fn check_queue(mut cmd:ProcessCommand, root:&Path, database:Option<&Path>) {
         assert!(!root.join("home/.local/share/mrc/queue.sqlite").exists());
         return;
     };
-    let Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Created{queue_id}}=created.reply else{panic!("Queue create: {line}")};
+    let Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Created{queue_id}}=created.reply else{panic!("Queue create: {line}")};
     let mut socket=UnixStream::connect(root.join("host.sock")).unwrap();
     socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
     socket.set_write_timeout(Some(Duration::from_secs(3))).unwrap();

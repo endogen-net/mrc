@@ -1,7 +1,8 @@
 //! Host-owned durable ordering, independent of Session/State and task storage.
 //! One bounded atomic snapshot, protected by the service's existing owner lock.
 use super::{Schedule, MAX_UNITS};
-use protocol::{TraceId, interfaces::host::{Invocation, ActivityState}};
+use protocol::TraceId;
+use mrc_wire_host::host::{Invocation, ActivityState};
 use serde::{Serialize, Deserialize};
 use std::{collections::{BTreeMap,HashMap}, fs::{self, File, OpenOptions}, io::{self, Read, Write}, os::unix::fs::OpenOptionsExt, path::{Path, PathBuf}};
 const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -206,14 +207,14 @@ impl Store {
 }
 fn validate(data:&Snapshot)->io::Result<()> {
     if data.version!=2 || data.sessions.len()>MAX_UNITS || data.units.len()>MAX_UNITS || data.interruptions.len()>MAX_UNITS { return Err(invalid("unsupported or oversized Host schedule")); }
-    for session in data.sessions.keys() { protocol::interfaces::state::identifier(session).map_err(invalid)?; }
+    for session in data.sessions.keys() { protocol::validation::identifier(session).map_err(invalid)?; }
     for session in data.interruptions.keys() {
         if data.sessions.get(session)!=Some(&true) { return Err(invalid("interruption session is not open")); }
     }
     for (id,unit) in &data.units {
         if data.sessions.get(&unit.session_id)!=Some(&true) { return Err(invalid("unit session is not open")); }
-        if let Work::QueueDrain{queue_id}=&unit.work { protocol::interfaces::state::identifier(queue_id).map_err(invalid)?; }
-        protocol::interfaces::state::identifier(&unit.session_id).map_err(invalid)?;
+        if let Work::QueueDrain{queue_id}=&unit.work { protocol::validation::identifier(queue_id).map_err(invalid)?; }
+        protocol::validation::identifier(&unit.session_id).map_err(invalid)?;
         if !matches!(unit.state,ActivityState::Waiting|ActivityState::Running|ActivityState::Interrupted) { return Err(invalid("invalid retained unit state")); }
         let present=if unit.state==ActivityState::Waiting { data.schedule.waiting(&unit.session_id).contains(id) }else{data.schedule.active(&unit.session_id)==Some(*id)};
         if !present { return Err(invalid("Host schedule ownership mismatch")); }

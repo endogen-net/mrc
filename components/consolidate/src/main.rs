@@ -6,7 +6,8 @@ mod framing;
 mod core;
 mod synthesis_output;
 use adapter::Failure;
-use protocol::{interfaces::consolidate as api,validation::Validate};
+use mrc_wire_session::consolidate as api;
+use protocol::validation::Validate;
 use std::io::{BufRead,Read,Write};
 use tokio_util::sync::CancellationToken;
 fn diagnostic_selected(targets:&[protocol::output::Target],failure:Failure,trace:Option<protocol::TraceId>,id:Option<String>,exit:i32)->i32{

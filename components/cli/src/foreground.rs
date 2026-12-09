@@ -193,7 +193,7 @@ pub fn write_context(context: &impl serde::Serialize) -> Result<tempfile::NamedT
     let mut file = tempfile::NamedTempFile::new()
         .map_err(|e| Failure::new("session_failed", false).native_error(&e))?;
     let bytes = serde_json::to_vec(context).map_err(|_| Failure::new("session_failed", false))?;
-    if bytes.len() > protocol::interfaces::handoff::MAX_CONTEXT {
+    if bytes.len() > mrc_wire_entry::handoff::MAX_CONTEXT {
         return Err(
             Failure::new("input_invalid", false).context("reason", "source handoff exceeds 64 KiB")
         );

@@ -1,5 +1,6 @@
 //! Client executable boundary: human commands, direct Gate target, and model adapter.
-use protocol::{interfaces::cron::*,validation::Validate};
+use mrc_wire_automation::cron::*;
+use protocol::validation::Validate;
 use std::{io,os::fd::AsRawFd,time::{Duration,Instant}};
 use serde_json::{Value,json};
 fn metadata()->Value {

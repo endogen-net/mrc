@@ -1,6 +1,6 @@
 //! Goal definition storage. No interaction history or activity lifecycle.
 use crate::{contract::Operation,error::{Error,Result}};
-use mrc_discovery_protocol::interfaces::goal::*;
+use mrc_wire_session::goal::*;
 use mrc_reporting::sqlite::{Connection,OptionalExtension};use rusqlite::{params};
 use serde_json::{Value,json};
 pub const SCHEMA:&str=r#"
@@ -58,7 +58,7 @@ fn goal(db:&Connection,id:&str)->Result<Goal>{
 fn locations(db:&Connection,id:&str,locations:Vec<Location>)->Result<()>{db.execute("DELETE FROM goal_locations WHERE goal_id=?1",[id])?;for l in locations{db.execute("INSERT INTO goal_locations VALUES(?1,?2,?3)",params![id,l.host,l.path])?;}Ok(())}
 fn list_goal_ids(db:&Connection,after:Option<String>,limit:usize,status:StatusFilter)->Result<Vec<String>>{Ok(db.prepare("SELECT id FROM goals WHERE (?1 IS NULL OR id>?1) AND (?3 IS NULL OR active=?3) ORDER BY id LIMIT ?2")?.query_map(params![after,limit as i64+1,status.active()],|r|r.get(0))?.collect::<mrc_reporting::sqlite::Result<_>>()?)}
 fn page(mut entries:Vec<Value>,limit:usize,id:&str)->Value{let more=entries.len()>limit;entries.truncate(limit);let next=if more{entries.last().map(|v|v[id].clone())}else{None};json!({"entries":entries,"next_after_id":next})}
-fn effort(value:&Option<mrc_discovery_protocol::interfaces::turn::Effort>)->Option<String>{value.as_ref().map(|value|serde_json::to_string(value).expect("effort serialization"))}
+fn effort(value:&Option<mrc_wire_provider::turn::Effort>)->Option<String>{value.as_ref().map(|value|serde_json::to_string(value).expect("effort serialization"))}
 fn delete_goal(db:&Connection,id:&str)->Result<()>{
  db.execute("DELETE FROM default_goal WHERE goal_id=?1",[id])?;
  db.execute("DELETE FROM goal_locations WHERE goal_id=?1",[id])?;

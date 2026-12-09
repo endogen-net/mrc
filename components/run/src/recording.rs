@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 const STATE_BOUND:usize=128*1024*1024;
-pub use ::protocol::interfaces::run::{RecordingConfig as Config, Scope};
+pub use ::mrc_wire_session::run::{RecordingConfig as Config, Scope};
 #[derive(Clone, Serialize)]
 pub struct Status {
     pub interaction_id:Option<String>,
@@ -46,7 +46,7 @@ impl Recording {
         let mut input=json!({"trace_id":self.trace_id,"output_targets":self.output_targets,"protocol":"mrc-component","version":1,"operation":operation,"input":input,
             "config":{"database_path":config.database_path,"busy_timeout_ms":config.busy_timeout_ms},"request_id":request_id});
         if self.scope_id().is_none() {input["input"].as_object_mut().unwrap().remove("scope_id");}
-        ::protocol::interfaces::state::Request::parse(input.clone()).map_err(|_|Failure::new("recording_encode_failed"))?;
+        ::mrc_wire_session::state::Request::parse(input.clone()).map_err(|_|Failure::new("recording_encode_failed"))?;
         let mut bytes=serde_json::to_vec(&input).map_err(|_|Failure::new("recording_encode_failed"))?;
         if bytes.len()>STATE_BOUND {return Err(Failure::new("recording_limit"));}
         bytes.push(b'\n');
@@ -89,9 +89,9 @@ impl Recording {
         let value=serde_json::to_value(&product).expect("validated product");
         if product.trace_id!=self.trace_id || product.request_id.as_deref()!=Some(request_id.as_str()) {return Err(invalid("product_correlation",json!({"expected":{"trace_id":self.trace_id,"request_id":request_id},"observed":{"trace_id":product.trace_id,"request_id":product.request_id}})));}
         if operation=="interaction_append" {
-         ::protocol::interfaces::state::receipt_result(value["result"].clone()).map_err(|error|invalid("receipt_schema",json!({"validation":error.to_string(),"expected":expected,"shape":result_shape(&value["result"])})))?;
+         ::mrc_wire_session::state::receipt_result(value["result"].clone()).map_err(|error|invalid("receipt_schema",json!({"validation":error.to_string(),"expected":expected,"shape":result_shape(&value["result"])})))?;
         } else {
-         ::protocol::interfaces::state::interaction_result(value["result"].clone()).map_err(|error|invalid("interaction_schema",json!({"validation":error.to_string(),"expected":expected,"shape":result_shape(&value["result"])})))?;
+         ::mrc_wire_session::state::interaction_result(value["result"].clone()).map_err(|error|invalid("interaction_schema",json!({"validation":error.to_string(),"expected":expected,"shape":result_shape(&value["result"])})))?;
         }
         validate_result(&value["result"],&expected).map_err(|comparison|invalid("recording_invariants",comparison))?;
         Ok(value["result"].clone())
@@ -147,7 +147,7 @@ impl Recording {
         // Never guess an admission ID or retry an unacknowledged write.
         if status.interaction_id.is_none() || self.write_uncertain {return Ok(());}
         let outcome=if summary.effects_uncertain {"unknown"}else if status.failed {"failed"}else {match summary.status {"final"=>"completed","cancelled"=>"cancelled","limit"=>"limit",_=>"failed"}};
-        let response = ::protocol::interfaces::run::RecordedResponse {
+        let response = ::mrc_wire_session::run::RecordedResponse {
             run_id: run_id.into(), summary: serde_json::from_value(serde_json::to_value(summary).map_err(|_|Failure::new("recording_encode_failed"))?).map_err(|_|Failure::new("recording_encode_failed"))?,
             output_delivery: "not_attempted".into(),
         };
@@ -199,7 +199,7 @@ impl Recorder<Value> for Recording {
                 Entry::Turn(data)=>{
                     // Retain the readable projection. Only the live Run needs the native ciphertext.
                     let provider=data["provider"].as_str().filter(|s|!s.is_empty()&&s.len()<=256&&!s.contains('\0')).unwrap_or("mrc-turn");
-                    conversation.push(json!({"kind":"continuation","provider":provider,"data":protocol::interfaces::turn::readable_provider_data(data)}));
+                    conversation.push(json!({"kind":"continuation","provider":provider,"data":mrc_wire_provider::turn::readable_provider_data(data)}));
                 }
             }
         }

@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{codec, interfaces::{goal, submit}, validation::Validate};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_session::{goal, submit};
 use serde_json::{json, Value};
 
 fn profile() -> Value {

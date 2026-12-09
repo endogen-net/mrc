@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{codec,component,interfaces::{mailbox,run,submit}};
+use mrc_discovery_protocol::{codec, component, interfaces::mailbox};
+use mrc_wire_session::{run, submit};
 use serde_json::{Value,json};
 
 fn request()->Value {

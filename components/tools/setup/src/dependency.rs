@@ -34,7 +34,7 @@ impl Call {
   if bytes.last()!=Some(&b'\n') || bytes[..bytes.len()-1].contains(&b'\n'){return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("setup product does not match required framing, correlation, operation or receipt")));}
   let product:protocol::component::Product<Value>=protocol::codec::decode_detailed(bytes,MAX_RESPONSE+1)?;
   if product.trace_id!=self.trace_id||product.request_id!=self.correlation{return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("setup product does not match required framing, correlation, operation or receipt")));}
-  use protocol::interfaces::setup as api;
+  use mrc_wire_session::setup as api;
   match self.operation.as_str(){
    "profile_list"|"tool_profile_list"=>{
     let result:api::ResultData=serde_json::from_value(product.result.clone()).map_err(protocol::codec::DecodeError::Shape)?;

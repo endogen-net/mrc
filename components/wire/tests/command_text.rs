@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{commands,interfaces::{cli,run},validation::Validate};
+use mrc_discovery_protocol::{commands, validation::Validate};
+use mrc_wire_session::{cli, run};
 use serde_json::json;
 fn fixture()->serde_json::Value{json!({"type":"object","x-mrc-outcome":"receipt_only",
     "x-mrc-text":{"positionals":["text"],"options":{"--count":"count","--enabled":"enabled"}},
@@ -31,7 +32,7 @@ fn fixture()->serde_json::Value{json!({"type":"object","x-mrc-outcome":"receipt_
 }
 
 #[test]fn tool_descriptions_project_run_owner_without_changing_structured_inputs(){
-    use mrc_discovery_protocol::interfaces::tool_host;
+    use mrc_wire_management::tool_host;
     let definitions=tool_host::Operation::schema_definitions(false);
     for operation in ["activity_steer","set_reasoning_effort"] {
         let (_,input,_,description)=definitions.iter().find(|(name,_,_,_)|*name==operation).unwrap();

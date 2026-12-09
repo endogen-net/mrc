@@ -143,27 +143,27 @@ mod tests {
   use protocol::validation::Validate;
   let base:serde_json::Value=serde_json::from_str(include_str!("../../setup/examples/runtime.json")).unwrap();
   let mut mapped=base.clone();mapped["error_socket"]=json!("/preparation/error.sock");mapped["caller_error_socket"]=json!("/caller/error.sock");
-  let parsed:protocol::interfaces::submit::RuntimeDefinition=serde_json::from_value(mapped).unwrap();parsed.validate().unwrap();
+  let parsed:mrc_wire_session::submit::RuntimeDefinition=serde_json::from_value(mapped).unwrap();parsed.validate().unwrap();
   for value in [serde_json::Value::Null,json!("relative.sock"),json!("/bad\u{0}socket")]{
    let mut invalid=base.clone();invalid["error_socket"]=json!("/preparation/error.sock");invalid["caller_error_socket"]=value;
-   let result=serde_json::from_value::<protocol::interfaces::submit::RuntimeDefinition>(invalid);
+   let result=serde_json::from_value::<mrc_wire_session::submit::RuntimeDefinition>(invalid);
    assert!(result.is_err()||result.unwrap().validate().is_err());
   }
   let mut disabled=base;disabled["caller_error_socket"]=json!("/caller/error.sock");
-  assert!(serde_json::from_value::<protocol::interfaces::submit::RuntimeDefinition>(disabled).unwrap().validate().is_err());
+  assert!(serde_json::from_value::<mrc_wire_session::submit::RuntimeDefinition>(disabled).unwrap().validate().is_err());
  }
  #[test]
  fn profile_selection_is_optional_strict_and_part_of_the_public_schema(){
   let original:serde_json::Value=serde_json::from_str(include_str!("../../setup/examples/runtime.json")).unwrap();
-  let absent:protocol::interfaces::submit::RuntimeDefinition=serde_json::from_value(original.clone()).unwrap();
+  let absent:mrc_wire_session::submit::RuntimeDefinition=serde_json::from_value(original.clone()).unwrap();
   absent.validate().unwrap();assert!(absent.error_socket.is_none());
   for value in [json!("/private/error.sock"),json!("relative.sock"),serde_json::Value::Null,json!(42)]{
    let mut profile=original.clone();profile["error_socket"]=value.clone();
-   let parsed=serde_json::from_value::<protocol::interfaces::submit::RuntimeDefinition>(profile);
+   let parsed=serde_json::from_value::<mrc_wire_session::submit::RuntimeDefinition>(profile);
    let valid=parsed.as_ref().is_ok_and(|profile|profile.validate().is_ok());
    assert_eq!(valid,value==json!("/private/error.sock"));
   }
-  let schema=protocol::schemas::generated::<protocol::interfaces::submit::RuntimeDefinition>();
+  let schema=protocol::schemas::generated::<mrc_wire_session::submit::RuntimeDefinition>();
   assert!(schema["properties"].get("error_socket").is_some());
  }
  #[tokio::test]

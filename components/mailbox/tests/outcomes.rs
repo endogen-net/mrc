@@ -1,6 +1,6 @@
 //! A standalone, unfamiliar consumer produces results; no Host/Run/UI required.
 use mrc_mailbox::client::{Client,Process};
-use protocol::{TraceId,interfaces::mailbox::*};
+use protocol::{TraceId, interfaces::mailbox::*};
 use serde_json::json;
 fn id(n:usize)->TraceId{format!("00000000-0000-4000-8000-{n:012}").parse().unwrap()}
 fn call(c:&Client,command:Command)->Reply{c.command(id(999),command).unwrap()}

@@ -1,5 +1,5 @@
 //! Run-internal orchestration interfaces using neutral wire DTOs. No endpoint implementation.
-pub use ::protocol::interfaces::turn::{Call, Effort, Message, Role, Settings};
+pub use ::mrc_wire_provider::turn::{Call, Effort, Message, Role, Settings};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 pub struct Turn<R> {
@@ -21,10 +21,10 @@ pub trait Provider {
     /// Newly persisted steering to include in the next model invocation.
     fn steering_input(&mut self, _messages: Vec<Message>) {}
     /// Buffered until a validated invocation request is prepared.
-    fn runtime_change(&mut self, _id: ::protocol::TraceId, _change: ::protocol::interfaces::run::RuntimeChange) {}
+    fn runtime_change(&mut self, _id: ::protocol::TraceId, _change: ::mrc_wire_session::run::RuntimeChange) {}
     fn received(&self) -> &[Value] { &[] }
     fn scratch(&mut self, _view: crate::scratch::Projection) {}
-    fn set_tools(&mut self, _tools: Vec<::protocol::interfaces::turn::ToolDefinition>) {}
+    fn set_tools(&mut self, _tools: Vec<::mrc_wire_provider::turn::ToolDefinition>) {}
     fn after_turn(&mut self) -> Result<(), Failure> {
         Ok(())
     }
@@ -41,7 +41,7 @@ pub trait Provider {
 #[allow(async_fn_in_trait)]
 pub trait ToolHost {
     /// Buffered until a validated invocation request is prepared.
-    fn runtime_change(&mut self, _id: ::protocol::TraceId, _change: ::protocol::interfaces::run::RuntimeChange) {}
+    fn runtime_change(&mut self, _id: ::protocol::TraceId, _change: ::mrc_wire_session::run::RuntimeChange) {}
     fn received(&self) -> &[Value] { &[] }
     fn artifacts(&self) -> &[crate::protocol::TurnArtifact] { &[] }
     async fn begin_turn(
@@ -55,7 +55,7 @@ pub trait ToolHost {
     async fn scratch(&mut self,_cancel:&CancellationToken)->Result<crate::scratch::Projection,Failure>{
         Ok(Default::default())
     }
-    fn definitions(&self) -> Vec<::protocol::interfaces::turn::ToolDefinition> {
+    fn definitions(&self) -> Vec<::mrc_wire_provider::turn::ToolDefinition> {
         vec![]
     }
     async fn prepare_calls(

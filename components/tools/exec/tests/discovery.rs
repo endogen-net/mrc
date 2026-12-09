@@ -112,13 +112,13 @@ fn metadata_and_tool_advertisement_share_definitions() {
         c["configuration"]["properties"]["capture_directory"],
         props["config"]["properties"]["capture_directory"]
     );
-    assert_eq!(c["configuration"], mrc_discovery_protocol::interfaces::tool_exec::configuration_schema("exec"));
+    assert_eq!(c["configuration"], mrc_wire_shell::tool_exec::configuration_schema("exec"));
     assert!(!c["configuration"]["required"].as_array().is_some_and(|fields| fields.contains(&json!("capture_directory"))));
     let args = &props["input"];
     let (_, output,_record) = run(&json!({"protocol":"mrc-component","trace_id":"12345678-1234-4234-8234-123456789abc","version":1,"operation":"describe_tools","input":{},"config":{}}));
     let tool = &output["result"]["tools"][0];
     assert_eq!(&tool["parameters"], args);
-    assert_eq!(args, &mrc_discovery_protocol::interfaces::tool_exec::arguments_schema());
+    assert_eq!(args, &mrc_wire_shell::tool_exec::arguments_schema());
     assert_eq!(args["properties"]["command"]["minLength"], 1);
     assert!(args["properties"]["command"]["pattern"].is_string());
     assert_eq!(args["required"], json!(["command", "cwd", "max_output_bytes"]));
@@ -288,7 +288,7 @@ fn discovery_advertises_operation_results_and_serialized_bound() {
         assert_eq!(results.last().unwrap()["properties"]["result_complete"]["const"], false);
         if contract["id"] == "exec.exec" {
             assert_eq!(results.len(), 3);
-            let mut expected = mrc_discovery_protocol::schemas::generated::<mrc_discovery_protocol::interfaces::tool_exec::ResultData>();
+            let mut expected = mrc_discovery_protocol::schemas::generated::<mrc_wire_shell::tool_exec::ResultData>();
             expected["properties"]["result_complete"] = json!({"type":"boolean"});
             expected["properties"]["error"] = json!({"type":"object","required":["code","message"],"additionalProperties":false,
                 "properties":{"code":{"type":"string","pattern":"^[a-z][a-z0-9_]*$"},"message":{"type":"string"}}});

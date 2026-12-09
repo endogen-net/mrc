@@ -1,5 +1,6 @@
 //! Host owns process settlement and observes stderr without interpreting products.
-use protocol::{interfaces::host::{Invocation,ExitStatus},message::ErrorCode};
+use mrc_wire_host::host::{Invocation,ExitStatus};
+use protocol::message::ErrorCode;
 use std::{io,os::unix::process::ExitStatusExt,process::Stdio,time::Duration};
 use tokio::{io::{AsyncReadExt,AsyncWriteExt},process::Command,time::{Instant,interval}};
 use tokio_util::sync::CancellationToken;

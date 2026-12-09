@@ -1,1 +1,1 @@
-pub use protocol::interfaces::tool_queue::*;
+pub use mrc_wire_routing::tool_queue::*;

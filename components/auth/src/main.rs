@@ -213,13 +213,13 @@ async fn machine(request: Result<mrc_auth::input::Request>, _rejected_id: Option
     let mut exit=0;
     match result {
         Ok(result)=>{
-            let product = mrc_discovery_protocol::interfaces::auth::MachineProduct(
+            let product = mrc_wire_provider::auth::MachineProduct(
                 mrc_discovery_protocol::component::Product {
                     protocol: mrc_discovery_protocol::component::ComponentProtocol::Component,
                     version: 1, trace_id: request.trace_id, request_id: request.request_id, result,
                 });
             match mrc_auth::output::encode_product(&product) {
-                Some(mut bytes)=>{if matches!(&product.0.result,mrc_discovery_protocol::interfaces::auth::MachineResult::AccountData(_)) { records.publish_surface(mrc_discovery_protocol::output::Kind::Data,"account.data",&product); } bytes.push(b'\n'); if let Err(error)=if confidential {mrc_auth::records::deliver(1,&bytes)}else{records.deliver_product(&bytes)} {
+                Some(mut bytes)=>{if matches!(&product.0.result,mrc_wire_provider::auth::MachineResult::AccountData(_)) { records.publish_surface(mrc_discovery_protocol::output::Kind::Data,"account.data",&product); } bytes.push(b'\n'); if let Err(error)=if confidential {mrc_auth::records::deliver(1,&bytes)}else{records.deliver_product(&bytes)} {
                     exit=3; let _=records.error("output_delivery_failed","Could not deliver the Auth output","delivery_failed",false,Some(serde_json::Value::Object(mrc_reporting::io_facts(&error))));
                 }},
                 None=>{exit=1; if records.error("response_limit","Auth response exceeded the declared byte limit","limit",false,None).is_err(){exit=3;}},
@@ -236,20 +236,20 @@ async fn machine(request: Result<mrc_auth::input::Request>, _rejected_id: Option
     std::process::exit(if mrc_reporting::delivery_failed(){3}else{exit});
 }
 
-async fn run_machine(auth: &Auth, operation: mrc_auth::input::Operation) -> Result<mrc_discovery_protocol::interfaces::auth::MachineResult> {
+async fn run_machine(auth: &Auth, operation: mrc_auth::input::Operation) -> Result<mrc_wire_provider::auth::MachineResult> {
     use mrc_auth::input::Operation;
-    use mrc_discovery_protocol::interfaces::auth::{MachineResult, StatusResult, CheckResult, LogoutResult};
+    use mrc_wire_provider::auth::{MachineResult, StatusResult, CheckResult, LogoutResult};
     let result = match operation {
         Operation::AccountQuery(input) => MachineResult::AccountData(auth.account_query(input).await?),
-        Operation::DefaultGet => MachineResult::Default(mrc_discovery_protocol::interfaces::auth::DefaultResult { default_account: auth.default_account().await? }),
-        Operation::DefaultSet { account_id } => MachineResult::Default(mrc_discovery_protocol::interfaces::auth::DefaultResult { default_account: auth.set_default_account(account_id).await? }),
-        Operation::AccountDefaultGet => MachineResult::Default(mrc_discovery_protocol::interfaces::auth::DefaultResult { default_account: auth.account_data_default().await? }),
-        Operation::AccountDefaultSet { account_id } => MachineResult::Default(mrc_discovery_protocol::interfaces::auth::DefaultResult { default_account: auth.set_account_data_default(account_id).await? }),
+        Operation::DefaultGet => MachineResult::Default(mrc_wire_provider::auth::DefaultResult { default_account: auth.default_account().await? }),
+        Operation::DefaultSet { account_id } => MachineResult::Default(mrc_wire_provider::auth::DefaultResult { default_account: auth.set_default_account(account_id).await? }),
+        Operation::AccountDefaultGet => MachineResult::Default(mrc_wire_provider::auth::DefaultResult { default_account: auth.account_data_default().await? }),
+        Operation::AccountDefaultSet { account_id } => MachineResult::Default(mrc_wire_provider::auth::DefaultResult { default_account: auth.set_account_data_default(account_id).await? }),
         Operation::Rename { account_id, name } => MachineResult::Rename(auth.rename(&account_id, name).await?),
         Operation::Status => MachineResult::Status(StatusResult { accounts: auth.status().await? }),
         Operation::Credentials { account_id } => {
             let credentials = auth.usable_credentials(&account_id).await?;
-            let result = mrc_discovery_protocol::interfaces::auth::CredentialResult {
+            let result = mrc_wire_provider::auth::CredentialResult {
                 account_id: credentials.account_id.clone(), access_token: credentials.access_token().to_owned(),
                 expires_at: credentials.expires_at,
             };

@@ -37,13 +37,13 @@ pub struct Binding {
 impl Validate for Binding {
  fn validate(&self)->Result<(),Invalid>{
   super::runtime_gate::socket(std::path::Path::new(&self.socket_path))?;
-  if let Some(id)=&self.session_id{super::state::identifier(id)?;}
+  if let Some(id)=&self.session_id{crate::validation::identifier(id)?;}
   Ok(())
  }
 }
 use crate::commands::identifier as component_valid;
 
-pub(crate) fn validate_payload(command:&serde_json::Value)->Result<(),Invalid>{
+pub fn validate_payload(command:&serde_json::Value)->Result<(),Invalid>{
  if !command.is_object()||serde_json::to_vec(command).map_err(|_|Invalid("invalid command"))?.len()>MAX_BYTES{return Err(Invalid("invalid mailbox payload"));}
  Ok(())
 }
@@ -128,12 +128,12 @@ impl Validate for Request {fn validate(&self)->Result<(),Invalid>{
 #[serde(deny_unknown_fields)]
 pub struct Message {pub submission_id:TraceId,pub command:serde_json::Value}
 
-pub(crate) fn validate_position(value:&serde_json::Value)->Result<(),Invalid>{
+pub fn validate_position(value:&serde_json::Value)->Result<(),Invalid>{
  if !value.is_object() || serde_json::to_vec(value).map_or(true,|v|v.len()>8192){return Err(Invalid("invalid live position"));}
  Ok(())
 }
 
-pub(crate) fn validate_snapshot(component:&str,pending:&[Message],acknowledged:&[TraceId])->Result<(),Invalid>{
+pub fn validate_snapshot(component:&str,pending:&[Message],acknowledged:&[TraceId])->Result<(),Invalid>{
  if !component_valid(component){return Err(Invalid("invalid component identity"));}
  if pending.len()+acknowledged.len()>MAX_MESSAGES{return Err(Invalid("mailbox message bound"));}
  if pending.iter().any(|m|!m.command.is_object()){return Err(Invalid("invalid mailbox payload"));}

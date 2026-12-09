@@ -6,7 +6,8 @@ mod child;
 mod diagnostics;
 mod recovery;
 pub mod entry;
-use mrc_discovery_protocol::{interfaces::flow::*,TraceId};
+use mrc_wire_automation::flow::*;
+use mrc_discovery_protocol::TraceId;
 use serde::{Serialize,Deserialize};
 use std::io;
 pub(crate) fn native(e:impl std::error::Error+Send+Sync+'static)->io::Error {io::Error::other(e)}

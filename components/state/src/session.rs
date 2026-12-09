@@ -3,8 +3,8 @@ use crate::{contract::{Request, COMPONENT, PROTOCOL}, error::Error};
 use serde_json::{Value, json};
 use mrc_discovery_protocol::message::{ErrorOutcome, Settlement};
 use std::{io, sync::atomic::{AtomicBool, Ordering}};
-pub const MAX_REQUEST: usize = mrc_discovery_protocol::interfaces::state::MAX_REQUEST;
-pub const MAX_RESPONSE: usize = mrc_discovery_protocol::interfaces::state::MAX_RESPONSE;
+pub const MAX_REQUEST: usize = mrc_wire_session::state::MAX_REQUEST;
+pub const MAX_RESPONSE: usize = mrc_wire_session::state::MAX_RESPONSE;
 static STOP: AtomicBool = AtomicBool::new(false);
 extern "C" fn signal(_: libc::c_int) { STOP.store(true, Ordering::Relaxed); }
 pub fn cancelled() -> bool { STOP.load(Ordering::Relaxed) }

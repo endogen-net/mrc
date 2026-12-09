@@ -1,4 +1,7 @@
-use mrc_discovery_protocol::{interfaces::{goal::Resources,host::{self,Command},queue::{self,CollectionChange},tool_queue,tool_runtime},validation::Validate};
+use mrc_wire_session::goal::Resources;
+use mrc_wire_host::{host::{self,Command}, queue::{self,CollectionChange}};
+use mrc_wire_routing::{tool_queue, tool_runtime};
+use mrc_discovery_protocol::validation::Validate;
 use serde_json::json;
 const ID:&str="12345678-1234-4234-8234-123456789abc";
 #[test]
@@ -29,7 +32,7 @@ fn ordinary_tool_discovery_exposes_collection_operations(){
 
 #[test]
 fn queue_contract_is_separate_from_host_commands_and_schema_derived(){
- use mrc_discovery_protocol::interfaces::tool_host::ClientConfig;
+ use mrc_wire_management::tool_host::ClientConfig;
  let own=queue::submission_requests::<ClientConfig>();
  let hosted=host::command_requests::<ClientConfig>();
  let own_names:Vec<_>=own["oneOf"].as_array().unwrap().iter().map(|v|v["properties"]["operation"]["const"].as_str().unwrap()).collect();
@@ -45,7 +48,7 @@ fn queue_contract_is_separate_from_host_commands_and_schema_derived(){
 
 #[test]
 fn hosted_queue_requests_are_not_exposed_as_host_owned_or_model_host_tools(){
- use mrc_discovery_protocol::interfaces::tool_host;
+ use mrc_wire_management::tool_host;
  let request=json!({"protocol":"mrc-component","version":1,"trace_id":ID,"operation":"queue_create","input":{"name":"todo"},"config":{"host_socket_path":"/tmp/host.sock"}});
  let parsed=tool_host::Request::parse(request.clone(),true).unwrap();
  assert!(matches!(parsed.operation,tool_host::Operation::Service(Command::QueueData{command:queue::SubmissionCommand::QueueCreate{..}},_)));

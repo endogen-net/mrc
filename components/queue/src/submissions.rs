@@ -2,10 +2,8 @@
 //! owns ordering, extraction and preservation of the cross-owner handoff bytes.
 //! This store is intentionally distinct from legacy text-only queues: no recipe
 //! can be inferred for an old prompt and no implicit migration is performed.
-use mrc_discovery_protocol::{
-    TraceId,
-    interfaces::queue::{QueueItemPreview, QueuedSubmission},
-};
+use mrc_discovery_protocol::TraceId;
+use mrc_wire_host::queue::{QueueItemPreview, QueuedSubmission};
 use mrc_reporting::sqlite::{Connection,OptionalExtension};
 use rusqlite::params;
 #[path="submission_collections.rs"]
@@ -23,7 +21,7 @@ pub struct Store {
     db: Connection,
     _lock: std::fs::File,
 }
-pub use mrc_discovery_protocol::interfaces::queue_handoff::Snapshot;
+pub use mrc_wire_host::queue_handoff::Snapshot;
 fn native(error: impl std::error::Error + Send + Sync + 'static) -> io::Error {
     io::Error::other(error)
 }
@@ -90,7 +88,7 @@ impl Store {
         self.create_collection(None)
     }
     pub fn create_collection(&mut self, name:Option<&str>) -> io::Result<String> {
-        mrc_discovery_protocol::interfaces::queue::collection_name(name).map_err(native)?;
+        mrc_wire_host::queue::collection_name(name).map_err(native)?;
         let count:i64=self.db.query_row("SELECT count(*) FROM counters",[],|r|r.get(0)).map_err(native)?;
         if count>=1024 { return Err(io::Error::other("Queue collection capacity exceeded")); }
         let id=uuid::Uuid::new_v4().to_string();
@@ -98,7 +96,7 @@ impl Store {
         Ok(id)
     }
     pub fn require_queue(&self, queue_id:&str) -> io::Result<()> {
-        mrc_discovery_protocol::interfaces::state::identifier(queue_id).map_err(native)?;
+        mrc_discovery_protocol::validation::identifier(queue_id).map_err(native)?;
         let exists:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM counters WHERE queue_id=?1)",[queue_id],|r|r.get(0)).map_err(native)?;
         if !exists { return Err(io::Error::new(io::ErrorKind::NotFound,"Queue collection not found")); }
         Ok(())
@@ -162,12 +160,12 @@ impl Store {
     }
     pub fn snapshot(&mut self, queue_id: &str) -> io::Result<Snapshot> {
         self.require_queue(queue_id)?;
-        self.snapshot_page(queue_id, 0, mrc_discovery_protocol::interfaces::host::queue_page_limit())
+        self.snapshot_page(queue_id, 0, mrc_wire_host::host::queue_page_limit())
     }
     /// Keyset page in stable item-number order. Each call observes current state, not a frozen queue.
     pub fn snapshot_page(&mut self, queue_id: &str, after_number: i64, limit: usize) -> io::Result<Snapshot> {
         self.require_queue(queue_id)?;
-        mrc_discovery_protocol::interfaces::host::validate_queue_page(after_number, limit).map_err(native)?;
+        mrc_wire_host::host::validate_queue_page(after_number, limit).map_err(native)?;
         let count: i64 = self
             .db
             .query_row(
@@ -328,7 +326,7 @@ impl Store {
         max_bytes: usize,
     ) -> io::Result<Option<(usize, Vec<u8>, bool)>> {
         self.require_queue(queue_id)?;
-        if offset > mrc_discovery_protocol::interfaces::host::MAX_REQUEST
+        if offset > mrc_wire_host::host::MAX_REQUEST
             || !(1..=65536).contains(&max_bytes)
         {
             return Err(io::Error::other("invalid queue byte bound"));

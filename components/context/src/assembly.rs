@@ -6,11 +6,11 @@ use serde_json::{Value, json};
 use crate::{contract::Outcome, domain::*, session::Cancellation};
 
 pub struct Prepared {
-    pub windows: Option<mrc_discovery_protocol::interfaces::context::WindowStats>,
+    pub windows: Option<mrc_wire_context::context::WindowStats>,
     pub instructions: String, pub history: Vec<Value>, pub used: usize,
     pub developer: usize, pub reasoning: usize,
     pub stats: Value,
-    pub excluded: Vec<mrc_discovery_protocol::interfaces::context::ExcludedInteraction>,
+    pub excluded: Vec<mrc_wire_context::context::ExcludedInteraction>,
 }
 fn unsupported() -> Outcome { Outcome::failed("history_unsupported", "Selected evidence has no unambiguous supported replay representation") }
 fn invalid() -> Outcome { Outcome::failed("continuation_invalid", "Continuation violates the declared Responses v1 replay contract") }
@@ -95,7 +95,7 @@ fn replay_record(record: &HistoryRecord, cancellation: &Cancellation, deadline: 
                     if prior_calls.contains(&id) || !seen.insert(id.clone()) { return Err(unmatched()); }
                     pending.push_back(id);
                 }
-                history.push(json!({"type":"continuation", "continuation":mrc_discovery_protocol::interfaces::turn::historical_continuation(data)}));
+                history.push(json!({"type":"continuation", "continuation":mrc_wire_provider::turn::historical_continuation(data)}));
             },
             Evidence::ToolResult { id, result } => {
                 if pending.pop_front().as_ref() != Some(id) { return Err(unmatched()); }
@@ -147,7 +147,7 @@ pub fn prepare(build: &Build, snapshot: &SourceSnapshot, cancellation: &Cancella
             let projected = crate::conversation::project(record, cancellation, deadline)?;
             history.extend(projected.history); developer += projected.developer; reasoning += projected.reasoning;
             if let Some(reason) = projected.excluded {
-                excluded.push(mrc_discovery_protocol::interfaces::context::ExcludedInteraction { id: record.id.clone(), reason: reason.into() });
+                excluded.push(mrc_wire_context::context::ExcludedInteraction { id: record.id.clone(), reason: reason.into() });
             }
             continue;
         }
@@ -161,7 +161,7 @@ pub fn prepare(build: &Build, snapshot: &SourceSnapshot, cancellation: &Cancella
             }
         };
         if let Some(reason) = reason {
-            excluded.push(mrc_discovery_protocol::interfaces::context::ExcludedInteraction {
+            excluded.push(mrc_wire_context::context::ExcludedInteraction {
                 id: record.id.clone(), reason: reason.into(),
             });
         }
@@ -178,7 +178,7 @@ pub fn prepare(build: &Build, snapshot: &SourceSnapshot, cancellation: &Cancella
     let consolidation_bytes: usize = history[..consolidation_items].iter().map(&bytes).sum();
     let history_bytes: usize = history[consolidation_items..history_end].iter().map(&bytes).sum();
     let prompt_bytes = bytes(history.last().expect("new prompt"));
-    use mrc_discovery_protocol::interfaces::context::{WindowSize,WindowStats};
+    use mrc_wire_context::context::{WindowSize,WindowStats};
     let windows=build.window.as_ref().map(|w|WindowStats{
         recent:WindowSize{items:(snapshot.history.len()-excluded.len()) as u64,limit:w.recent,bytes:history[recent_start..history_end].iter().map(&bytes).sum::<usize>() as u64},
         notes:WindowSize{items:snapshot.notes.len() as u64,limit:w.notes,bytes:history[consolidation_items..recent_start].iter().map(&bytes).sum::<usize>() as u64},

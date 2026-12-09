@@ -1,10 +1,8 @@
 //! Explicit State resource binding from Setup's public profile interface.
 //! No State storage access or runtime execution is needed for discovery.
 use crate::{client, component, component_commands::Commands, failure::Failure, runtime};
-use protocol::{
-    interfaces::{goal::Goal, setup},
-    validation::Validate,
-};
+use mrc_wire_session::{goal::Goal, setup};
+use protocol::validation::Validate;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -35,7 +33,7 @@ pub async fn profile(directory:&Path,goal:&Goal,auth_dir:&Path)->Result<setup::P
 pub async fn profile_configured(directory:&Path,goal:&Goal,auth_dir:&Path,config:&Value)->Result<setup::Profile,Failure>{
     let mut account=goal.definition.account.clone();
     if account.is_none() && goal.definition.runtime_ref=="default" {
-        use protocol::interfaces::auth;
+        use mrc_wire_provider::auth;
         let mut request=envelope("default_get",json!({}));
         request["config"]=json!({"directory":auth_dir});
         let default=component::call(&runtime::endpoint("mrc-auth")?,"mrc-auth",

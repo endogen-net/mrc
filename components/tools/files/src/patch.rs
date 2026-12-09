@@ -1,6 +1,7 @@
 //! Strict mrc-text-patch/1 parsing and planning; no fuzzy context matching.
 use crate::{error::{check, Error, Result}, filesystem::{Action, Filesystem, path_text}};
-use protocol::{interfaces::tool_files::*, message::ErrorCode as Code};
+use mrc_wire_files::tool_files::*;
+use protocol::message::ErrorCode as Code;
 use std::collections::{HashMap, HashSet};
 
 fn invalid(reason: &'static str) -> Error {

@@ -175,7 +175,7 @@ pub fn uuid(value: &str) -> Result<(), Invalid> {
     if value.len()!=36 || uuid::Uuid::parse_str(value).is_err() { return Err(Invalid("expected UUID")); }
     Ok(())
 }
-pub(crate) fn bounded(value:&str, max:usize)->Result<(),Invalid>{
+pub fn bounded(value:&str, max:usize)->Result<(),Invalid>{
     if value.is_empty() || value.len()>max {Err(Invalid("empty or oversized field"))} else {Ok(())}
 }
 fn name(value:&str)->Result<(),Invalid>{

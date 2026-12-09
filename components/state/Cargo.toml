@@ -9,6 +9,8 @@ mrc-entry-config = { path = "../entry-config" }
 mrc-reporting = { path = "../reporting", features = ["sqlite"] }
 mrc-output = { path = "../output" }
 mrc-discovery-protocol = { path = "../wire" }
+mrc-wire-host = { path = "../wire/host" }
+mrc-wire-session = { path = "../wire/session" }
 schemars = "1"
 libc = "0.2"
 rustix = { version = "1", features = ["net", "event"] }

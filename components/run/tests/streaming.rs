@@ -1,5 +1,6 @@
 //! Public executable streaming composition, with synthetic provider text.
-use protocol::{codec,interfaces::run::{StreamData,StreamFrame}};
+use protocol::codec;
+use mrc_wire_session::run::{StreamData,StreamFrame};
 use serde_json::{Value,json};
 use std::{fs,io::{BufRead,BufReader,Read,Write},process::{Child,Command,Stdio},sync::mpsc,time::Duration};
 use tempfile::TempDir;
@@ -89,8 +90,8 @@ fn frames(bytes:&[u8])->Vec<StreamFrame> {
   assert_eq!(frame.trace_id.to_string(),TRACE);assert_eq!(frame.request_id.as_deref(),Some("run-stream-test"));frame
  }).collect()
 }
-fn last_result(frames:&[StreamFrame])->&protocol::interfaces::run::ResultData {
- let StreamData::Final(protocol::interfaces::run::ResponseResult::Complete(result))=&frames.last().unwrap().result else {panic!("final product")};result
+fn last_result(frames:&[StreamFrame])->&mrc_wire_session::run::ResultData {
+ let StreamData::Final(mrc_wire_session::run::ResponseResult::Complete(result))=&frames.last().unwrap().result else {panic!("final product")};result
 }
 #[test]
 fn deltas_arrive_before_final_and_are_not_retained_as_history() {
@@ -107,7 +108,7 @@ fn deltas_arrive_before_final_and_are_not_retained_as_history() {
 #[test]
 fn omitted_mode_preserves_the_single_terminal_product() {
  let output=Fixture::new("single").start().wait_with_output().unwrap();assert!(output.status.success());assert!(output.stderr.is_empty());
- let product:protocol::interfaces::run::Product=codec::decode(&output.stdout,34*1024*1024).unwrap();assert!(matches!(product.result,protocol::interfaces::run::ResponseResult::Complete(_)));assert_eq!(frames(&output.stdout).len(),1);
+ let product:mrc_wire_session::run::Product=codec::decode(&output.stdout,34*1024*1024).unwrap();assert!(matches!(product.result,mrc_wire_session::run::ResponseResult::Complete(_)));assert_eq!(frames(&output.stdout).len(),1);
 }
 #[test]
 fn sequential_tool_turns_get_distinct_turns_and_run_wide_sequences() {
@@ -311,7 +312,7 @@ fn recent_result_window_projects_only_model_input_and_keeps_complete_evidence() 
  }
  let evidence=result.evidence.as_ref().unwrap();
  let full:Vec<_>=evidence.history.iter().filter_map(|e|match e {
-  protocol::interfaces::turn::Entry::ToolResult {output,..}=>Some(output),_=>None,
+  mrc_wire_provider::turn::Entry::ToolResult {output,..}=>Some(output),_=>None,
  }).collect();
  assert_eq!(full.len(),4);
  assert!(full.iter().all(|output|output["output_omitted"].is_null() && serde_json::to_vec(&output["output"]).unwrap().len()>8192));

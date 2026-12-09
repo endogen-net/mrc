@@ -1,4 +1,10 @@
-use mrc_discovery_protocol::{interfaces::{artifact,context,policy,state,understanding,tool_exec,run},validation::Validate};
+use mrc_wire_artifact::artifact;
+use mrc_wire_context::context;
+use mrc_wire_knowledge::policy;
+use mrc_wire_session::{state, run};
+use mrc_wire_knowledge::understanding;
+use mrc_wire_shell::tool_exec;
+use mrc_discovery_protocol::validation::Validate;
 use serde_json::{json,Value};
 fn envelope(operation:&str,input:Value)->Value {
  json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":operation,"input":input,"config":{"database_path":"/tmp/store.sqlite"}})
@@ -49,7 +55,7 @@ fn context_shared_defaults_do_not_assemble_or_access_sources() {
 }
 #[test]
 fn run_owner_and_ui_share_settings_and_partial_product_shapes() {
- use mrc_discovery_protocol::interfaces::run;
+ use mrc_wire_session::run;
  let value=json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"run","input":{"history":[],"items":[{"type":"message","message":{"role":"user","content":"prompt"}}]},"config":{"credentials":{"type":"snapshot","access_token":"synthetic-token","expires_at":9999999999u64},"settings":{"model":"fixture","instructions":"","reasoning_effort":"none","reasoning_summary":"none","reasoning_context":"current_turn","tool_choice":{"allowed":{"mode":"auto","tools":[]}}},"turn_endpoint":{"command":"/turn","args":["invoke"]},"execute_endpoint":{"command":"/execute","args":["invoke"]}}});
  let mut valid=value.clone();valid["config"]["settings"].as_object_mut().unwrap().remove("tool_choice");assert!(run::parse(valid.clone()).is_ok());
  for effort in ["none","minimal","low","medium","high","xhigh","max","ultra"] {
@@ -59,7 +65,7 @@ fn run_owner_and_ui_share_settings_and_partial_product_shapes() {
  assert!(run::parse(value).is_err());
  let partial:run::ResponseResult=serde_json::from_value(json!({"result_complete":false,"run_id":"0".repeat(32),"turns":1,"tool_calls_completed":0,"history_complete":false})).unwrap();
  assert!(partial.validate().is_ok());
- let omitted:mrc_discovery_protocol::interfaces::execute::ResultProduct=serde_json::from_value(json!({"status":"limit","result_complete":false,"payloads_complete":false,"operation_status":"completed","calls_attempted":0,"calls_completed":0,"storage_selected":false,"failure":{"code":"response_limit","effects_uncertain":false}})).unwrap();
+ let omitted:mrc_wire_execute::execute::ResultProduct=serde_json::from_value(json!({"status":"limit","result_complete":false,"payloads_complete":false,"operation_status":"completed","calls_attempted":0,"calls_completed":0,"storage_selected":false,"failure":{"code":"response_limit","effects_uncertain":false}})).unwrap();
  assert!(omitted.validate().is_ok());
 }
 #[test]
@@ -72,8 +78,8 @@ fn opaque_payloads_require_presence_but_preserve_explicit_null() {
  let missing=json!({"source":"turn"});
  assert!(serde_json::from_value::<state::Evidence>(missing).is_err());
  let evidence:state::Evidence=serde_json::from_value(json!({"source":"turn","data":null})).unwrap();assert!(evidence.data.is_null());
- assert!(serde_json::from_value::<mrc_discovery_protocol::interfaces::turn::Call>(json!({"id":"c","name":"exec"})).is_err());
- assert!(serde_json::from_value::<mrc_discovery_protocol::interfaces::turn::Call>(json!({"id":"c","name":"exec","arguments":null})).is_ok());
+ assert!(serde_json::from_value::<mrc_wire_provider::turn::Call>(json!({"id":"c","name":"exec"})).is_err());
+ assert!(serde_json::from_value::<mrc_wire_provider::turn::Call>(json!({"id":"c","name":"exec","arguments":null})).is_ok());
 }
 
 #[test]
@@ -124,7 +130,8 @@ fn history_receipt_transfer_is_explicit_and_defaults_to_full_evidence() {
 
 #[test]
 fn run_product_preserves_evidence_and_rejects_presentation_mode() {
- use mrc_discovery_protocol::{interfaces::run,validation::Validate};
+ use mrc_wire_session::run;
+ use mrc_discovery_protocol::validation::Validate;
  let mut value=serde_json::json!({"result_complete":true,"run_id":"a".repeat(32),
   "texts":["answer"],"turns":1,"tool_calls_completed":0,"evidence":{"history":[],"interaction_items":[],
   "supplied_history_count":0,"supplied_items_count":1,"artifacts":[],"model_responses":[{"native":{"future":[null,3]}}],"execution_responses":[]}});
@@ -135,7 +142,8 @@ fn run_product_preserves_evidence_and_rejects_presentation_mode() {
 
 #[test]
 fn run_completion_is_independent_of_optional_evidence() {
- use mrc_discovery_protocol::{interfaces::run,validation::Validate};
+ use mrc_wire_session::run;
+ use mrc_discovery_protocol::validation::Validate;
  let value=serde_json::json!({"result_complete":true,"run_id":"a".repeat(32),"texts":["answer"],"turns":1,"tool_calls_completed":0});
  let result:run::ResultData=serde_json::from_value(value.clone()).unwrap();
  result.validate().unwrap();assert!(result.evidence.is_none());

@@ -32,7 +32,7 @@ fn migration()->Value{json!({"op":"database_migrate","runtime_references":[{"id"
 fn explicit_migration_removes_registry_and_preserves_history_snapshots_and_queues(){
  let (_dir,db,old)=legacy();
  assert_eq!(invoke(&db,vec![json!({"op":"database_init"})])[0]["code"],"unsupported_database");
- let exported=invoke(&db,vec![json!({"op":"database_export_runtimes"})]);let normalized:mrc_discovery_protocol::interfaces::submit::RuntimeDefinition=serde_json::from_value(runtime()).unwrap();assert_eq!(exported[0]["result"]["runtimes"][0]["definition"],serde_json::to_value(normalized).unwrap());
+ let exported=invoke(&db,vec![json!({"op":"database_export_runtimes"})]);let normalized:mrc_wire_session::submit::RuntimeDefinition=serde_json::from_value(runtime()).unwrap();assert_eq!(exported[0]["result"]["runtimes"][0]["definition"],serde_json::to_value(normalized).unwrap());
  assert_eq!(invoke(&db,vec![migration()])[0]["result"]["schema_version"],13);
  let rows=invoke(&db,vec![json!({"op":"database_export_goals","limit":100}),json!({"op":"history_read","scope_id":"scope","after_ordinal":0,"limit":100})]);
  assert_eq!(rows[0]["result"]["entries"][0]["runtime_ref"],"frontend");assert_eq!(rows[0]["result"]["entries"][0]["revision"],0);

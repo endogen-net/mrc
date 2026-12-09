@@ -79,7 +79,7 @@ pub(super) async fn invoke(request:&wire::tools::Request,config:ToolConfig,cance
         let detail=(||->Option<String>{
             let bytes=base64::engine::general_purpose::STANDARD.decode(&reply.stdout_base64).ok()?;
             if bytes.last()!=Some(&b'\n')||bytes[..bytes.len()-1].contains(&b'\n'){return None;}
-            let product:wire::component::Product<wire::interfaces::flow::FailureResult>=wire::codec::decode_detailed(&bytes,16*1024*1024).ok()?;
+            let product:wire::component::Product<mrc_wire_automation::flow::FailureResult>=wire::codec::decode_detailed(&bytes,16*1024*1024).ok()?;
             if product.trace_id!=request.trace_id||product.request_id!=request.request_id||product.result.result_complete||product.result.report_id.as_deref()!=Some(t.report_id.as_str()){return None;}
             Some(product.result.error?.message)
         })();

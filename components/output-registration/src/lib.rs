@@ -1,5 +1,6 @@
 //! Receiver-owner Host control. Desired declarations and recovery scheduling belong to callers.
-use protocol::{TraceId, interfaces::host, validation::Validate};
+use protocol::{TraceId, validation::Validate};
+use mrc_wire_host::host;
 use std::{
     collections::BTreeMap,
     io,
@@ -367,7 +368,7 @@ mod tests {
             let mut new = declaration();
             new.target.socket_path = "/tmp/other.sock".into();
             let mut changed = declaration();
-            changed.scope = host::Scope::Goal { goal_id: "other".into() };
+            changed.scope = host::Scope::Session { session_id: "other".into() };
             for rejected in [new, changed] {
                 assert!(owner.register(rejected).await.unwrap_err().to_string().contains(code));
                 assert_eq!(owner.id, Some(id));

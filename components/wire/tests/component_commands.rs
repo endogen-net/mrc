@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{Contract, interfaces::{invocation::{Endpoint, Address}, state}, schemas, validation::Validate};
+use mrc_discovery_protocol::{Contract, interfaces::invocation::{Endpoint, Address}, schemas, validation::Validate};
+use mrc_wire_session::state;
 use serde_json::{Value, json};
 
 fn contract(mut request: Value) -> Contract {
@@ -17,7 +18,7 @@ fn base_endpoint() -> Value { json!({"command":"/remote-local/mrc-state","args":
 
 #[test]
 fn goal_commands_and_help_are_projected_from_the_owner_enum() {
-    use mrc_discovery_protocol::interfaces::goal;
+    use mrc_wire_session::goal;
     let contract=contract(goal::request_schema());
     let commands=contract.commands().unwrap();
     assert_eq!(commands.len(),21);
@@ -46,8 +47,8 @@ fn page_cursor_is_required_but_nullable_in_the_owner_schema() {
 
 #[test]
 fn run_live_capabilities_are_projected_from_its_consumer_schema_not_host() {
-    use mrc_discovery_protocol::interfaces::run::RuntimeControl;
-    let description=mrc_discovery_protocol::interfaces::run::live_description();
+    use mrc_wire_session::run::RuntimeControl;
+    let description=mrc_wire_session::run::live_description();
     let commands=description.commands().unwrap();
     let names:std::collections::BTreeSet<_>=commands.iter().map(|c|c.operation).collect();
     assert_eq!(names,std::collections::BTreeSet::from(["pause","resume","scratch","steering","set_reasoning_effort"]));
@@ -145,7 +146,7 @@ fn state_describes_all_public_operations_without_a_ui_allowlist() {
 #[test]
 fn other_native_protocols_are_not_reinterpreted_as_common_envelope_commands() {
     let mut native=contract(json!({}));
-    native.request=mrc_discovery_protocol::interfaces::artifact::request_rule("allocate").unwrap().schema();
+    native.request=mrc_wire_artifact::artifact::request_rule("allocate").unwrap().schema();
     // Artifact uses the common envelope; no UI exposure flag is necessary.
     assert_eq!(native.commands().unwrap()[0].operation,"allocate");
     assert_eq!(native.capabilities().unwrap().len(),1);
@@ -192,7 +193,7 @@ fn malformed_and_ambiguous_command_declarations_are_rejected() {
 
 #[test]
 fn runtime_definition_round_trip_preserves_client_routes_and_resource_configuration() {
-    use mrc_discovery_protocol::interfaces::submit::RuntimeDefinition;
+    use mrc_wire_session::submit::RuntimeDefinition;
     let mut value:Value=serde_json::from_str(include_str!("../../setup/examples/runtime.json")).unwrap();
     let route=json!({"command":"/remote/state","args":["invoke"],"ssh":{
         "ssh_binary":"/usr/bin/ssh","config_file":"/client/ssh.conf","destination":"state-host"}});
@@ -209,7 +210,7 @@ fn runtime_definition_round_trip_preserves_client_routes_and_resource_configurat
 #[test]
 fn context_sources_use_the_shared_endpoint_contract_and_keep_client_routes() {
     let mut value=base_endpoint(); value["client"]=json!({"command":"/client/state","args":["invoke"]});
-    let source: mrc_discovery_protocol::interfaces::context::Source=serde_json::from_value(json!({
+    let source: mrc_wire_context::context::Source=serde_json::from_value(json!({
         "endpoint":value,"config":{"database_path":"/remote/state.sqlite"}
     })).unwrap();
     assert!(source.endpoint.client.is_some());
@@ -218,7 +219,8 @@ fn context_sources_use_the_shared_endpoint_contract_and_keep_client_routes() {
 
 #[test]
 fn service_adapters_describe_public_schemas_without_ui_exposure_filters() {
-    use mrc_discovery_protocol::interfaces::{tool_host,tool_broker};
+    use mrc_wire_management::tool_host;
+    use mrc_wire_broker::tool_broker;
     for (request,response) in [(tool_host::request_schema(true),tool_host::response_schema()),
         (tool_broker::request_schema(true),tool_broker::response_schema())] {
         let contract=contract(request);
@@ -236,7 +238,7 @@ fn service_adapters_describe_public_schemas_without_ui_exposure_filters() {
     for operation in ["queue_status","mailbox_describe","status","live_release_submission"] {
         assert!(commands.iter().any(|c|c.operation==operation),"{operation}");
     }
-    let queue_contract=crate::contract(mrc_discovery_protocol::interfaces::queue::submission_requests::<tool_host::ClientConfig>());
+    let queue_contract=crate::contract(mrc_wire_host::queue::submission_requests::<tool_host::ClientConfig>());
     let queue_commands=queue_contract.commands().unwrap();
     for operation in ["queue_create","queue_move","queue_clear"] {
         assert!(queue_commands.iter().any(|c|c.operation==operation),"Queue owns {operation}");
@@ -249,7 +251,7 @@ fn service_adapters_describe_public_schemas_without_ui_exposure_filters() {
 
 #[test]
 fn host_retirement_failure_does_not_change_confirmed_process_settlement() {
-    use mrc_discovery_protocol::interfaces::host::*;
+    use mrc_wire_host::host::*;
     let info=ActivityInfo{invocation_id:"12345678-1234-4234-8234-123456789abc".parse().unwrap(),
         session_id:None,state:ActivityState::Exited,live_source:None,
         result:Some(ExitStatus{exit_code:Some(0),signal:None,cancellation_requested:false,uncertain:false,code:None}),

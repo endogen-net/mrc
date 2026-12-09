@@ -11,10 +11,9 @@ pub use fields::Fields;
 pub use settlement::settlement;
 pub use sizes::{SectionSize, Sizes};
 
-use protocol::{
-    interfaces::{run, turn},
-    output::{Kind, Record},
-};
+use mrc_wire_session::run;
+use mrc_wire_provider::turn;
+use protocol::output::{Kind, Record};
 
 /// Display the actual emitter, not the subject of the event. Only the standard
 /// component prefix is omitted; no inferred component names or aliases.
@@ -123,16 +122,16 @@ impl Progress {
         ) {
             ("mrc-submit", Kind::Data, "selection.resolved") => {
                 let Ok(selection) = serde_json::from_value::<
-                    protocol::interfaces::submit::ResolvedSelection,
+                    mrc_wire_session::submit::ResolvedSelection,
                 >(value.clone()) else {
                     return vec![];
                 };
                 let mut line = Fields::from("Runtime ");
                 line = match selection.runtime {
-                    protocol::interfaces::submit::ResolvedRuntime::Profile { name, .. } => {
+                    mrc_wire_session::submit::ResolvedRuntime::Profile { name, .. } => {
                         line.value(name)
                     }
-                    protocol::interfaces::submit::ResolvedRuntime::Snapshot {} => {
+                    mrc_wire_session::submit::ResolvedRuntime::Snapshot {} => {
                         line.description("supplied snapshot")
                     }
                 };

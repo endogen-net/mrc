@@ -1,7 +1,7 @@
 //! Execute discovery/call adapter; Run coordinates local Artifact retention.
-use ::protocol::interfaces::execute as x;
-use ::protocol::interfaces::artifact as a;
-use ::protocol::interfaces::turn as t;
+use ::mrc_wire_execute::execute as x;
+use ::mrc_wire_artifact::artifact as a;
+use ::mrc_wire_provider::turn as t;
 use crate::{
     core_contract as c,
     protocol::{Endpoint, TurnArtifact},
@@ -162,7 +162,7 @@ async fn execute_request(
     }.await;
     result.map_err(|mut failure|{failure.links.merge(links);failure})
 }
-fn tool_target_failure(trace_id:protocol::TraceId,mismatch:protocol::interfaces::run::ToolTargetMismatch)->c::Failure {
+fn tool_target_failure(trace_id:protocol::TraceId,mismatch:mrc_wire_session::run::ToolTargetMismatch)->c::Failure {
     let context=mrc_reporting::Reporter::new("mrc-run",env!("CARGO_PKG_VERSION"))
         .context(Some(trace_id),None,Some("workspace".into()));
     let mut failure=c::Failure::new(mismatch.code);
@@ -197,7 +197,7 @@ impl ScratchReader {
         let mut data=scratch_output(reply,&id,self.name)?;
         if !data["entries"].is_array(){return Err(c::Failure::new("execute_protocol_invalid"));}
         data["status"]=json!("ready");
-        Ok(protocol::interfaces::scratch::fit_run_view(data))
+        Ok(mrc_wire_scratch::scratch::fit_run_view(data))
     }
 }
 fn scratch_output(reply: Reply,id:&str,name:&str) -> Result<Value,c::Failure> {
@@ -250,7 +250,7 @@ pub struct ExecuteEndpoint {
     responses:Vec<Value>,
     workdir:Option<String>,
     session_id:Option<String>,
-    pub(crate) tool_targets:std::collections::BTreeMap<String,protocol::interfaces::run::ToolAccess>,
+    pub(crate) tool_targets:std::collections::BTreeMap<String,mrc_wire_session::run::ToolAccess>,
     pub(crate) history_reader:Option<(std::path::PathBuf,String,bool)>,
     pub(crate) live_scratch: LiveScratch,
     scratch_view: crate::scratch::Projection,
@@ -292,7 +292,7 @@ impl ExecuteEndpoint {
             cancelled_execution_stopped: false,
             responses:vec![],
             tool_config:std::collections::BTreeMap::new(),runtime:Default::default(),workdir:None,session_id:None,
-            dynamic_reasoning: protocol::interfaces::run::DEFAULT_DYNAMIC_REASONING,
+            dynamic_reasoning: mrc_wire_session::run::DEFAULT_DYNAMIC_REASONING,
         }
     }
     pub fn configure(&mut self,config:std::collections::BTreeMap<String,Value>,runtime:protocol::interfaces::runtime_gate::Routes,workdir:Option<String>,session_id:Option<String>,dynamic_reasoning:bool){self.tool_config=config;self.runtime=runtime;self.workdir=workdir;self.session_id=session_id;self.dynamic_reasoning=dynamic_reasoning;}
@@ -374,7 +374,7 @@ impl c::ToolHost for ExecuteEndpoint {
     async fn discover(&mut self,cancel:&CancellationToken)->Result<Vec<t::Message>,c::Failure> {
         self.cancelled_execution_stopped = false;
         if self.paths.is_empty() {
-            protocol::interfaces::run::check_tool_targets(&self.tool_targets,std::iter::empty())
+            mrc_wire_session::run::check_tool_targets(&self.tool_targets,std::iter::empty())
                 .map_err(|mismatch|tool_target_failure(self.trace_id,mismatch))?;
         }
         if self.paths.is_empty() && self.history_reader.is_some(){return Err(c::Failure::new("history_reader_missing"));}
@@ -387,7 +387,7 @@ impl c::ToolHost for ExecuteEndpoint {
         if let Some(f)=reply.interruption {return Err(f);}
         if reply.value["status"]!="completed" {return Err({let mut f=failed_value(&reply.value);f.links.merge(reply.links.clone());f});}
         let d:x::Discovery=serde_json::from_value(reply.value["discovery"].clone()).map_err(|_|c::Failure::uncertain("execute_protocol_invalid"))?;
-        protocol::interfaces::run::check_tool_targets(&self.tool_targets,d.catalog.registrations.iter().map(|r|&r.description))
+        mrc_wire_session::run::check_tool_targets(&self.tool_targets,d.catalog.registrations.iter().map(|r|&r.description))
             .map_err(|mismatch|tool_target_failure(self.trace_id,mismatch))?;
         if let Some((path,name,scope_bound))=&self.history_reader {
             let accepts_reference=|desc:&protocol::tools::Description|{
@@ -570,7 +570,7 @@ mod tests {
         if super::error_isolation::without_inherited_retention("execute_endpoint::tests::empty_selection_keeps_named_family_failure_linked_to_reporting"){return;}
         let mut host=ExecuteEndpoint::new("12345678-1234-4234-8234-123456789abc".parse().unwrap(),
             Endpoint{client:None,ssh:None,command:"/must-not-run".into(),args:vec![],discovery:None},vec![],vec![],None,5,"test".into());
-        host.tool_targets.insert("exec".into(),protocol::interfaces::run::ToolAccess::Required);
+        host.tool_targets.insert("exec".into(),mrc_wire_session::run::ToolAccess::Required);
         let failure=host.discover(&CancellationToken::new()).await.unwrap_err();
         assert_eq!(failure.code,"tool_family_missing");assert!(!failure.uncertain);
         assert!(!failure.links.causes.is_empty(),"missing-family detail must be linked, not discarded");

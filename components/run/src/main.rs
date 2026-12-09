@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 struct Output { connection: Option<connectivity::Connection>, run_id:String }
 struct TextOutput { encoder:mrc_run::text::StreamEncoder,publisher:mrc_run::publication::Publisher,delivery:protocol::output::ResultDelivery }
 impl mrc_run::text::TextSink for TextOutput {
-    fn emit_text(&mut self,turn:usize,delta:protocol::interfaces::turn::TextDelta)->Result<(),Failure> {
+    fn emit_text(&mut self,turn:usize,delta:mrc_wire_provider::turn::TextDelta)->Result<(),Failure> {
         let bytes=match self.encoder.encode(turn,delta) {Ok(bytes)=>bytes,Err(_) if self.delivery==protocol::output::ResultDelivery::Targets=>return Ok(()),Err(error)=>return Err(error)};
         let value:serde_json::Value=serde_json::from_slice(&bytes).expect("encoded text");
         self.publisher.emit(protocol::output::Kind::Text,&value);
@@ -61,8 +61,8 @@ async fn perform(cancel:&CancellationToken, output:&mut Output, records:&mut Rec
     records.instance_id=mrc_reporting::instance_id().into();
     records.select(&request.output_targets,request.result_delivery);
     output.connection=connectivity::Connection::attempt(&request.output_targets,&records.instance_id,request.trace_id).await;
-    if request.output_mode==protocol::interfaces::turn::OutputMode::Stream || request.output_targets.iter().any(|t|t.selects_surface("mrc-run",protocol::output::Kind::Text,"text")) {
-        let mut text=TextOutput{encoder:mrc_run::text::StreamEncoder::new(request.trace_id,request.request_id.clone(),run_id.clone()),publisher:mrc_run::publication::Publisher::new(&request.output_targets,request.trace_id,"mrc-run",&records.instance_id),delivery:if request.output_mode==protocol::interfaces::turn::OutputMode::Stream{request.result_delivery}else{protocol::output::ResultDelivery::Targets}};
+    if request.output_mode==mrc_wire_provider::turn::OutputMode::Stream || request.output_targets.iter().any(|t|t.selects_surface("mrc-run",protocol::output::Kind::Text,"text")) {
+        let mut text=TextOutput{encoder:mrc_run::text::StreamEncoder::new(request.trace_id,request.request_id.clone(),run_id.clone()),publisher:mrc_run::publication::Publisher::new(&request.output_targets,request.trace_id,"mrc-run",&records.instance_id),delivery:if request.output_mode==mrc_wire_provider::turn::OutputMode::Stream{request.result_delivery}else{protocol::output::ResultDelivery::Targets}};
         Ok(composition::run_with_text(request,run_id,cancel,output,Some(&mut text)).await)
     } else {Ok(composition::run(request,run_id,cancel,output).await)}
 }
@@ -117,7 +117,7 @@ async fn run() -> i32 {
             _=>None,
         };
         if out.cancel_work_stopped && error.code=="cancelled" && let Some(value)=details.as_mut() {
-            value[protocol::interfaces::run::CANCEL_WORK_STOPPED]=serde_json::json!(true);
+            value[mrc_wire_session::run::CANCEL_WORK_STOPPED]=serde_json::json!(true);
         }
         records.causes=out.links.causes.clone();records.dependencies=out.links.dependencies.clone();
         exit=if records.error(error.code.parse().expect("defined wire error code"),error.message,outcome,out.settlement.is_some(),details).is_err()||exit==3{3}else if application_outcome{0}else{1};

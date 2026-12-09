@@ -152,9 +152,32 @@ name = "mrc-output-registration"
 version = "0.1.0"
 dependencies = [
  "mrc-discovery-protocol",
+ "mrc-wire-host",
  "tempfile",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "mrc-wire-host"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "mrc-wire-provider",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-provider"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "zeroize",
 ]
 
 [[package]]

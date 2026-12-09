@@ -242,10 +242,45 @@ dependencies = [
  "mrc-invocation",
  "mrc-output",
  "mrc-reporting",
+ "mrc-wire-broker",
  "serde",
  "serde_json",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "mrc-wire-broker"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "mrc-discovery-protocol",
+ "mrc-wire-host",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-host"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "mrc-wire-provider",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-provider"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "zeroize",
 ]
 
 [[package]]

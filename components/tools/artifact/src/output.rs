@@ -26,7 +26,7 @@ pub fn discovery() -> Value {
         .into_iter()
         .map(|(_, _, config, _)| config)
         .collect();
-    let mut request = protocol::interfaces::tool_artifact::request_schema();
+    let mut request = mrc_wire_artifact::tool_artifact::request_schema();
     request["x-mrc-framing"] =
         json!("one bounded UTF-8 JSON object per LF; duplicate keys rejected; no stream");
     request["x-mrc-lifecycle"] = json!({"default_timeout_seconds":10,"cleanup_seconds":CLEANUP_SECONDS,"delivery_seconds":DELIVERY_SECONDS,

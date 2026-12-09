@@ -1,4 +1,4 @@
-use protocol::interfaces::queue::QueuedSubmission;
+use mrc_wire_host::queue::QueuedSubmission;
 use super::*;
 use serde_json::json;
 use super::tests::{state,request,trace,session};
@@ -200,7 +200,7 @@ pub(super) async fn ready(shared:&Shared,n:u8){
     until(||shared.lock().unwrap().activities[&trace(n).to_string()].mailbox.is_some()).await;
     let mailbox_id=shared.lock().unwrap().activities[&trace(n).to_string()].mailbox.as_ref().unwrap().mailbox_id;
     let owner=shared.lock().unwrap().mailboxes.owner.clone();
-    assert!(matches!(owner.command(trace(n),protocol::interfaces::mailbox::Command::PublishDescription{mailbox_id,instance_id:trace(n),description:protocol::interfaces::mailbox::LiveDescription{response:None,max_response_bytes:None,component:"runtime".into(),interface:"run".into(),version:1,schema:protocol::schemas::generated::<protocol::interfaces::run::RuntimeControl>()}}).unwrap(),protocol::interfaces::mailbox::Reply::Accepted));
+    assert!(matches!(owner.command(trace(n),protocol::interfaces::mailbox::Command::PublishDescription{mailbox_id,instance_id:trace(n),description:protocol::interfaces::mailbox::LiveDescription{response:None,max_response_bytes:None,component:"runtime".into(),interface:"run".into(),version:1,schema:protocol::schemas::generated::<mrc_wire_provider::control::RuntimeControl>()}}).unwrap(),protocol::interfaces::mailbox::Reply::Accepted));
 }
 #[tokio::test]
 async fn owner_settlement_controls_session_release_not_just_process_exit(){
@@ -232,7 +232,7 @@ async fn cancelled_run_keeps_effects_uncertain_and_accepts_another_prompt() {
     let report_path=dir.path().join("cancelled.json");
     let context=mrc_reporting::Reporter::new("mrc-run","test").context(Some(trace(1)),None,None);
     let mut facts=serde_json::Map::new();
-    facts.insert(protocol::interfaces::run::CANCEL_WORK_STOPPED.into(),json!(true));
+    facts.insert(protocol::report::CANCEL_WORK_STOPPED.into(),json!(true));
     let mut report=context.header(protocol::report::Level::Error,protocol::report::Disposition::Terminal,
         "cancelled","Run cancelled",facts).unwrap();
     report.outcome=Some(protocol::message::ErrorOutcome::Failed);

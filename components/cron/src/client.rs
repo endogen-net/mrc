@@ -1,6 +1,8 @@
 //! Bounded, one-shot Unix-socket exchanges; no reconnect/replay.
 use crate::{fresh, native};
-use protocol::{interfaces::{cron::*, host}, validation::Validate};
+use mrc_wire_automation::cron::*;
+use mrc_wire_host::host;
+use protocol::validation::Validate;
 use serde::{Serialize, de::DeserializeOwned};
 use std::{io, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -59,7 +61,7 @@ pub(crate) fn receipt_matches(command:&Command,reply:&Reply)->bool {
 pub(crate) async fn host_call(path:&str, trace:protocol::TraceId, command:host::Command, seconds:u64, writes:bool)->Result<host::Reply,Failure> {
     let request=host::Request{request_id:fresh(),protocol:host::HostProtocol::MrcHost,version:host::VERSION,trace_id:trace,command};
     let operation=match &request.command {
-        host::Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueContainsOrigin{..}}=>"queue_contains_origin",
+        host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueContainsOrigin{..}}=>"queue_contains_origin",
         host::Command::QueueAppend{..}=>"queue_append",
         _=>unreachable!("Cron only queries origin or enqueues"),
     };

@@ -1,6 +1,7 @@
 //! One sequential worker per Flow, supervised as an ordinary Host activity.
 use super::{client,store::Store,*};
-use mrc_discovery_protocol::{interfaces::{host,turn}};
+use mrc_wire_host::host;
+use mrc_wire_provider::turn;
 use serde_json::{Value,json};
 use std::{fs::File,os::{fd::AsRawFd,unix::fs::OpenOptionsExt}};
 
@@ -9,7 +10,7 @@ pub(super) fn worker_lock(config:&Config,id:TraceId)->io::Result<File>{
     let file=std::fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(path)?;
     if unsafe{libc::flock(file.as_raw_fd(),libc::LOCK_EX|libc::LOCK_NB)}!=0{return Err(io::Error::last_os_error());}Ok(file)
 }
-pub(super) fn submission(mut package:mrc_discovery_protocol::interfaces::queue::QueuedSubmission,p:&Plan,actor:&str)->io::Result<mrc_discovery_protocol::interfaces::queue::QueuedSubmission>{
+pub(super) fn submission(mut package:mrc_wire_host::queue::QueuedSubmission,p:&Plan,actor:&str)->io::Result<mrc_wire_host::queue::QueuedSubmission>{
     let original=package.invocation.payload["input"]["prompt"].as_str().ok_or_else(||io::Error::other("step has no prompt"))?;
     let prompt=match p.phase {
         Phase::Prepare=>format!("Prepare supporting material for the task below; do NOT execute it. Work READ ONLY: inspect relevant source, documentation, public contracts and existing examples. Do not edit project files, run commands with effects, change configuration, submit work, or manage services. Return the supportive material in the requested JSON; Flow saves it, so you need not write any file. Include concrete file/declaration/document references, observed facts, ownership boundaries, constraints, useful implementation guidance and focused checks. Separate facts from assumptions; do not expand the original task. This is preparation, not verification or a guarantee of success. Return outcome ready with material, or decision_required with the exact unresolved user decision and gathered references. Do not infer a decision or schedule follow-ups.\n\nOriginal queued task:\n{original}"),
@@ -19,15 +20,15 @@ pub(super) fn submission(mut package:mrc_discovery_protocol::interfaces::queue::
         },
         _=>return Err(io::Error::other("phase does not dispatch interactions")),
     };
-    if prompt.len()>mrc_discovery_protocol::interfaces::submit::MAX_PROMPT{return Err(io::Error::other("Flow prompt exceeds ordinary submission bound"));}
+    if prompt.len()>mrc_wire_session::submit::MAX_PROMPT{return Err(io::Error::other("Flow prompt exceeds ordinary submission bound"));}
     let input=&mut package.invocation.payload["input"];
     input["prompt"]=json!(prompt);
     input["actor"]=json!({"kind":"model","id":actor});
     input.as_object_mut().expect("input").remove("carry_forward");
     // Origin stays structured and the step's explicit selections are otherwise preserved.
-    let phase=if p.phase==Phase::Prepare {mrc_discovery_protocol::interfaces::run::FlowPhase::Preparation}else{mrc_discovery_protocol::interfaces::run::FlowPhase::Implementation};
-    input["submission"]=json!(mrc_discovery_protocol::interfaces::run::SubmissionOrigin{
-        path:mrc_discovery_protocol::interfaces::run::SubmissionPath::Flow{flow_id:p.id,item_id:p.steps[p.index].item_id,phase},
+    let phase=if p.phase==Phase::Prepare {mrc_wire_session::run::FlowPhase::Preparation}else{mrc_wire_session::run::FlowPhase::Implementation};
+    input["submission"]=json!(mrc_wire_session::run::SubmissionOrigin{
+        path:mrc_wire_session::run::SubmissionPath::Flow{flow_id:p.id,item_id:p.steps[p.index].item_id,phase},
         ..Default::default()
     });
     if p.phase==Phase::Prepare {
@@ -83,13 +84,13 @@ pub(super) async fn run(config:&Config,reference:&PlanRef,trace:TraceId,targets:
             if p.blocked.is_some(){break;}
             if p.phase==Phase::Completed{
                 // Receipts are needed only until the owner has committed its progress.
-                client::accepted(config,host::Command::QueueData{command:mrc_discovery_protocol::interfaces::queue::SubmissionCommand::QueueRelease{queue_id:p.queue_id.clone(),owner_id:p.id}}).await?;
+                client::accepted(config,host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRelease{queue_id:p.queue_id.clone(),owner_id:p.id}}).await?;
                 break;
             }
             // A pause waits for already dispatched work, but dispatches nothing else.
             if (p.paused||cancel.is_cancelled())&&p.job.is_none(){break;}
             if p.phase==Phase::CompleteStep {
-                client::accepted(config,host::Command::QueueData{command:mrc_discovery_protocol::interfaces::queue::SubmissionCommand::QueueComplete{queue_id:p.queue_id.clone(),owner_id:p.id,item_id:p.steps[p.index].item_id}}).await?;
+                client::accepted(config,host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueComplete{queue_id:p.queue_id.clone(),owner_id:p.id,item_id:p.steps[p.index].item_id}}).await?;
                 let next=store.update(p.id,|p|{
                     p.finished.push(Finished{item_id:p.steps[p.index].item_id,implementation:p.last_implementation.expect("implemented"),preparation:p.preparation.take().expect("prepared")});
                     p.index+=1;p.last_implementation=None;
@@ -103,7 +104,7 @@ pub(super) async fn run(config:&Config,reference:&PlanRef,trace:TraceId,targets:
                 continue;
             }
             if p.job.is_none(){
-                client::accepted(config,host::Command::QueueData{command:mrc_discovery_protocol::interfaces::queue::SubmissionCommand::QueueActivate{queue_id:p.queue_id.clone(),owner_id:p.id,item_id:p.steps[p.index].item_id}}).await?;
+                client::accepted(config,host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueActivate{queue_id:p.queue_id.clone(),owner_id:p.id,item_id:p.steps[p.index].item_id}}).await?;
                 let package=client::package(config,&p.queue_id,p.steps[p.index].item_id).await?;
                 let package=submission(package,&p,&config.runtime.actor_id)?;
                 let job_trace=fresh();

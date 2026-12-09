@@ -1,5 +1,6 @@
 use mrc_cli::{client,live::{Commands,Delivery}};
-use protocol::interfaces::{host as h,mailbox as m};
+use mrc_wire_host::host as h;
+use protocol::interfaces::mailbox as m;
 use serde_json::json;
 use tokio::{io::{AsyncBufReadExt,AsyncWriteExt,BufReader},net::UnixListener};
 

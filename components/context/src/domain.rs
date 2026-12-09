@@ -1,7 +1,7 @@
 //! Private normalized values, independent of JSON and executable session I/O.
 #[derive(Debug)]
 pub struct Build {
-    pub window: Option<mrc_discovery_protocol::interfaces::context::WindowRequest>,
+    pub window: Option<mrc_wire_context::context::WindowRequest>,
     pub scope: ScopeId,
     pub prompt: String,
     pub additional_instructions: String,
@@ -72,7 +72,7 @@ pub struct HistoryPage {
     pub entries: Vec<HistoryRecord>, pub through: u64, pub next: Option<u64>,
 }
 pub struct SourceSnapshot {
-    pub notes: Vec<mrc_discovery_protocol::interfaces::state::HistoryNote>,
+    pub notes: Vec<mrc_wire_session::state::HistoryNote>,
     pub policies: Vec<PolicyDocument>, pub consolidation: Option<Consolidation>,
     pub history: Vec<HistoryRecord>, pub after: u64, pub through: u64,
     pub bytes: usize,
@@ -84,7 +84,7 @@ pub fn deadline(seconds: u64) -> Option<std::time::Instant> {
 }
 
 impl SourceSnapshot {
-    pub fn raw_after(&self, window:Option<&mrc_discovery_protocol::interfaces::context::WindowRequest>)->u64{
+    pub fn raw_after(&self, window:Option<&mrc_wire_context::context::WindowRequest>)->u64{
         window.map_or(self.after,|w|self.after.max(self.through.saturating_sub(w.recent)))
     }
 }

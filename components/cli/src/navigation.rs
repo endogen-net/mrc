@@ -13,7 +13,7 @@ pub struct LastGoal {
 }
 impl LastGoal {
     fn validate(&self) -> io::Result<()> {
-        protocol::interfaces::goal::Selector::Id { id: self.goal_id.clone() }.validate()
+        mrc_wire_session::goal::Selector::Id { id: self.goal_id.clone() }.validate()
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))
     }
 }

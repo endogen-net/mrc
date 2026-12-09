@@ -1,4 +1,4 @@
-use mrc_discovery_protocol::interfaces::state;
+use mrc_wire_session::state;
 use serde_json::json;
 
 #[test]

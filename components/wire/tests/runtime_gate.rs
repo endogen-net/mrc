@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{interfaces::{execute,runtime_gate as g},codec,validation::Validate};
+use mrc_wire_execute::execute;
+use mrc_discovery_protocol::{interfaces::runtime_gate as g, codec, validation::Validate};
 use serde_json::json;
 #[test]
 fn routes_and_metadata_are_explicit_and_protected(){

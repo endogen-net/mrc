@@ -2,7 +2,7 @@
 
 One-shot, read-only Git tools on the selected execution host. No daemon, index
 service, shell command generation, network operation, or repository mutations.
-Wire owns contracts in `components/wire/src/interfaces/tool_git.rs`; this tool owns fixed
+Wire owns contracts in `components/wire/files/src/tool_git.rs`; this tool owns fixed
 Git argument construction, porcelain decoding and child-process settlement.
 
 ## Tools

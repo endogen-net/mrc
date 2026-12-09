@@ -6,7 +6,7 @@ execution dependency. It is not a durable task queue or a permanently installed
 system daemon.
 
 Run owns the meaning and application timing of steering and reasoning controls in
-[its public contract](../wire/src/interfaces/run.rs). Mailbox accepts opaque JSON
+[its public contract](../wire/session/src/run.rs). Mailbox accepts opaque JSON
 objects; it does not recognize, advertise, approve or execute Run commands.
 
 ## Starting and ownership

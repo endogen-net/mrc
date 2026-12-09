@@ -4,7 +4,7 @@ use serde_json::{Value,json};
 pub struct Call {
     pub gate_id:String,
  pub trace_id:protocol::TraceId,pub binary:AbsolutePath,pub request:Vec<u8>,
- pub correlation:Option<String>,pub operation:protocol::interfaces::goal::Operation,
+ pub correlation:Option<String>,pub operation:mrc_wire_session::goal::Operation,
 }
 impl Call {
  pub fn prepare(trace_id:protocol::TraceId,op:Operation,correlation:Option<String>,targets:&[protocol::output::Target])->Result<Self,Value>{
@@ -23,17 +23,17 @@ impl Call {
   if bytes.len()>MAX_REQUEST{return Err(output::failure("limit","request_limit",false));}bytes.push(b'\n');
   Ok(Self { gate_id,trace_id,binary:AbsolutePath(cfg.runtime_gate.adapter_binary.to_str().expect("validated path").into()),request:bytes,correlation,operation})
  }
- pub fn may_write(&self)->bool{!matches!(self.operation,protocol::interfaces::goal::Operation::GoalList{..}|protocol::interfaces::goal::Operation::GoalGet{..}|protocol::interfaces::goal::Operation::GoalPathList{..}|protocol::interfaces::goal::Operation::GoalPathGet{..})}
+ pub fn may_write(&self)->bool{!matches!(self.operation,mrc_wire_session::goal::Operation::GoalList{..}|mrc_wire_session::goal::Operation::GoalGet{..}|mrc_wire_session::goal::Operation::GoalPathList{..}|mrc_wire_session::goal::Operation::GoalPathGet{..})}
  pub fn validate(&self,bytes:&[u8])->Result<Value, protocol::codec::DecodeError>{
   if bytes.last()!=Some(&b'\n') || bytes[..bytes.len()-1].contains(&b'\n'){return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("goal product does not match required framing, correlation, operation or receipt")));}
   let product:protocol::component::Product<Value>=protocol::codec::decode_detailed(bytes,MAX_RESPONSE+1)?;
   if product.trace_id!=self.trace_id||product.request_id!=self.correlation{return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("goal product does not match required framing, correlation, operation or receipt")));}
-  protocol::interfaces::goal::validate_result(&self.operation,&product.result).map_err(protocol::codec::DecodeError::Validation)?;
-  use protocol::interfaces::goal::{Operation as G,Selector};
+  mrc_wire_session::goal::validate_result(&self.operation,&product.result).map_err(protocol::codec::DecodeError::Validation)?;
+  use mrc_wire_session::goal::{Operation as G,Selector};
   // Definition writes may rename a Goal selected by name. Validate the saved
   // definition against the replacement, not against that old selector name.
   if let G::GoalCreate{definition}|G::GoalUpdate{definition,..}=&self.operation {
-   let result:protocol::interfaces::goal::GoalResult=serde_json::from_value(product.result.clone()).map_err(protocol::codec::DecodeError::Shape)?;
+   let result:mrc_wire_session::goal::GoalResult=serde_json::from_value(product.result.clone()).map_err(protocol::codec::DecodeError::Shape)?;
    let revision_matches=match &self.operation {
     G::GoalCreate{..}=>result.goal.revision==0 && result.goal.active,
     G::GoalUpdate{goal,expected_revision,..}=>{
@@ -62,7 +62,7 @@ impl Call {
    if product.result["goal"]["name"].as_str()!=Some(name) {return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("goal product does not match required framing, correlation, operation or receipt")));}
   }
   if let G::GoalPathAdd{definition,..}|G::GoalPathUpdate{definition,..}=&self.operation{
-   let result:protocol::interfaces::goal::PathResult=serde_json::from_value(product.result.clone()).map_err(protocol::codec::DecodeError::Shape)?;
+   let result:mrc_wire_session::goal::PathResult=serde_json::from_value(product.result.clone()).map_err(protocol::codec::DecodeError::Shape)?;
    if serde_json::to_value(result.entry.definition).unwrap()!=serde_json::to_value(definition).unwrap(){return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("goal product does not match required framing, correlation, operation or receipt")));}
   }
   Ok(output::completed(product.result))

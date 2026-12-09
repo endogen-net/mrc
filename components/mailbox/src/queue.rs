@@ -1,4 +1,4 @@
-use protocol::{TraceId,interfaces::mailbox::*};
+use protocol::{TraceId, interfaces::mailbox::*};
 
 struct Submission {
  message:Message,
@@ -122,7 +122,7 @@ impl Queue {
   }
  }
  #[test] fn release_only_completed_exact_replies_reclaims_capacity_without_closing_instance(){
-  let d=protocol::interfaces::wizard_live::description();let mut queue=Queue::new("wizard".into());
+  let d=mrc_wire_entry::wizard_live::description();let mut queue=Queue::new("wizard".into());
   let outcome=LiveOutcome::Result{value:serde_json::json!({"type":"queued"})};
   for n in 1..=100 {
    let correlation=LiveCorrelation{mailbox_id:Reference{service_id:id(99),allocation:1.try_into().unwrap()},instance_id:id(0),submission_id:id(n),interface:d.interface.clone(),version:d.version,operation:"submit".into()};

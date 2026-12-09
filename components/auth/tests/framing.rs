@@ -31,11 +31,11 @@ fn newline_starts_operation_without_eof_and_no_second_request_is_processed() {
     assert!(output.status.success());
     assert_eq!(output.stdout.iter().filter(|b| **b == b'\n').count(), 1);
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()["result"]["accounts"], json!([]));
-    let product: mrc_discovery_protocol::interfaces::auth::MachineProduct =
+    let product: mrc_wire_provider::auth::MachineProduct =
         mrc_discovery_protocol::codec::decode(&output.stdout,
-            mrc_discovery_protocol::interfaces::auth::MAX_RESPONSE_BYTES).unwrap();
+            mrc_wire_provider::auth::MAX_RESPONSE_BYTES).unwrap();
     assert!(matches!(product.0.result,
-        mrc_discovery_protocol::interfaces::auth::MachineResult::Status(_)));
+        mrc_wire_provider::auth::MachineResult::Status(_)));
     assert!(directory.is_dir());
 }
 #[test]

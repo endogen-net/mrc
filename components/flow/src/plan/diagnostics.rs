@@ -14,7 +14,8 @@ pub(super) fn emit(publisher:&mrc_output::Publisher,p:&Plan,worker:TraceId,event
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mrc_discovery_protocol::{interfaces::host,output::{Record,Target}};
+    use mrc_wire_host::host;
+    use mrc_discovery_protocol::output::{Record,Target};
     use serde_json::json;
     use std::io::{BufRead,BufReader};
     use tokio::io::{AsyncBufReadExt,AsyncWriteExt};
@@ -46,8 +47,8 @@ mod tests {
                 let (stream,_)=listener.accept().await.unwrap();let mut reader=tokio::io::BufReader::new(stream);
                 let mut line=String::new();reader.read_line(&mut line).await.unwrap();
                 let request:host::Request=serde_json::from_str(&line).unwrap();
-                assert!(if release {matches!(request.command,host::Command::QueueData{command:mrc_discovery_protocol::interfaces::queue::SubmissionCommand::QueueRelease{..}})}else{matches!(request.command,host::Command::QueueData{command:mrc_discovery_protocol::interfaces::queue::SubmissionCommand::QueueComplete{..}})});
-                let reply=if release&&cleanup_failed {host::Reply::Error{code:mrc_discovery_protocol::message::ErrorCode::Conflict,uncertain:false}}else{host::Reply::QueueData{result:mrc_discovery_protocol::interfaces::queue::SubmissionResult::Accepted{queue_id:"queue".into()}}};
+                assert!(if release {matches!(request.command,host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRelease{..}})}else{matches!(request.command,host::Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueComplete{..}})});
+                let reply=if release&&cleanup_failed {host::Reply::Error{code:mrc_discovery_protocol::message::ErrorCode::Conflict,uncertain:false}}else{host::Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Accepted{queue_id:"queue".into()}}};
                 let response=host::Response{protocol:host::HostProtocol::MrcHost,version:host::VERSION,request_id:request.request_id,trace_id:request.trace_id,report_id:if release&&cleanup_failed{Some(fresh().to_string())}else{None},reply};
                 let mut bytes=serde_json::to_vec(&response).unwrap();bytes.push(b'\n');reader.get_mut().write_all(&bytes).await.unwrap();
               }

@@ -2,7 +2,8 @@
 //! operation names or command allowlist belong here. Aliases construct payloads
 //! from the owner's public contract before calling this adapter.
 use crate::{client, failure::Failure};
-use protocol::{TraceId, interfaces::host::{Command, Reply}};
+use protocol::TraceId;
+use mrc_wire_host::host::{Command, Reply};
 use serde_json::Value;
 use std::path::Path;
 #[path="live_outcomes.rs"] mod outcomes;

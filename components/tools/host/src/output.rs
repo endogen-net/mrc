@@ -36,7 +36,7 @@ pub fn discovery() -> Value {
         "max_input_bytes":MAX_REQUEST,"max_output_bytes":MAX_RESPONSE,"request":request,
         "configuration":{"anyOf":configs},"configuration_location":"config","response":response_schema(),"execution":crate::records::metadata()}]});
     if crate::CLIENT {
-        use protocol::interfaces::queue;
+        use mrc_wire_host::queue;
         discovery["contracts"].as_array_mut().expect("contracts").push(json!({
             "owner":"queue","id":queue::SUBMISSION_INTERFACE,"version":1,"invocation":["invoke"],"transport":"json-lines",
             "max_input_bytes":MAX_REQUEST,"max_output_bytes":MAX_RESPONSE,

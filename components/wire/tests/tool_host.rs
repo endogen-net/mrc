@@ -1,10 +1,12 @@
 use mrc_discovery_protocol as protocol;
-use protocol::interfaces::tool_host::{Request, MAX_REQUEST};
+use mrc_wire_management::tool_host::{Request, MAX_REQUEST};
 use serde_json::{json, Value};
 const TRACE: &str = "12345678-1234-4234-8234-123456789abc";
 #[test]
 fn inspection_requires_a_valid_explicit_target_snapshot() {
-    use protocol::{interfaces::{host, tool_host::ActivityResult}, validation::Validate};
+    use mrc_wire_host::host;
+    use mrc_wire_management::tool_host::ActivityResult;
+    use protocol::validation::Validate;
     let raw = json!({"type":"activity","activity":{"invocation_id":TRACE,"session_id":"g","state":"running","result":null},"output_targets":[]});
     serde_json::from_value::<ActivityResult>(raw.clone()).unwrap().validate().unwrap();
     let mut host_reply=raw.clone();host_reply["queued"]=json!(false);host_reply["execution"]=json!({"unit_id":TRACE,"coordinator":false,"order":1});
@@ -18,7 +20,9 @@ fn inspection_requires_a_valid_explicit_target_snapshot() {
 }
 #[test]
 fn session_execution_matches_the_host_and_rejects_cross_session_activity() {
-    use protocol::{interfaces::{host, tool_host::ActivityResult}, validation::Validate};
+    use mrc_wire_host::host;
+    use mrc_wire_management::tool_host::ActivityResult;
+    use protocol::validation::Validate;
     let mut result = json!({"type":"session_execution","session_id":"s","unit_id":TRACE,"control_target":TRACE,
         "interactions":[{"invocation_id":TRACE,"session_id":"s","state":"running","result":null}]});
     Request::parse(request("host_session_execution", json!({"session_id":"s"})), false).unwrap();

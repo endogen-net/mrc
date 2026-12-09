@@ -1,5 +1,5 @@
 use crate::{contract::Work,error::Error};
-use mrc_discovery_protocol::interfaces::queue_handoff::{Command,Reply};
+use mrc_wire_host::queue_handoff::{Command,Reply};
 use mrc_queue::submissions::Store;
 use std::{io,path::Path,sync::atomic::Ordering};
 use serde_json::Value;

@@ -1,4 +1,7 @@
-use mrc_discovery_protocol::{codec, interfaces::{context,execute,run}, validation::Validate};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_context::context;
+use mrc_wire_execute::execute;
+use mrc_wire_session::run;
 use serde_json::{Value,json};
 fn decode<T:serde::de::DeserializeOwned+Validate>(result:&Value)->bool {
  codec::decode::<T>(&serde_json::to_vec(&json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"result":result})).unwrap(), 4096).is_ok()

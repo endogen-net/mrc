@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{interfaces::handoff::Origin, validation::Validate};
+use mrc_wire_entry::handoff::Origin;
+use mrc_discovery_protocol::validation::Validate;
 use serde_json::{json, Value};
 
 // The nonempty Setup config emitted by mrc-cli's Options::setup_config.

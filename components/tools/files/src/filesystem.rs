@@ -1,6 +1,7 @@
 //! Reads and optimistic mutations. Atomic publication is per file, not a transaction.
 use crate::error::{check, Error, Result};
-use protocol::{interfaces::tool_files::*, message::ErrorCode as Code};
+use mrc_wire_files::tool_files::*;
+use protocol::message::ErrorCode as Code;
 use sha2::{Digest, Sha256};
 use std::{fs::{self, File, Metadata, OpenOptions, Permissions}, io::{Read, Write},
     os::{fd::IntoRawFd, unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt}}, path::{Path, PathBuf}};

@@ -1,10 +1,7 @@
 //! Opt-in pipe facts; transport and bounded best-effort delivery remain Output-owned.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use mrc_discovery_protocol::{
-    TraceId,
-    interfaces::tool_exec::{Encoding, PipeStream, ShellOutput, ShellOutputMode},
-    output::{Kind, Target},
-};
+use mrc_discovery_protocol::{TraceId, output::{Kind, Target}};
+use mrc_wire_shell::tool_exec::{Encoding, PipeStream, ShellOutput, ShellOutputMode};
 use std::sync::Arc;
 
 const INITIAL_PORTIONS: usize = 3;

@@ -17,7 +17,7 @@ impl Records {
     }
     pub fn publish(&self,kind:protocol::output::Kind,value:&impl serde::Serialize){if let Some(p)=&self.publisher{p.emit(kind,value);}}
     pub fn deliver_product(&self,bytes:&[u8])->io::Result<()>{
-        if let Ok(mut value)=serde_json::from_slice::<Value>(bytes){protocol::interfaces::turn::readable_product(&mut value);self.publish(protocol::output::Kind::Result,&value);}
+        if let Ok(mut value)=serde_json::from_slice::<Value>(bytes){mrc_wire_provider::turn::readable_product(&mut value);self.publish(protocol::output::Kind::Result,&value);}
         if self.result_delivery==protocol::output::ResultDelivery::Stdout{deliver(1,bytes)}else{Ok(())}
     }
     pub fn error(&mut self,code:ErrorCode,message:&str,outcome:ErrorOutcome,uncertain:bool,details:Option<Value>)->io::Result<()>{

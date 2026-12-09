@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{codec, interfaces::turn::{Call, Message, ResultData, ToolDefinition}, validation::Validate};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_provider::turn::{Call, Message, ResultData, ToolDefinition};
 use serde_json::json;
 
 #[test]
@@ -46,7 +47,7 @@ fn settings_value() -> serde_json::Value {
 }
 #[test]
 fn settings_round_trip_all_optional_selections_without_provider_checks() {
-    use mrc_discovery_protocol::interfaces::turn::Settings;
+    use mrc_wire_provider::turn::Settings;
     for choice in [json!("auto"), json!("none"), json!("required"),
         json!({"function":"exec"}), json!({"allowed":{"mode":"required","tools":["exec"]}})] {
         let mut value = settings_value();value["parallel_tool_calls"]=json!(true);
@@ -60,7 +61,7 @@ fn settings_round_trip_all_optional_selections_without_provider_checks() {
 }
 #[test]
 fn settings_reject_invalid_shapes_without_inventing_defaults() {
-    use mrc_discovery_protocol::interfaces::turn::Settings;
+    use mrc_wire_provider::turn::Settings;
     for patch in [json!({"model":""}), json!({"reasoning_effort":"unknown"}),
         json!({"max_output_tokens":0}), json!({"max_output_tokens":-1}),
         json!({"tool_choice":{"function":"bad-name"}}),
@@ -82,7 +83,7 @@ fn settings_reject_invalid_shapes_without_inventing_defaults() {
 }
 #[test]
 fn named_tool_selections_use_the_same_supplied_definition_check() {
-    use mrc_discovery_protocol::interfaces::turn::{Settings, validate_tool_selection};
+    use mrc_wire_provider::turn::{Settings, validate_tool_selection};
     let tools = vec![ToolDefinition { name:"exec".into(), description:"Execute".into(), parameters:json!({"type":"object"}) }];
     for (choice, valid) in [(json!({"function":"exec"}), true),
         (json!({"function":"missing"}), false),
@@ -94,7 +95,7 @@ fn named_tool_selections_use_the_same_supplied_definition_check() {
 }
 #[test]
 fn entry_shapes_preserve_opaque_continuation_and_null_tool_output() {
-    use mrc_discovery_protocol::interfaces::turn::Entry;
+    use mrc_wire_provider::turn::Entry;
     for value in [json!({"type":"message","message":{"role":"developer","content":""}}),
         json!({"type":"continuation","continuation":{"opaque":[1,2,3]}}),
         json!({"type":"tool_result","id":"c","output":null})] {
@@ -111,7 +112,7 @@ fn entry_shapes_preserve_opaque_continuation_and_null_tool_output() {
 
 #[test]
 fn invocation_defaults_and_shape_are_shared_without_authenticating_credentials() {
-    use mrc_discovery_protocol::interfaces::turn::Request;
+    use mrc_wire_provider::turn::Request;
     let base = json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"turn",
         "input":{"context":[{"type":"message","message":{"role":"user","content":""}}]},
         "config":{"credentials":{"access_token":"fixture","expires_at":0},
@@ -134,7 +135,7 @@ fn invocation_defaults_and_shape_are_shared_without_authenticating_credentials()
 
 #[test]
 fn product_preserves_partial_evidence_and_rejects_false_completion() {
-    use mrc_discovery_protocol::interfaces::turn::Product;
+    use mrc_wire_provider::turn::Product;
     for result in [json!({"result_complete":false,"provider_error":{"opaque":"evidence"},"provider_events":[{"type":"unknown"}]}),
         json!({"result_complete":false,"turn":{"provider_completed":true}}),
         json!({"result_complete":true,"turn":{"text":"ok","calls":[],"continuation":{"opaque":true}}})] {
@@ -153,7 +154,7 @@ fn product_preserves_partial_evidence_and_rejects_false_completion() {
 
 #[test]
 fn output_schema_is_optional_and_opaque_to_protocol_validation() {
-    use mrc_discovery_protocol::interfaces::turn::Settings;
+    use mrc_wire_provider::turn::Settings;
     let mut value = json!({"model":"fixture","instructions":"unchanged","reasoning_effort":"none",
         "reasoning_summary":"none","reasoning_context":"current_turn"});
     let settings: Settings = codec::decode(&serde_json::to_vec(&value).unwrap(), 4096).unwrap();

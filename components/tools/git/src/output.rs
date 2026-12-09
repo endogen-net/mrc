@@ -1,4 +1,4 @@
-use protocol::interfaces::tool_git::*;
+use mrc_wire_files::tool_git::*;
 use serde_json::{Value, json};
 pub fn discovery() -> Value {
     let contracts: Vec<_> = std::iter::once("describe_tools").chain(NAMES).map(|name| json!({

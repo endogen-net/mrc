@@ -34,7 +34,7 @@ impl Validate for Routes {
         for (id,path) in &self.gate_sockets {if !target(id){return Err(Invalid("invalid target"));} socket(path)?;} Ok(())
     }
 }
-pub(crate) fn validate_timeout(seconds: Option<u64>) -> Result<(), Invalid> {
+pub fn validate_timeout(seconds: Option<u64>) -> Result<(), Invalid> {
     if let Some(seconds) = seconds {
         if seconds == 0 || std::time::Instant::now().checked_add(std::time::Duration::from_secs(seconds)).is_none() {
             return Err(Invalid("Gate timeout must be positive and representable"));

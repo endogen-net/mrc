@@ -44,7 +44,7 @@ fn legacy_state_export_is_read_only_and_is_not_a_queue_import() {
  assert_eq!(f.queue("database_import",json!({"queues":a["queues"]}))["code"],"invalid_request");
  assert_eq!(f.queue("database_import",json!({"queues":pending(&a["queues"])}))["code"],"invalid_request");
  assert_eq!(f.queue("database_import",json!({"queues":pending(&z["queues"])}))["code"],"invalid_request");
- let snapshot:mrc_discovery_protocol::interfaces::queue::Snapshot=serde_json::from_value(a["queues"][0].clone()).unwrap();snapshot.validate().unwrap();
+ let snapshot:mrc_wire_host::queue::Snapshot=serde_json::from_value(a["queues"][0].clone()).unwrap();snapshot.validate().unwrap();
  assert!(snapshot.paused);assert_eq!(snapshot.items.len(),3);assert_eq!(snapshot.items[0].status,"completed");assert_eq!(snapshot.items[1].status,"claimed");
  assert_eq!(f.queue("read",json!({"goal":"a","limit":100}))["code"],"invalid_request");
  assert_eq!(f.queue("queue_collections",json!({"queue_ids":["a"]}))["code"],"not_found");

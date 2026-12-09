@@ -264,7 +264,7 @@ fn accumulated_evidence_can_exceed_transport_bound_and_still_settle() {
     // The public small append must not serialize it as a response or cap its storage.
     let sql=rusqlite::Connection::open(&db).unwrap();
     sql.execute("UPDATE scoped_interactions SET evidence_json=json_array(json_object('source','artifact','data',printf('%.*c',?1,'x'))) WHERE id=?2",
-        rusqlite::params![mrc_discovery_protocol::interfaces::state::MAX_RESPONSE as i64,&id]).unwrap();
+        rusqlite::params![mrc_wire_session::state::MAX_RESPONSE as i64,&id]).unwrap();
     drop(sql);
     let finish=json!({"op":"interaction_append","interaction_id":id,"expected_conversation_count":0,"expected_evidence_count":1,"conversation":[],"evidence":[{"source":"turn","data":{"new":true}}],"completion":{"outcome":"failed","response":{"reason":"fixture"}}});
     let result=invoke(&db,vec![finish]);

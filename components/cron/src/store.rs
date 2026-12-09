@@ -1,6 +1,7 @@
 //! Daemon-owned current-format entry storage. No execution state is persisted.
 use crate::native;
-use protocol::{interfaces::cron::*, validation::Validate};
+use mrc_wire_automation::cron::*;
+use protocol::validation::Validate;
 use mrc_reporting::sqlite::{Connection,OptionalExtension};
 use rusqlite::params;
 use std::{io, path::Path, fs::{File,OpenOptions}, os::{fd::AsRawFd,unix::fs::{OpenOptionsExt,MetadataExt}}};

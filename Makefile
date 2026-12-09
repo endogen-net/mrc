@@ -19,7 +19,8 @@ ifeq ($(filter $(ALL),0 1),)
 $(error ALL must be 0 or 1)
 endif
 
-COMPONENTS := terminal-ui bubblepicker scratch wire reporting invocation error output output-registration auth state goal policy understanding artifact turn tools/exec tools/files tools/git tools/code tools/artifact tools/understanding execute runtime-gate tools/host tools/runtime tools/broker tools/goal tools/state tools/error tools/setup queue tools/queue context run mailbox host broker setup submit consolidate cli cron flow gateway wizard
+# Cargo builds the required Wire crates through each consumer. The Wire workspace also includes test-only dependencies.
+COMPONENTS := terminal-ui bubblepicker scratch reporting invocation error output output-registration auth state goal policy understanding artifact turn tools/exec tools/files tools/git tools/code tools/artifact tools/understanding execute runtime-gate tools/host tools/runtime tools/broker tools/goal tools/state tools/error tools/setup queue tools/queue context run mailbox host broker setup submit consolidate cli cron flow gateway wizard
 CARGO_FLAGS := --locked $(if $(filter release,$(PROFILE)),--release)
 BINARIES := mrc-error mrc-observe mrc-auth mrc-state mrc-goal \
  mrc-policy mrc-understanding mrc-artifact mrc-turn mrc-execute \

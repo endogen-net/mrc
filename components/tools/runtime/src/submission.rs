@@ -1,10 +1,11 @@
 //! Ordinary unresolved model-submission composition, shared by runtime and cron clients.
-use protocol::interfaces::{tool_runtime::{ClientConfig, SubmitInput}, submit};
+use mrc_wire_routing::tool_runtime::{ClientConfig, SubmitInput};
+use mrc_wire_session::submit;
 use serde_json::{Value, json};
 fn actor(config:&ClientConfig, id:&str)->Value {
     match config.actor_kind {
-        protocol::interfaces::tool_runtime::ActorKind::User=>json!({"kind":"user"}),
-        protocol::interfaces::tool_runtime::ActorKind::Model=>json!({"kind":"model","id":id}),
+        mrc_wire_routing::tool_runtime::ActorKind::User=>json!({"kind":"user"}),
+        mrc_wire_routing::tool_runtime::ActorKind::Model=>json!({"kind":"model","id":id}),
     }
 }
 fn submission_config(config: &ClientConfig) -> Value {
@@ -18,7 +19,7 @@ fn submission_config(config: &ClientConfig) -> Value {
 pub fn compose_submission(config: &ClientConfig, input: &SubmitInput, invocation_id: protocol::TraceId) -> Result<Value, protocol::codec::DecodeError> {
     compose_submission_as(config, input, invocation_id, &config.actor_id)
 }
-pub(crate) fn compose_goal_submission(config:&ClientConfig,input:&SubmitInput,goal:&protocol::interfaces::goal::Selector,invocation_id:protocol::TraceId)->Result<Value,protocol::codec::DecodeError>{
+pub(crate) fn compose_goal_submission(config:&ClientConfig,input:&SubmitInput,goal:&mrc_wire_session::goal::Selector,invocation_id:protocol::TraceId)->Result<Value,protocol::codec::DecodeError>{
     let binding=config.goals.as_ref().expect("configured Goal endpoint");
     let mut payload=compose_submission(config,input,invocation_id)?;
     payload["input"]["selection"]=json!({"type":"goal","endpoint":binding.endpoint,"config":binding.config,"goal":goal,"expected_revision":null});
@@ -50,7 +51,7 @@ pub fn compose_submission_as(config: &ClientConfig, input: &SubmitInput, invocat
 /// settings and the runtime profile are resolved by Submit at Host dispatch.
 pub(crate) fn compose_goal_consolidation(
     config: &ClientConfig,
-    goal: &protocol::interfaces::goal::Selector,
+    goal: &mrc_wire_session::goal::Selector,
     invocation_id: protocol::TraceId,
 ) -> Result<Value, protocol::codec::DecodeError> {
     let binding = config.goals.as_ref().expect("validated Goal binding");
@@ -82,7 +83,7 @@ mod tests {
     fn consolidation_is_dedicated_goal_submit_with_model_provenance() {
         let config=config();
         let id="12345678-1234-4234-8234-123456789abc".parse().unwrap();
-        let selector=protocol::interfaces::goal::Selector::Id{id:"goal-id".into()};
+        let selector=mrc_wire_session::goal::Selector::Id{id:"goal-id".into()};
         let payload=compose_goal_consolidation(&config,&selector,id).unwrap();
         assert_eq!(payload["operation"],"consolidate");
         assert_eq!(payload["trace_id"],json!(id));
@@ -100,25 +101,25 @@ mod tests {
     #[test]
     fn interactive_client_uses_native_user_actor_without_model_id() {
         let mut config=config();
-        config.actor_kind=protocol::interfaces::tool_runtime::ActorKind::User;
+        config.actor_kind=mrc_wire_routing::tool_runtime::ActorKind::User;
         let id="12345678-1234-4234-8234-123456789abc".parse().unwrap();
-        let selector=protocol::interfaces::goal::Selector::Id{id:"goal-id".into()};
+        let selector=mrc_wire_session::goal::Selector::Id{id:"goal-id".into()};
         let consolidate=compose_goal_consolidation(&config,&selector,id).unwrap();
         assert_eq!(consolidate["input"]["actor"],json!({"kind":"user"}));
-        let _:protocol::interfaces::state::Actor=serde_json::from_value(consolidate["input"]["actor"].clone()).unwrap();
+        let _:mrc_wire_session::state::Actor=serde_json::from_value(consolidate["input"]["actor"].clone()).unwrap();
         let input=SubmitInput{prompt:"hello".into(),runtime:None,session_id:Some("session".into()),scope_id:None};
         let run=compose_goal_submission(&config,&input,&selector,id).unwrap();
         assert_eq!(run["input"]["actor"],json!({"kind":"user"}));
         let request=json!({"protocol":"mrc-component","version":1,"trace_id":id,"operation":"runtime_consolidate_goal","input":{"goal":{"id":"goal-id"}},"config":config});
-        assert!(protocol::interfaces::tool_runtime::Request::parse(request.clone(),true).is_ok());
+        assert!(mrc_wire_routing::tool_runtime::Request::parse(request.clone(),true).is_ok());
         let mut model=request;model["config"]=json!({"runtime":config,"runtime_gate":{"adapter_binary":"/bin/invoke","socket_path":"/tmp/gate.sock"}});
-        assert!(protocol::interfaces::tool_runtime::Request::parse(model,false).is_err());
+        assert!(mrc_wire_routing::tool_runtime::Request::parse(model,false).is_err());
     }
     #[test]
     fn ordinary_goal_submission_still_has_run_semantics() {
         let config=config();
         let id="12345678-1234-4234-8234-123456789abc".parse().unwrap();
-        let selector=protocol::interfaces::goal::Selector::Id{id:"goal-id".into()};
+        let selector=mrc_wire_session::goal::Selector::Id{id:"goal-id".into()};
         let input=SubmitInput{prompt:"next task".into(),runtime:None,session_id:Some("goal-session".into()),scope_id:None};
         let payload=compose_goal_submission(&config,&input,&selector,id).unwrap();
         assert_eq!(payload["operation"],"run");

@@ -1,7 +1,7 @@
 use crate::error::Result;
 use serde::{Serialize,Deserialize};
-pub use mrc_discovery_protocol::interfaces::artifact::{PathValue,Encoded};
-pub fn validate_relative(bytes:&[u8])->Result<()> { mrc_discovery_protocol::interfaces::artifact::validate_relative(bytes).map_err(Into::into) }
+pub use mrc_wire_artifact::artifact::{PathValue,Encoded};
+pub fn validate_relative(bytes:&[u8])->Result<()> { mrc_wire_artifact::artifact::validate_relative(bytes).map_err(Into::into) }
 /// Validated artifact-relative Unix bytes, not a wire path representation.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]

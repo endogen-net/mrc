@@ -1,10 +1,7 @@
 //! Client preparation of Broker-owned producer addresses. No tunnel lifecycle here.
 use crate::adapter::Failure;
-use protocol::{
-    interfaces::{broker, ssh},
-    output::Target,
-    validation::Validate,
-};
+use mrc_wire_broker::broker;
+use protocol::{interfaces::ssh, output::Target, validation::Validate};
 use std::{collections::BTreeMap, path::Path};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},

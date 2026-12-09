@@ -36,10 +36,10 @@ pub async fn run_with_text(
         Err(failure)=>Err(failure),
     };
     if admission.is_ok() {
-        publisher.emit_surface(protocol::output::Kind::Lifecycle,"interaction.admitted",&protocol::interfaces::run::InteractionAdmitted{turn_number:request.turn_number,output_format:output_format.clone()});
+        publisher.emit_surface(protocol::output::Kind::Lifecycle,"interaction.admitted",&mrc_wire_session::run::InteractionAdmitted{turn_number:request.turn_number,output_format:output_format.clone()});
     }
     let user_input=request.items.iter().filter_map(|entry|match entry {
-        crate::core_contract::Entry::Message(message) if matches!(message.role,protocol::interfaces::turn::Role::User)=>Some(message.clone()),
+        crate::core_contract::Entry::Message(message) if matches!(message.role,mrc_wire_provider::turn::Role::User)=>Some(message.clone()),
         _=>None,
     }).collect();
     let mut history = request.history;
@@ -106,10 +106,10 @@ pub async fn run_with_text(
     if let Err(f)=steering.close().await {summary=summary.stop(f);}
     let cancelled_work_stopped=summary.error_details.as_ref().is_some_and(|d|matches!(d.stage,"paused"|"before_dispatch")) || provider.cancelled_turn_stopped || host.cancelled_execution_stopped;
     let (artifacts,execution_responses)=host.into_parts();
-    let carry_forward=if request.return_context && summary.status=="final" {Some(::protocol::interfaces::run::CarryForward{complete:true,history:to_turn_context(&history)})}else{None};
+    let carry_forward=if request.return_context && summary.status=="final" {Some(::mrc_wire_session::run::CarryForward{complete:true,history:to_turn_context(&history)})}else{None};
     let model_responses=provider.into_responses();
     let links=summary.links.clone();
-    let evidence=request.include_evidence.then(||protocol::interfaces::run::Evidence {
+    let evidence=request.include_evidence.then(||mrc_wire_session::run::Evidence {
         interaction_items: to_turn_context(&history[supplied_history_count..]),
         supplied_history_count,
         supplied_items_count,

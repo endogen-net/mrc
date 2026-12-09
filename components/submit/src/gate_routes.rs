@@ -1,7 +1,8 @@
 //! Resolve callback connectivity before transferring ownership to Run.
 //! Gate owns allocation/lifetime. Execute supplies protected per-tool bindings.
 use crate::adapter::Failure;
-use protocol::{interfaces::{runtime_gate as gate, submit::RuntimeExecutionConfig}, validation::Validate};
+use protocol::{interfaces::runtime_gate as gate, validation::Validate};
+use mrc_wire_session::submit::RuntimeExecutionConfig;
 use tokio::{io::{AsyncReadExt,AsyncBufReadExt,AsyncWriteExt,BufReader},net::UnixStream};
 use tokio_util::sync::CancellationToken;
 
@@ -80,7 +81,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     fn execution()->RuntimeExecutionConfig {
-        serde_json::from_value::<protocol::interfaces::submit::RuntimeDefinition>(serde_json::from_str(include_str!("../../setup/examples/runtime.json")).unwrap()).unwrap().execution
+        serde_json::from_value::<mrc_wire_session::submit::RuntimeDefinition>(serde_json::from_str(include_str!("../../setup/examples/runtime.json")).unwrap()).unwrap().execution
     }
     #[tokio::test]
     async fn no_gate_needs_no_control_and_precancel_does_not_provision() {

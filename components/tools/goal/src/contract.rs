@@ -1,1 +1,1 @@
-pub use protocol::interfaces::tool_goal::*;
+pub use mrc_wire_management::tool_goal::*;

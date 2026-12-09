@@ -262,7 +262,7 @@ Error reporting and retention: [common architecture](../../../docs/error-archite
 
 
 The existing `mrc-host-client` also advertises explicitly exposed native Host
-service commands projected from `components/wire/src/interfaces/host.rs`, including named
+service commands projected from `components/wire/host/src/host.rs`, including named
 Queue collection operations. Internal presence/admission/child/reservation and
 recording-recovery paths remain restricted to their existing composers. Native
 results are correlated Host public replies. This does not expand model-tool

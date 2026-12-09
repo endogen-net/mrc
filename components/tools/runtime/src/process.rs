@@ -102,7 +102,7 @@ pub fn invoke(call: Call, cancelled:impl Fn()->bool) -> Value {
     call.preserve_recovery(&mut result);
     result
 }
-pub async fn queue(call:&Call,config:&ClientConfig,action:protocol::interfaces::submit_queue::Action,cancelled:impl Fn()->bool)->Value{
+pub async fn queue(call:&Call,config:&ClientConfig,action:mrc_wire_routing::submit_queue::Action,cancelled:impl Fn()->bool)->Value{
  let Operation::Queue(input,_) = &call.operation else{unreachable!()};
  let id=mrc_reporting::fresh_id();
  let request=serde_json::json!({"protocol":"mrc-component","version":1,"trace_id":call.trace_id,"request_id":id,"operation":"queue","input":{"queue_id":input.queue_id(),"action":action},"config":{"host_socket_path":config.host_socket_path,"timeout_seconds":config.timeout_seconds}});
@@ -110,7 +110,7 @@ pub async fn queue(call:&Call,config:&ClientConfig,action:protocol::interfaces::
  let adapter=crate::dependency::GateCall{id,binary:config.submit_endpoint.command.display().to_string(),request:bytes};
  invoke_inner(call,Some((&adapter,&config.submit_endpoint)),&cancelled).await
 }
-pub async fn goal_get(call:&Call,config:&ClientConfig,goal:&protocol::interfaces::goal::Selector,cancelled:impl Fn()->bool)->Value{
+pub async fn goal_get(call:&Call,config:&ClientConfig,goal:&mrc_wire_session::goal::Selector,cancelled:impl Fn()->bool)->Value{
  let Some(binding)=&config.goals else{return output::failure("rejected","runtime_tool_not_configured",false);};
  let id=mrc_reporting::fresh_id();
  let request=serde_json::json!({"protocol":"mrc-component","version":1,"trace_id":call.trace_id,"request_id":id,"operation":"goal_get","input":{"goal":goal},"config":binding.config});
@@ -125,7 +125,7 @@ async fn invoke_inner(call: &Call,submit:Option<(&crate::dependency::GateCall,&p
     let adapter = submit.map(|(a,_)|a).unwrap_or_else(||call.gate.as_ref().expect("tool-owned Gate call"));
     let reading_goal=submit.is_some()&&matches!(&call.operation,Operation::SubmitGoal(..)|Operation::ConsolidateGoal(..));
     let component=if reading_goal{"mrc-goal"}else if submit.is_some(){"mrc-submit"}else{"mrc-runtime-invoke"};
-    let max_response=if reading_goal{protocol::interfaces::goal::MAX_RESPONSE+1}else if submit.is_some(){protocol::interfaces::host::MAX_RESPONSE+1}else{protocol::interfaces::runtime_gate::REPLY_BYTES};
+    let max_response=if reading_goal{mrc_wire_session::goal::MAX_RESPONSE+1}else if submit.is_some(){mrc_wire_host::host::MAX_RESPONSE+1}else{protocol::interfaces::runtime_gate::REPLY_BYTES};
     let expected = protocol::error_store::Expected {
         component: Some(component.into()),
         trace_id: Some(call.trace_id),
@@ -400,8 +400,8 @@ async fn invoke_inner(call: &Call,submit:Option<(&crate::dependency::GateCall,&p
                 Operation::ConsolidateGoal(input,_)=>&input.goal,
                 _=>unreachable!(),
             };
-            let operation=protocol::interfaces::goal::Operation::GoalGet{goal:goal.clone()};
-            if bytes.last()!=Some(&b'\n')||bytes[..bytes.len()-1].contains(&b'\n')||product.trace_id!=call.trace_id||product.request_id.as_deref()!=Some(&adapter.id)||protocol::interfaces::goal::validate_result(&operation,&product.result).is_err(){return output::failure("failed","dependency_response_invalid",false);}
+            let operation=mrc_wire_session::goal::Operation::GoalGet{goal:goal.clone()};
+            if bytes.last()!=Some(&b'\n')||bytes[..bytes.len()-1].contains(&b'\n')||product.trace_id!=call.trace_id||product.request_id.as_deref()!=Some(&adapter.id)||mrc_wire_session::goal::validate_result(&operation,&product.result).is_err(){return output::failure("failed","dependency_response_invalid",false);}
             output::completed(product.result)
         })();
         let mut result=result;
@@ -416,7 +416,7 @@ async fn invoke_inner(call: &Call,submit:Option<(&crate::dependency::GateCall,&p
             let terminal=match terminal{Ok(t)=>t,Err(_)=>return output::failure("failed","dependency_diagnostics_invalid",true)};
             if let Some(t)=terminal{let mut v=output::failure("failed",&t.code,t.settlement.is_some()||exit==Some(3));v["causes"]=serde_json::json!([t.report_id]);return v;}
             if exit!=Some(0){return output::failure("failed","dependency_session_failed",true);}
-            let product=protocol::codec::decode_detailed::<protocol::component::Product<protocol::interfaces::host::QueueStatus>>(&bytes,protocol::interfaces::host::MAX_RESPONSE+1);
+            let product=protocol::codec::decode_detailed::<protocol::component::Product<mrc_wire_host::host::QueueStatus>>(&bytes,mrc_wire_host::host::MAX_RESPONSE+1);
             let product=match product{Ok(p)=>p,Err(e)=>{let _=context.rejected_product(helper.observation_ref.clone(),&e,Some((&bytes,source_end.clone())));return output::failure("failed","dependency_response_invalid",true);}};
             let Operation::Queue(action,_) = &call.operation else{unreachable!()};
             if bytes.last()!=Some(&b'\n')||bytes[..bytes.len()-1].contains(&b'\n')||product.trace_id!=call.trace_id||product.request_id.as_deref()!=Some(&adapter.id)||Some(product.result.queue_id.as_str())!=action.queue_id(){return output::failure("failed","dependency_response_invalid",true);}

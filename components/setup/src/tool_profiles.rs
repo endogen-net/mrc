@@ -1,6 +1,7 @@
 //! Setup-owned named tool selections; no component discovery or credential work.
 use crate::{profiles,state::Failure};
-use protocol::{interfaces::{setup as api,submit},validation::Validate};
+use mrc_wire_session::{setup as api, submit};
+use protocol::validation::Validate;
 use std::{path::{Path,PathBuf},io::Write};
 
 fn validate_directory(path:&Path)->Result<(),Failure>{
@@ -125,7 +126,7 @@ fn builtin(tool_directory:&Path,bindings:&api::BuiltinBindings,environment:&api:
   definition.tool_config.insert(path.to_string_lossy().into_owned(),config);
   definition.tool_binaries.push(path);
  }
- for (binary,config) in protocol::interfaces::scratch::bindings(&bindings.goal_database) {
+ for (binary,config) in mrc_wire_scratch::scratch::bindings(&bindings.goal_database) {
   let path=crate::runtime::executable(binary)?;
   definition.tool_config.insert(path.to_string_lossy().into_owned(),config);
   definition.tool_binaries.push(path);

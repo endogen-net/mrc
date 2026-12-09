@@ -5,13 +5,9 @@ use mrc_cli::{
     attachment::{self, Attachment},
     client,
 };
-use protocol::{
-    TraceId,
-    interfaces::{
-        broker,
-        host::{self, ActivityInfo, ActivityState, Command, Reply},
-    },
-};
+use protocol::TraceId;
+use mrc_wire_broker::broker;
+use mrc_wire_host::host::{self, ActivityInfo, ActivityState, Command, Reply};
 use std::{
     collections::BTreeMap,
     os::unix::fs::PermissionsExt,
@@ -61,13 +57,13 @@ struct State {
     exit_on_inspect: bool,
     list_calls: usize,
     steered: Vec<TraceId>,
-    controls: Vec<(TraceId,TraceId,protocol::interfaces::run::RuntimeControl)>,
+    controls: Vec<(TraceId,TraceId,mrc_wire_session::run::RuntimeControl)>,
     cancelled: Vec<TraceId>,
     submitted: usize,
     registrations: BTreeMap<String,host::Registration>,
     broker_attaches: Vec<String>,
     fail_session: Option<String>,
-    queued: Vec<protocol::interfaces::queue::QueuedSubmission>,
+    queued: Vec<mrc_wire_host::queue::QueuedSubmission>,
     queue_enabled: bool,
     queued_sources: std::collections::BTreeSet<String>,
 }
@@ -136,7 +132,7 @@ impl State {
             }
             Command::MailboxDescribe { invocation_id } => Reply::MailboxDescription {mailbox_id:protocol::interfaces::mailbox::Reference{service_id:invocation_id,allocation:1.try_into().unwrap()},
                 invocation_id, component:"run".into(), closed:self.closed,
-                description:Some(protocol::interfaces::run::live_description()),
+                description:Some(mrc_wire_session::run::live_description()),
             },
             Command::MailboxInspect { invocation_id } => Reply::Mailbox {position:None,
                 invocation_id,
@@ -148,7 +144,7 @@ impl State {
             Command::MailboxSubmit { invocation_id, submission_id, command, .. } => {
                 if self.closed {return Reply::Error{code:"session_failed".parse().unwrap(),uncertain:false};}
                 let command=serde_json::from_value(command).unwrap();
-                if matches!(command,protocol::interfaces::run::RuntimeControl::Steering{..}) {self.steered.push(invocation_id);}
+                if matches!(command,mrc_wire_session::run::RuntimeControl::Steering{..}) {self.steered.push(invocation_id);}
                 self.controls.push((invocation_id,submission_id,command));
                 Reply::Accepted {}
             }
@@ -486,7 +482,7 @@ async fn execution_snapshot_excludes_retained_completed_activities() {
             mailbox_id:protocol::interfaces::mailbox::Reference{service_id:id(n),allocation:1.try_into().unwrap()},
             interface:"run".into(),version:1,invocation_id: id(n),
             submission_id: client::trace(),
-            command: serde_json::json!(protocol::interfaces::run::RuntimeControl::Steering{text:"continue".into()}),
+            command: serde_json::json!(mrc_wire_session::run::RuntimeControl::Steering{text:"continue".into()}),
         },
     )
     .await
@@ -638,7 +634,8 @@ async fn diagnostic_receiver_is_consumed_for_model_notes_in_both_display_modes()
 
 #[tokio::test]
 async fn model_note_is_visible_once_on_the_selected_run_in_both_display_modes() {
-    use protocol::{interfaces::tool_inform as note, output::Kind};
+    use mrc_wire_scratch::tool_inform as note;
+    use protocol::output::Kind;
     for raw in [false, true] {
         let services = Services::new(vec![activity(1, true)]).await;
         let mut args = vec![];
@@ -689,7 +686,7 @@ fn history_fixture(services: &Services, schema: bool) {
 }
 fn set_history(services:&Services, settled:bool, trace:TraceId) {
     use serde_json::json;
-    let entry=json!({"actor":protocol::interfaces::state::Actor::User{}, "id":"interaction","scope_id":"goal-scope","ordinal":1,
+    let entry=json!({"actor":mrc_wire_session::state::Actor::User{}, "id":"interaction","scope_id":"goal-scope","ordinal":1,
         "input":[{"type":"message","message":{"role":"user","content":"Original running prompt"}}],
         "execution":{"trace_id":trace,"output_format":if services.dir.path().join("answer.schema.json").exists(){json!({"type":"json_schema","name":"answer","schema":serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(services.dir.path().join("answer.schema.json")).unwrap()).unwrap(),"strict":false})}else{json!(null)}},"lifecycle":if settled{"settled"}else{"pending"},
         "outcome":if settled{json!("completed")}else{json!(null)},"conversation":[],
@@ -708,7 +705,7 @@ async fn command(child:&mut Child,reader:&mut BufReader<tokio::process::ChildStd
     tokio::time::timeout(std::time::Duration::from_secs(5),async {
         let mut bytes=String::new();loop {
             let mut line=String::new();assert_ne!(reader.read_line(&mut line).await.unwrap(),0);bytes.push_str(&line);
-            assert!(bytes.len()<=protocol::interfaces::cli::MAX_RESPONSE);
+            assert!(bytes.len()<=mrc_wire_session::cli::MAX_RESPONSE);
             match serde_json::from_str(&bytes){Ok(value)=>return value,Err(error) if error.is_eof()=>{},Err(error)=>panic!("invalid owner reply: {error}: {bytes}")}
         }
     }).await.unwrap()

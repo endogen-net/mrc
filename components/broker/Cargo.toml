@@ -16,6 +16,8 @@ uuid = { version = "1", features = ["v4"] }
 
 libc = "0.2"
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-broker = { path = "../wire/broker" }
+mrc-wire-host = { path = "../wire/host" }
 
 tempfile = "3"
 base64 = "0.22"

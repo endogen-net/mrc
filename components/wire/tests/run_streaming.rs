@@ -1,4 +1,6 @@
-use mrc_discovery_protocol::{codec,interfaces::{run,turn::OutputMode},validation::Validate};
+use mrc_discovery_protocol::{codec, validation::Validate};
+use mrc_wire_session::run;
+use mrc_wire_provider::turn::OutputMode;
 use serde_json::{Value,json};
 const TRACE:&str="12345678-1234-4234-8234-123456789abc";
 fn update()->Value {json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"request_id":"run-1","result":{
@@ -41,7 +43,7 @@ fn detailed_summary_default_is_advertised_and_preserves_explicit_selection() {
  let base=json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"operation":"run","input":{"history":[],"items":[]},"config":{
   "credentials":{"type":"snapshot","access_token":"test","expires_at":0},"settings":{"model":"test","instructions":"","reasoning_effort":"low","reasoning_context":"current_turn"},
   "turn_endpoint":{"command":"/turn"},"execute_endpoint":{"command":"/execute"}}});
- assert!(matches!(run::parse(base.clone()).unwrap().as_inner().config.execution.settings.reasoning_summary,mrc_discovery_protocol::interfaces::turn::ReasoningSummary::Detailed));
+ assert!(matches!(run::parse(base.clone()).unwrap().as_inner().config.execution.settings.reasoning_summary,mrc_wire_provider::turn::ReasoningSummary::Detailed));
  for summary in ["none","concise","detailed"] {
   let mut request=base.clone();request["config"]["settings"]["reasoning_summary"]=json!(summary);
   let parsed=run::parse(request).unwrap();

@@ -1,12 +1,10 @@
 //! Auth-owned independent account-domain selection and provider queries.
 //! No model requests, credential substitution, or speculative backend probes.
 use crate::{Auth, AuthError, Result, LoginMethod};
-use mrc_discovery_protocol::{
-    interfaces::auth::{
+use mrc_wire_provider::auth::{
         AccountData, AccountOutcome, AccountQuery, AccountQueryInput,
-    },
-    validation::Validate,
-};
+    };
+use mrc_discovery_protocol::validation::Validate;
 use serde_json::json;
 
 fn observed() -> Result<u64> {
@@ -142,11 +140,8 @@ mod tests {
     use std::time::Duration;
     #[test]
     fn selected_socket_gets_complete_product_and_missing_field_is_silent() {
-        use mrc_discovery_protocol::{
-            component,
-            interfaces::auth::{MachineProduct, MachineResult},
-            output::{Kind, Record, ResultDelivery, Selection, Target},
-        };
+        use mrc_discovery_protocol::{component, output::{Kind, Record, ResultDelivery, Selection, Target}};
+        use mrc_wire_provider::auth::{MachineProduct, MachineResult};
         use std::{
             io::{BufRead, BufReader},
             os::unix::net::UnixListener,

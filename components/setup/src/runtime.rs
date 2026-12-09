@@ -1,8 +1,8 @@
 //! User-owned runtime files, used only to construct complete submissions.
 use crate::state::Failure;
-use protocol::interfaces::submit::*;
+use mrc_wire_session::submit::*;
 use std::{path::Path,io::Read};
-use protocol::interfaces::setup::ProfileMetadata;
+use mrc_wire_session::setup::ProfileMetadata;
 pub fn profile_metadata(value: &serde_json::Value) -> Result<ProfileMetadata, Failure> {
  let metadata: ProfileMetadata = match value.get("metadata") {
   Some(value) => {
@@ -48,8 +48,8 @@ pub fn builtin(account:&str,cwd:&Path,auth:&Path)->Result<RuntimeDefinition,Fail
   "auth_endpoint":{"command":auth,"args":["invoke"]},"account":account,"run_endpoint":endpoint("mrc-run")?,"launch_cwd":cwd,"context":context,
   "execution":{"settings":{"model":"gpt-6.1-sol","instructions":"","reasoning_effort":"low","reasoning_summary":"detailed","reasoning_context":"current_turn"},
    "turn_endpoint":endpoint("mrc-turn")?,"execute_endpoint":endpoint("mrc-execute")?,"runtime":{"gate_sockets":{}},
-   "provider_continuation_window":protocol::interfaces::run::DEFAULT_CONTINUATION_WINDOW,
-   "provider_continuation_bytes":protocol::interfaces::run::DEFAULT_CONTINUATION_BYTES,
+   "provider_continuation_window":mrc_wire_session::run::DEFAULT_CONTINUATION_WINDOW,
+   "provider_continuation_bytes":mrc_wire_session::run::DEFAULT_CONTINUATION_BYTES,
    "request_timeout_seconds":0,"tool_timeout_seconds":0}
  })).map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?;
  runtime.validate().map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?;Ok(runtime)
@@ -64,7 +64,7 @@ pub fn load_selected(directory:&Path,name:&str,account:Option<&str>,auth:Option<
 pub fn from_document(value:serde_json::Value,name:&str,account:Option<&str>,auth:Option<&Path>)->Result<RuntimeDefinition,Failure>{
  from_document_configured(value,name,account,auth,&Default::default())
 }
-pub fn from_document_configured(value:serde_json::Value,name:&str,account:Option<&str>,auth:Option<&Path>,config:&protocol::interfaces::setup::Config)->Result<RuntimeDefinition,Failure>{
+pub fn from_document_configured(value:serde_json::Value,name:&str,account:Option<&str>,auth:Option<&Path>,config:&mrc_wire_session::setup::Config)->Result<RuntimeDefinition,Failure>{
  let mut value=crate::resources::materialize(value,config,name,false)?;
  if name=="default"&&value.get("builtin").is_none(){return Err(Failure::new("input_invalid",false));}
  if value.get("builtin").is_some(){

@@ -1,6 +1,6 @@
 //! Owner-result observation never performs another submission.
 use super::*;
-use protocol::{interfaces::mailbox as m,validation::Validate};
+use protocol::{interfaces::mailbox as m, validation::Validate};
 
 impl Commands {
  pub(super) fn correlation(&self,operation:&str,submission:TraceId)->m::LiveCorrelation{

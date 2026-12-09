@@ -1,4 +1,5 @@
-use mrc_discovery_protocol::{interfaces::{goal,tool_goal}};
+use mrc_wire_session::goal;
+use mrc_wire_management::tool_goal;
 use serde_json::{Value,json};
 fn request(op:&str,input:Value)->Value{json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc","operation":op,"input":input,"config":{"runtime_gate":{"adapter_binary":"/adapter","socket_path":"/gate.sock"},"goal":{"database_path":"/goals.db","current_goal":{"id":"bound"}}}})}
 #[test]

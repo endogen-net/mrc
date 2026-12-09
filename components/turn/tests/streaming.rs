@@ -2,7 +2,8 @@ use protocol as error_test_wire;
 #[path="../../../tests/verification/test-support/reports.rs"]
 #[allow(dead_code)] mod error_test;
 // Executable protocol tests against a local synthetic SSE provider, never live auth.
-use protocol::{codec, interfaces::turn::{StreamData, StreamFrame, TextChannel}};
+use protocol::codec;
+use mrc_wire_provider::turn::{StreamData, StreamFrame, TextChannel};
 use serde_json::{Value, json};
 use std::{io::{BufRead, BufReader, Read, Write}, net::TcpListener, process::{Command, Stdio}, sync::mpsc, time::Duration};
 const TRACE: &str = "12345678-1234-4234-8234-123456789abc";
@@ -98,7 +99,7 @@ fn updates_arrive_before_completion_and_final_answer_does_not_contain_reasoning(
     }
     let StreamData::Final(evidence) = &frames[2].0.result else { panic!("expected terminal product") };
     assert!(evidence.result_complete);
-    let protocol::interfaces::turn::ResponseResult::Complete(turn) = evidence.turn.as_ref().unwrap() else { panic!("completed answer") };
+    let mrc_wire_provider::turn::ResponseResult::Complete(turn) = evidence.turn.as_ref().unwrap() else { panic!("completed answer") };
     assert_eq!(turn.text, "Hello 界"); assert!(turn.calls.is_empty());
     let sent = provider.join().unwrap(); assert_eq!(sent["reasoning"]["summary"], "detailed");
 }
@@ -114,7 +115,7 @@ fn none_suppresses_summary_and_single_mode_keeps_exactly_one_product() {
             if let StreamData::Delta(data) = &frame.0.result { assert_eq!(data.delta.channel, TextChannel::Answer); }
         }
         if mode != Some("stream") {
-            let _: protocol::interfaces::turn::Product = codec::decode(&output.stdout, 16*1024*1024).unwrap();
+            let _: mrc_wire_provider::turn::Product = codec::decode(&output.stdout, 16*1024*1024).unwrap();
         }
         let sent = provider.join().unwrap();
         assert_eq!(sent["reasoning"]["summary"], if summary == "none" { Value::Null } else { json!(summary) });
@@ -204,7 +205,7 @@ fn summary_text(frames: &[StreamFrame]) -> String {
 fn assert_answer(frames: &[StreamFrame], expected: &str) {
     let StreamData::Final(evidence) = &frames.last().unwrap().0.result else { panic!("terminal product") };
     assert!(evidence.result_complete);
-    let protocol::interfaces::turn::ResponseResult::Complete(turn) = evidence.turn.as_ref().unwrap() else { panic!("completed answer") };
+    let mrc_wire_provider::turn::ResponseResult::Complete(turn) = evidence.turn.as_ref().unwrap() else { panic!("completed answer") };
     assert_eq!(turn.text, expected);
 }
 

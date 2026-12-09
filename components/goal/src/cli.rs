@@ -1,6 +1,6 @@
 //! Human-facing Goal authoring. TUI is a read-only consumer.
 use std::io::{self, Write};
-use mrc_discovery_protocol::interfaces::goal::{GoalDefinition, GoalResult, Location, Operation, Selector};
+use mrc_wire_session::goal::{GoalDefinition, GoalResult, Location, Operation, Selector};
 use crate::{contract::Request, error::{Error, Result}};
 fn ask(label: &str, current: &str) -> Result<String> {
     let shown: String = current.chars().map(|c| if c.is_control() { '�' } else { c }).collect();
@@ -16,7 +16,7 @@ fn execute(path: &str, operation: Operation) -> Result<serde_json::Value> {
     crate::storage::execute(Request { trace_id: uuid::Uuid::new_v4().to_string().parse().expect("UUID"), database_path: path.into(), operation, output_targets: vec![], result_delivery: Default::default() }, &|| false)
 }
 use crate::accounts::auth_accounts;
-fn select_account(accounts: &[mrc_discovery_protocol::interfaces::auth::AccountStatus], current: Option<&str>, reader: &mut impl io::BufRead, writer: &mut impl Write) -> Result<Option<String>> {
+fn select_account(accounts: &[mrc_wire_provider::auth::AccountStatus], current: Option<&str>, reader: &mut impl io::BufRead, writer: &mut impl Write) -> Result<Option<String>> {
     writeln!(writer, "0. None (use Auth default when submitting)").map_err(|e| Error::invalid(e.to_string()).native(e))?;
     for (i, account) in accounts.iter().enumerate() {
         let label = account.name.as_deref().unwrap_or(&account.account_id);
@@ -145,8 +145,8 @@ id=$(printf '%s' "$request" | sed 's/.*"request_id":"\([^"]*\)".*/\1/')
 printf '{{"protocol":"mrc-component","version":1,"trace_id":"%s","request_id":"%s","result":{{"accounts":{accounts}}}}}\n' "$trace" "$id"
 "#));
             let result = auth_accounts(path.as_os_str(),path.parent().unwrap()).unwrap();
-            let request: mrc_discovery_protocol::interfaces::auth::Request = mrc_discovery_protocol::codec::decode(&std::fs::read(dir.path().join("request")).unwrap(), mrc_discovery_protocol::interfaces::auth::MAX_REQUEST_BYTES).unwrap();
-            assert_eq!(request.operation().unwrap(), mrc_discovery_protocol::interfaces::auth::Operation::Status);
+            let request: mrc_wire_provider::auth::Request = mrc_discovery_protocol::codec::decode(&std::fs::read(dir.path().join("request")).unwrap(), mrc_wire_provider::auth::MAX_REQUEST_BYTES).unwrap();
+            assert_eq!(request.operation().unwrap(), mrc_wire_provider::auth::Operation::Status);
             assert_eq!(result.len(), if accounts == "[]" { 0 } else { 1 });
             drop(dir);
         }

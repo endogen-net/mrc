@@ -1,6 +1,7 @@
 //! Presentation of Flow-owned facts, independent of the selected model interaction.
 use super::{Entry,Fields};
-use protocol::{interfaces::flow::{Phase,Progress,ProgressEvent},output::{Kind,Record}};
+use mrc_wire_automation::flow::{Phase,Progress,ProgressEvent};
+use protocol::output::{Kind,Record};
 
 pub fn flow_progress(record:&Record)->Option<Entry>{
     if record.component!="mrc-flow"||record.kind!=Kind::Data||record.surface!="progress"{return None;}

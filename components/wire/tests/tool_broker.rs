@@ -1,8 +1,6 @@
 use mrc_discovery_protocol as protocol;
-use protocol::{
-    interfaces::{broker, tool_broker},
-    validation::Validate,
-};
+use mrc_wire_broker::{broker, tool_broker};
+use protocol::validation::Validate;
 use serde_json::{Value, json};
 
 fn request(op: &str, input: Value) -> Value {

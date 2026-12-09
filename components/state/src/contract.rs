@@ -1,8 +1,8 @@
 use crate::error::Result;
-pub use mrc_discovery_protocol::interfaces::state::{Config, Operation, Settlement, COMPONENT, PROTOCOL, DESCRIPTION};
+pub use mrc_wire_session::state::{Config, Operation, Settlement, COMPONENT, PROTOCOL, DESCRIPTION};
 pub struct Request { pub trace_id: mrc_discovery_protocol::correlation::TraceId, pub database_path: String, pub busy_timeout_ms: u32, pub operation: Operation, pub output_targets:Vec<mrc_discovery_protocol::output::Target>,pub result_delivery:mrc_discovery_protocol::output::ResultDelivery }
 impl Request { pub fn parse(raw: serde_json::Value) -> Result<Self> {
- let request = mrc_discovery_protocol::interfaces::state::Request::parse(raw)?;
+ let request = mrc_wire_session::state::Request::parse(raw)?;
  Ok(Self { trace_id:request.trace_id, database_path:request.database_path, busy_timeout_ms:request.busy_timeout_ms, operation:request.operation, output_targets:request.output_targets,result_delivery:request.result_delivery })
 } }
 // Entry records and discovery project these owner-defined codes/bounds.

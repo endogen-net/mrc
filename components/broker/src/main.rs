@@ -5,7 +5,7 @@ mod collection;
 mod ssh;
 mod endpoints;
 mod registration;
-use protocol::interfaces::broker::*;
+use mrc_wire_broker::broker::*;
 use std::{collections::BTreeMap,io,os::{fd::AsRawFd,unix::fs::{DirBuilderExt,OpenOptionsExt,PermissionsExt}},path::{Path,PathBuf},sync::{Arc,Mutex}};
 use tokio::{io::{AsyncBufRead,AsyncBufReadExt,AsyncRead,AsyncWriteExt,BufReader},net::{UnixListener,UnixStream},sync::{broadcast,Semaphore,OwnedSemaphorePermit},task::JoinSet};
 use clap::Parser;
@@ -29,7 +29,7 @@ impl FrameFailure {
 }
 struct Target {live:Arc<live::Fanout>,collection:Arc<collection::Collector>,path:String,sender:broadcast::Sender<Arc<Frame>>,identity:endpoints::Identity,listener:tokio::task::AbortHandle}
 struct Exported {target_id:String,config:protocol::interfaces::ssh::Export,forward:Option<ssh::Forward>}
-struct State {presences:BTreeMap<String,Arc<tokio::sync::Mutex<output_registration::Presence>>>,references:BTreeMap<String,protocol::interfaces::host::RegistrationRef>,definitions:BTreeMap<String,endpoints::Definition>,coordination:Arc<tokio::sync::Mutex<()>>,exports:BTreeMap<String,Exported>,directory:PathBuf,targets:BTreeMap<String,Target>,workers:JoinSet<()>,retiring_exports:JoinSet<()>,budget:Arc<Semaphore>,connections:Arc<Semaphore>}
+struct State {presences:BTreeMap<String,Arc<tokio::sync::Mutex<output_registration::Presence>>>,references:BTreeMap<String,mrc_wire_host::host::RegistrationRef>,definitions:BTreeMap<String,endpoints::Definition>,coordination:Arc<tokio::sync::Mutex<()>>,exports:BTreeMap<String,Exported>,directory:PathBuf,targets:BTreeMap<String,Target>,workers:JoinSet<()>,retiring_exports:JoinSet<()>,budget:Arc<Semaphore>,connections:Arc<Semaphore>}
 type Shared=Arc<Mutex<State>>;
 async fn frame<R:AsyncBufRead+Unpin>(reader:&mut R,limit:usize,budget:&Arc<Semaphore>)->Result<Frame,FrameFailure> {
  let mut bytes=Vec::new();let mut permits=vec![];
@@ -183,7 +183,7 @@ async fn control(stream:UnixStream,state:Shared,stop:tokio::sync::watch::Receive
   let context=mrc_reporting::Reporter::new("mrc-broker",env!("CARGO_PKG_VERSION")).context(None,Some(request.request_id.to_string()),Some("control".into()));
   Some(context.error(code,"Broker control request could not complete",serde_json::json!({"effects_uncertain":effects_uncertain}).as_object().unwrap().clone(),None,false)?.id().to_owned())
  }else{None};
- let mut response=protocol::codec::encode(&Response{request_id:request.request_id,report_id,protocol:Protocol::MrcBroker,version:VERSION,reply},protocol::interfaces::broker::MAX_RESPONSE).map_err(io::Error::other)?;response.push(b'\n');
+ let mut response=protocol::codec::encode(&Response{request_id:request.request_id,report_id,protocol:Protocol::MrcBroker,version:VERSION,reply},mrc_wire_broker::broker::MAX_RESPONSE).map_err(io::Error::other)?;response.push(b'\n');
  tokio::time::timeout(std::time::Duration::from_secs(2),reader.get_mut().write_all(&response)).await??;
  if let Some(mut receiver)=receiver {
   let mut stop=stop;
@@ -353,7 +353,7 @@ fn main(){
 }
 async fn main_async(emergency:&mut mrc_emergency::Boundary){
  if std::env::args().skip(1).collect::<Vec<_>>()==["describe","--json"]{
-  static_output!("{}",serde_json::json!({"service":"mrc-broker","protocol":"mrc-broker","version":VERSION,"request":protocol::schemas::generated::<Request>(),"response":protocol::schemas::generated::<Response>(),"record":protocol::schemas::generated::<protocol::output::Record>(),"retention":"opt-in process-lifetime bounded collection","ordering":"per producer connection only","max_request_bytes":MAX_CONTROL,"max_response_bytes":protocol::interfaces::broker::MAX_RESPONSE,"max_record_bytes":protocol::output::MAX_RECORD,"memory_bytes":MEMORY}));return;
+  static_output!("{}",serde_json::json!({"service":"mrc-broker","protocol":"mrc-broker","version":VERSION,"request":protocol::schemas::generated::<Request>(),"response":protocol::schemas::generated::<Response>(),"record":protocol::schemas::generated::<protocol::output::Record>(),"retention":"opt-in process-lifetime bounded collection","ordering":"per producer connection only","max_request_bytes":MAX_CONTROL,"max_response_bytes":mrc_wire_broker::broker::MAX_RESPONSE,"max_record_bytes":protocol::output::MAX_RECORD,"memory_bytes":MEMORY}));return;
  }
  let options=match Options::try_parse(){Ok(options)=>options,Err(error)=>{
   if matches!(error.kind(),clap::error::ErrorKind::DisplayHelp|clap::error::ErrorKind::DisplayVersion){

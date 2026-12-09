@@ -5,7 +5,7 @@ use presentation::{
     model::{Context, Origin, Purpose, Role},
     theme::Theme,
 };
-use protocol::interfaces::auth::{AccountData, AccountOutcome, AccountQuery};
+use mrc_wire_provider::auth::{AccountData, AccountOutcome, AccountQuery};
 use serde_json::Value;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -176,7 +176,7 @@ pub fn render(
             if let Some(name) = &identity.name { r.row("Profile", name); }
             if let Some(email) = &identity.email { r.row("Email", email); }
             r.row("Authenticated subject", &identity.subject);
-            r.row("Login method", match identity.method { protocol::interfaces::auth::LoginMethod::Dynamic => "dynamic", protocol::interfaces::auth::LoginMethod::Codex => "codex" });
+            r.row("Login method", match identity.method { mrc_wire_provider::auth::LoginMethod::Dynamic => "dynamic", mrc_wire_provider::auth::LoginMethod::Codex => "codex" });
         }
         if let Some(id) = &data.provider_account_id { r.row("Provider account ID", id); }
         r.row("Source", source(&data.query));

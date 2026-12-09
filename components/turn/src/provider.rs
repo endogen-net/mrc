@@ -22,11 +22,11 @@ pub struct OpenAi {
     timeout: Duration,
     response_url: Option<String>,
     reporting:mrc_reporting::Context,
-    credential_source: Option<(protocol::interfaces::auth::CredentialSource, protocol::TraceId, Vec<protocol::output::Target>)>,
+    credential_source: Option<(mrc_wire_provider::auth::CredentialSource, protocol::TraceId, Vec<protocol::output::Target>)>,
 }
 /// Account for the final provider representation, including string escaping.
 /// Syntax belongs to framing; content values belong to their explicit origin.
-fn request_body_parts(request: &Value, context: &[Entry], initial_entries: usize, tools: &[ToolDefinition]) -> protocol::interfaces::turn::RequestBodyParts {
+fn request_body_parts(request: &Value, context: &[Entry], initial_entries: usize, tools: &[ToolDefinition]) -> mrc_wire_provider::turn::RequestBodyParts {
     let bytes = |value: &Value| serde_json::to_vec(value).expect("provider JSON serializes").len();
     let initial_items: usize = context[..initial_entries].iter().map(|entry| match entry {
         Entry::Continuation { continuation } => continuation.output().len(),
@@ -48,7 +48,7 @@ fn request_body_parts(request: &Value, context: &[Entry], initial_entries: usize
             settings_framing_bytes += bytes(value);
         }
     }
-    protocol::interfaces::turn::RequestBodyParts { initial_bytes, run_bytes, settings_framing_bytes,
+    mrc_wire_provider::turn::RequestBodyParts { initial_bytes, run_bytes, settings_framing_bytes,
         prepared_run_bytes: Some(serde_json::to_vec(&context[initial_entries..]).expect("prepared context").len()
             + serde_json::to_vec(tools).expect("prepared tools").len()) }
 }
@@ -76,7 +76,7 @@ impl OpenAi {
     pub fn correlate(&mut self,trace:Option<protocol::TraceId>,id:Option<String>){self.reporting=mrc_reporting::Reporter::new("mrc-turn",env!("CARGO_PKG_VERSION")).context(trace,id,Some("turn".into()));}
     pub fn select_response_url(&mut self, url: String) { self.response_url=Some(url); }
     /// Private, explicit acquisition route; no account selection or ambient fallback.
-    pub fn select_credential_source(&mut self, source: protocol::interfaces::auth::CredentialSource,
+    pub fn select_credential_source(&mut self, source: mrc_wire_provider::auth::CredentialSource,
         trace: protocol::TraceId, targets: Vec<protocol::output::Target>) {
         self.credential_source = Some((source, trace, targets));
     }
@@ -351,7 +351,7 @@ impl OpenAi {
                 evidence.replay_strings = request["input"].as_array().into_iter().flatten()
                     .filter_map(|item|item["encrypted_content"].as_str()).filter(|s|!s.is_empty())
                     .map(str::to_owned).collect();
-                let dispatch=protocol::interfaces::turn::Dispatch{
+                let dispatch=mrc_wire_provider::turn::Dispatch{
                     invocation, body_parts: body_parts.clone(),
                     attempt,model:request["model"].as_str().unwrap_or_default().into(),
                     reasoning_effort:request["reasoning"]["effort"].as_str().map(str::to_owned),
@@ -501,7 +501,7 @@ impl OpenAi {
     }
 }
 async fn renew_expired(credentials:&mut Credentials,
-    source:Option<&(protocol::interfaces::auth::CredentialSource,protocol::TraceId,Vec<protocol::output::Target>)>,
+    source:Option<&(mrc_wire_provider::auth::CredentialSource,protocol::TraceId,Vec<protocol::output::Target>)>,
     cancel:&CancellationToken, reporting:&mrc_reporting::Context)->Result<bool,Failure> {
     match credentials.recheck_expiry() {
         Ok(()) => return Ok(false),
@@ -568,7 +568,7 @@ fn scrub_bytes(bytes:&mut Vec<u8>,bearer:&str) {
 }
 fn report_recovery(context:&mrc_reporting::Context,stage:&str,evidence:&AttemptEvidence,related:Option<&str>,bearer:&str)->Result<String,Failure>{
     let mut facts=json!({"stage":stage,"attempt_evidence":evidence.facts()});scrub(&mut facts,bearer);
-    protocol::interfaces::turn::omit_replay_payloads(&mut facts);
+    mrc_wire_provider::turn::omit_replay_payloads(&mut facts);
     let mut header=context.header(protocol::report::Level::Warning,protocol::report::Disposition::Observation,
         "provider_recovery","Provider recovery progress",facts.as_object().unwrap().clone()).map_err(|_|Failure::uncertain("output_delivery_failed"))?;
     header.related=related.map(|id|vec![id.to_owned()]);
@@ -581,7 +581,7 @@ fn report_failure(context:&mrc_reporting::Context,failure:&mut Failure,bearer:&s
     if let Some(error)=&failure.provider_error {facts["provider_error"]=error.clone();}
     if let Some(response)=&failure.provider_response {facts["failed_response"]=response.clone();}
     scrub(&mut facts,bearer);
-    protocol::interfaces::turn::omit_replay_payloads(&mut facts);
+    mrc_wire_provider::turn::omit_replay_payloads(&mut facts);
     if failure.uncertain {facts["effects_uncertain"]=json!(true);}
     let mut header=context.header(protocol::report::Level::Error,protocol::report::Disposition::Observation,failure.code,"Provider attempt failed",facts.as_object().unwrap().clone()).map_err(|_|Failure::uncertain("output_delivery_failed"))?;
     header.related=failure.report_id.as_ref().map(|id|vec![id.clone()]);
@@ -602,7 +602,7 @@ fn report_stream_event(context:&mrc_reporting::Context,evidence:&AttemptEvidence
         "handling":{"action":"continue_stream","classification":classification,"retry_eligibility":retry_effect},
         "representation":"known credential bytes redacted"});
     scrub(&mut facts,bearer);
-    protocol::interfaces::turn::omit_replay_payloads(&mut facts);
+    mrc_wire_provider::turn::omit_replay_payloads(&mut facts);
     let mut header=context.header(protocol::report::Level::Warning,protocol::report::Disposition::Observation,
         code,"Provider stream event classified",facts.as_object().unwrap().clone()).map_err(|_|Failure::uncertain("output_delivery_failed"))?;
     header.related=related.map(|id|vec![id.to_owned()]);
@@ -679,7 +679,7 @@ async fn consume_response(
         let original = body.clone();
         // Remove structural replay fields before string/key redaction can
         // change their names. Only this safe projection may reach Reporting.
-        protocol::interfaces::turn::omit_replay_payloads(&mut body);
+        mrc_wire_provider::turn::omit_replay_payloads(&mut body);
         scrub(&mut body, bearer);
         for opaque in &evidence.replay_strings {scrub(&mut body,opaque);}
         let retained=json!({"representation":representation,"body":body,"source_bytes":source_bytes,
@@ -872,7 +872,7 @@ mod tests {
     }
     #[test]
     fn output_format_is_native_and_composes_with_verbosity_without_touching_context() {
-        use protocol::interfaces::turn::OutputFormat;
+        use mrc_wire_provider::turn::OutputFormat;
         let provider = OpenAi::new(credentials(), Duration::from_secs(1)).unwrap();
         let mut r = request();
         let baseline = provider.request(&r.context, &r.settings, &r.tools);
@@ -1330,7 +1330,7 @@ mod tests {
             let mut out = out;
             out.trace_id = Some(protocol::correlation::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap());
             let wire = crate::output::product(&out);
-            protocol::codec::decode::<protocol::interfaces::turn::Product>(&serde_json::to_vec(&wire).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize).unwrap();
+            protocol::codec::decode::<mrc_wire_provider::turn::Product>(&serde_json::to_vec(&wire).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize).unwrap();
             task.await.unwrap();
         }
     }
@@ -1361,7 +1361,7 @@ mod tests {
         let mut out = out;
         out.trace_id = Some(protocol::correlation::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap());
         let wire = crate::output::product(&out);
-        protocol::codec::decode::<protocol::interfaces::turn::Product>(&serde_json::to_vec(&wire).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize).unwrap();
+        protocol::codec::decode::<mrc_wire_provider::turn::Product>(&serde_json::to_vec(&wire).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize).unwrap();
         task.await.unwrap();
     }
     #[tokio::test]
@@ -1425,7 +1425,7 @@ mod tests {
     #[tokio::test]
     async fn request_statistics_match_sent_json_without_exposing_input() {
         #[derive(Default)]
-        struct Stats(Option<Value>,Vec<protocol::interfaces::turn::Dispatch>);
+        struct Stats(Option<Value>,Vec<mrc_wire_provider::turn::Dispatch>);
         impl Observer for Stats {
             fn emit(&mut self,event:Event<'_>) {
                 match event {Event::RequestStats{stats}=>self.0=Some(stats.clone()),Event::Dispatch{dispatch}=>self.1.push(dispatch.clone()),_=>{}}
@@ -1434,7 +1434,7 @@ mod tests {
         let (url,task)=fixture(vec![(complete(vec![message("hello")]),"",false)]).await;
         let mut stats=Stats::default();let mut request=request();
         request.context=vec![Entry::Message{message:Message{role:Role::User,content:"private prompt\n\"é".into()}}];
-        request.origin=Some(protocol::interfaces::turn::InputOrigin { initial_entries:1, invocation:12 });
+        request.origin=Some(mrc_wire_provider::turn::InputOrigin { initial_entries:1, invocation:12 });
         let out=provider(credentials(),url).run(&request,&CancellationToken::new(),&mut stats).await;
         assert_eq!(out.status,Status::Completed);
         let wire=task.await.unwrap();
@@ -1522,7 +1522,7 @@ mod tests {
         let mut out = out;
         out.trace_id = Some(protocol::correlation::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap());
         let checked = crate::output::product(&out);
-        protocol::codec::decode::<protocol::interfaces::turn::Product>(&serde_json::to_vec(&checked).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize).unwrap();
+        protocol::codec::decode::<mrc_wire_provider::turn::Product>(&serde_json::to_vec(&checked).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize).unwrap();
         assert!(
             !serde_json::to_string(&out)
                 .unwrap()
@@ -1643,7 +1643,7 @@ mod tests {
         let mut out = out;
         out.trace_id = Some(protocol::correlation::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap());
         let checked = crate::output::product(&out);
-        protocol::codec::decode::<protocol::interfaces::turn::Product>(&serde_json::to_vec(&checked).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize).unwrap();
+        protocol::codec::decode::<mrc_wire_provider::turn::Product>(&serde_json::to_vec(&checked).unwrap(), crate::definitions::MAX_OUTPUT_BYTES as usize).unwrap();
         let requests = task.await.unwrap();
         assert_eq!(requests[0]["max_output_tokens"], 16);
     }

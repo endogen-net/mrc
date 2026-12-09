@@ -1,5 +1,5 @@
 //! Bounded current-file acquisition and operation behavior. Disk is the sole source of truth.
-use protocol::interfaces::tool_code::*;
+use mrc_wire_files::tool_code::*;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeSet, VecDeque},

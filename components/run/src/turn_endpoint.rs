@@ -1,5 +1,5 @@
 //! Prepared turn adapter; no provider transport or replay reconstruction.
-use ::protocol::interfaces::turn as t;
+use ::mrc_wire_provider::turn as t;
 use crate::{
     core_contract as c,
     protocol::Endpoint,
@@ -15,7 +15,7 @@ pub struct TurnEndpoint<'a> {
     trace_id: protocol::correlation::TraceId,
     endpoint: Endpoint,
     response_url: Option<String>,
-    credentials: protocol::interfaces::run::CredentialSelection,
+    credentials: mrc_wire_session::run::CredentialSelection,
     seconds: u64,
     tools: Vec<t::ToolDefinition>,
     output_targets: Vec<protocol::output::Target>,
@@ -32,7 +32,7 @@ pub struct TurnEndpoint<'a> {
     scratch: crate::scratch::Projection,
     user_input: Vec<t::Message>,
     steering_input: Vec<t::Message>,
-    runtime_changes: Vec<(protocol::TraceId,protocol::interfaces::run::RuntimeChange)>,
+    runtime_changes: Vec<(protocol::TraceId,mrc_wire_session::run::RuntimeChange)>,
     pending: Option<c::Failure>,
     responses: Vec<serde_json::Value>,
 }
@@ -66,7 +66,7 @@ impl<'a> TurnEndpoint<'a> {
     pub fn into_responses(self) -> Vec<serde_json::Value> {
         self.responses
     }
-    pub fn new(trace_id: protocol::correlation::TraceId, endpoint: Endpoint, response_url: Option<String>, credentials: protocol::interfaces::run::CredentialSelection, seconds: u64) -> Self {
+    pub fn new(trace_id: protocol::correlation::TraceId, endpoint: Endpoint, response_url: Option<String>, credentials: mrc_wire_session::run::CredentialSelection, seconds: u64) -> Self {
         Self {
             cancelled_turn_stopped:false,
             text: None,
@@ -80,9 +80,9 @@ impl<'a> TurnEndpoint<'a> {
             publisher: None,
             initial_messages: 0,
             initial_entries: 0,
-            tool_result_window: protocol::interfaces::run::DEFAULT_TOOL_RESULT_WINDOW,
-            continuation_window: protocol::interfaces::run::DEFAULT_CONTINUATION_WINDOW,
-            continuation_bytes: protocol::interfaces::run::DEFAULT_CONTINUATION_BYTES,
+            tool_result_window: mrc_wire_session::run::DEFAULT_TOOL_RESULT_WINDOW,
+            continuation_window: mrc_wire_session::run::DEFAULT_CONTINUATION_WINDOW,
+            continuation_bytes: mrc_wire_session::run::DEFAULT_CONTINUATION_BYTES,
             register: Default::default(), recall_calls:vec![], lookup_offered:false,
             presented_history: None,
             scratch:Default::default(),
@@ -105,7 +105,7 @@ impl c::Provider for TurnEndpoint<'_> {
     fn steering_input(&mut self, messages: Vec<t::Message>) {
         self.steering_input.extend(messages);
     }
-    fn runtime_change(&mut self,id:protocol::TraceId,change:protocol::interfaces::run::RuntimeChange) {
+    fn runtime_change(&mut self,id:protocol::TraceId,change:mrc_wire_session::run::RuntimeChange) {
         self.runtime_changes.push((id,change));
     }
     fn received(&self) -> &[serde_json::Value] { &self.responses }
@@ -130,8 +130,8 @@ impl c::Provider for TurnEndpoint<'_> {
             publisher.emit_surface(protocol::output::Kind::Lifecycle,"model.preparing",&json!({"invocation":self.responses.len()+1}));
         }
         let credentials = match &self.credentials {
-            protocol::interfaces::run::CredentialSelection::Auth { source } => crate::credentials::obtain(source, self.trace_id, &self.output_targets, cancel).await?,
-            protocol::interfaces::run::CredentialSelection::Snapshot { access_token, expires_at } =>
+            mrc_wire_session::run::CredentialSelection::Auth { source } => crate::credentials::obtain(source, self.trace_id, &self.output_targets, cancel).await?,
+            mrc_wire_session::run::CredentialSelection::Snapshot { access_token, expires_at } =>
                 t::Credentials { access_token: access_token.clone(), expires_at: *expires_at },
         };
         let request_id = mrc_reporting::fresh_id();
@@ -156,22 +156,22 @@ impl c::Provider for TurnEndpoint<'_> {
             // A transient view in the Run-owned suffix. Keep canonical replay, State,
             // carry-forward and the fresh-result window in their original coordinates.
             let scratch_sections=self.scratch.insert(&mut context,self.initial_entries);
-            let input = protocol::interfaces::turn::Request(protocol::component::Request { mailbox:None,
+            let input = mrc_wire_provider::turn::Request(protocol::component::Request { mailbox:None,
                 trace_id: self.trace_id,
                 protocol: protocol::component::ComponentProtocol::Component, version: 1,
                 operation: "turn".into(), request_id: Some(request_id.clone()),
                 output_targets:self.output_targets.clone(), result_delivery:Default::default(),
-                input: protocol::interfaces::turn::Input {
+                input: mrc_wire_provider::turn::Input {
                     origin: Some(t::InputOrigin { initial_entries: self.initial_entries, invocation: self.responses.len()+1 }),
                     context,
                     tools,
                 },
-                config: protocol::interfaces::turn::Config {
-                    output_mode: if self.text.is_some() {::protocol::interfaces::turn::OutputMode::Stream} else {::protocol::interfaces::turn::OutputMode::Single},
+                config: mrc_wire_provider::turn::Config {
+                    output_mode: if self.text.is_some() {::mrc_wire_provider::turn::OutputMode::Stream} else {::mrc_wire_provider::turn::OutputMode::Single},
                     credentials:credentials.clone(), settings: settings.clone(),
                     credential_source: match &self.credentials {
-                        protocol::interfaces::run::CredentialSelection::Auth { source } => Some(source.clone()),
-                        protocol::interfaces::run::CredentialSelection::Snapshot { .. } => None,
+                        mrc_wire_session::run::CredentialSelection::Auth { source } => Some(source.clone()),
+                        mrc_wire_session::run::CredentialSelection::Snapshot { .. } => None,
                     },
                     request_timeout_seconds: self.seconds, response_url: self.response_url.clone(),
                 },
@@ -214,14 +214,14 @@ impl c::Provider for TurnEndpoint<'_> {
         frame.push(b'\n');
         self.presented_history = Some(history.len());
         if let Some(publisher)=&self.publisher && !self.user_input.is_empty() {
-            publisher.emit_surface(protocol::output::Kind::Data,"conversation.input",&protocol::interfaces::run::ConversationInput{messages:std::mem::take(&mut self.user_input)});
+            publisher.emit_surface(protocol::output::Kind::Data,"conversation.input",&mrc_wire_session::run::ConversationInput{messages:std::mem::take(&mut self.user_input)});
         }
         if let Some(publisher)=&self.publisher && !self.steering_input.is_empty() {
-            publisher.emit_surface(protocol::output::Kind::Data,"conversation.steering",&protocol::interfaces::run::ConversationInput{messages:std::mem::take(&mut self.steering_input)});
+            publisher.emit_surface(protocol::output::Kind::Data,"conversation.steering",&mrc_wire_session::run::ConversationInput{messages:std::mem::take(&mut self.steering_input)});
         }
         for (submission_id,change) in self.runtime_changes.drain(..) {
             if let Some(publisher)=&self.publisher {
-                publisher.emit_surface(protocol::output::Kind::Data,"run.control.applied",&protocol::interfaces::run::ControlApplied{submission_id,invocation:self.responses.len()+1,change});
+                publisher.emit_surface(protocol::output::Kind::Data,"run.control.applied",&mrc_wire_session::run::ControlApplied{submission_id,invocation:self.responses.len()+1,change});
             }
         }
         let cap = if let Some(sink)=self.text.as_deref_mut() {
@@ -255,7 +255,7 @@ impl c::Provider for TurnEndpoint<'_> {
         const RESPONSE_BYTES:usize=16*1024*1024;
         if cap.bytes.len()>RESPONSE_BYTES+1||cap.bytes.last()!=Some(&b'\n')||cap.bytes[..cap.bytes.len()-1].contains(&b'\n'){return Err(invalid());}
         
-        let product: protocol::interfaces::turn::Product = protocol::codec::decode_detailed(&cap.bytes, RESPONSE_BYTES+1).map_err(|error|invalid().caused(mrc_reporting::Reporter::new("mrc-run",env!("CARGO_PKG_VERSION")).context(Some(self.trace_id),None,None).rejected_product_with_secrets(cap.observed_reports.observation_ref.clone(),&error,None,&if input.0.config.credentials.access_token.is_empty(){vec![]}else{vec![input.0.config.credentials.access_token.as_bytes().to_vec()]}).ok()))?;
+        let product: mrc_wire_provider::turn::Product = protocol::codec::decode_detailed(&cap.bytes, RESPONSE_BYTES+1).map_err(|error|invalid().caused(mrc_reporting::Reporter::new("mrc-run",env!("CARGO_PKG_VERSION")).context(Some(self.trace_id),None,None).rejected_product_with_secrets(cap.observed_reports.observation_ref.clone(),&error,None,&if input.0.config.credentials.access_token.is_empty(){vec![]}else{vec![input.0.config.credentials.access_token.as_bytes().to_vec()]}).ok()))?;
         if product.0.trace_id != self.trace_id || product.0.request_id.as_deref() != Some(request_id.as_str()) { return Err(invalid()); }
         let mut value=serde_json::to_value(&product).expect("validated product");
         t::readable_product(&mut value);
@@ -365,7 +365,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
         std::fs::write(&script,RECALL_TURN).unwrap();
         let endpoint=serde_json::from_value(json!({"command":"python3","args":[script,if batch {"batch"}else{"single"}]})).unwrap();
         let mut provider=TurnEndpoint::new(protocol::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap(),
-            endpoint,None,protocol::interfaces::run::CredentialSelection::Snapshot{access_token:"synthetic".into(),expires_at:4102444800},0);
+            endpoint,None,mrc_wire_session::run::CredentialSelection::Snapshot{access_token:"synthetic".into(),expires_at:4102444800},0);
         provider.initial_entries=1;
         provider.continuation_window=1;
         let mut scratch=crate::scratch::Projection::default();
@@ -396,7 +396,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
     async fn ordinary_oversized_frame_remains_a_request_limit() {
         let endpoint=serde_json::from_value(json!({"command":"/must-not-be-spawned","args":[]})).unwrap();
         let mut provider=TurnEndpoint::new(protocol::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap(),
-            endpoint,None,protocol::interfaces::run::CredentialSelection::Snapshot{access_token:"synthetic".into(),expires_at:4102444800},0);
+            endpoint,None,mrc_wire_session::run::CredentialSelection::Snapshot{access_token:"synthetic".into(),expires_at:4102444800},0);
         let settings=serde_json::from_value(json!({"model":"fixture","instructions":"x".repeat(16*1024*1024),
             "reasoning_effort":"none","reasoning_summary":"none","reasoning_context":"current_turn"})).unwrap();
         let mut history=[c::Entry::Message(t::Message{role:t::Role::User,content:"fixture".into()})];

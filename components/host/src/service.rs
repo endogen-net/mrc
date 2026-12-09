@@ -1,13 +1,14 @@
 //! Presence-owned registrations and frozen admission snapshots.
-use protocol::interfaces::queue::QueuedSubmission;
-use protocol::{interfaces::host::*, validation::Validate, TraceId};
+use mrc_wire_host::queue::QueuedSubmission;
+use mrc_wire_host::host::*;
+use protocol::{validation::Validate, TraceId};
 use std::{collections::{BTreeMap,BTreeSet,VecDeque}, io, os::{fd::AsRawFd, unix::fs::OpenOptionsExt}, path::Path, sync::{Arc,Mutex}};
 use tokio::{io::{AsyncBufReadExt,AsyncReadExt,AsyncWriteExt,BufReader}, net::UnixStream, task::JoinSet};
 #[cfg(test)] use std::os::unix::fs::PermissionsExt;
 #[cfg(test)] use tokio::net::UnixListener;
 use tokio_util::sync::CancellationToken;
 use crate::control::Mailbox;
-use protocol::interfaces::run::RuntimeControl;
+use mrc_wire_provider::control::RuntimeControl;
 mod queue;
 #[cfg(not(test))]
 mod queue_client;

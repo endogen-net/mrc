@@ -1,7 +1,7 @@
 //! Read current working notes through their owners. A Run selects its own executor.
 //! The Goal owner can be reached through the environment Gate even while idle.
 use crate::{attachment, client, component, failure::Failure, input::safe, live::Commands, runtime};
-use protocol::interfaces::cli::ScratchScope;
+use mrc_wire_session::cli::ScratchScope;
 use serde_json::{Value, json};
 use std::fmt::Write;
 use std::path::PathBuf;
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn large_escaped_notes_and_progress_render_in_full() {
         let body = "\u{1b}".repeat(16_000);
-        let view = protocol::interfaces::scratch::fit_run_view(json!({
+        let view = mrc_wire_scratch::scratch::fit_run_view(json!({
             "status":"ready","entries":[
                 {"id":1,"title":"evidence","body":body},
                 {"id":2,"title":"Progress","kind":"progress","progress":body,"prospect":"Next line\nwith detail"}

@@ -1,5 +1,7 @@
 use mrc_discovery_protocol as protocol;
-use mrc_discovery_protocol::{component::Request,output::*,validation::Validate,interfaces::{host,broker}};
+use mrc_discovery_protocol::{component::Request, output::*, validation::Validate};
+use mrc_wire_host::host;
+use mrc_wire_broker::broker;
 use serde_json::{Value,json};
 fn trace()->mrc_discovery_protocol::TraceId{"12345678-1234-4234-8234-123456789abc".parse().unwrap()}
 fn target()->Target {Target{producer_sockets:Default::default(), id:"console.answers".into(),socket_path:"/tmp/mrc-test.sock".into(),select:Selection{kinds:vec![Kind::Result,Kind::Text],components:vec!["mrc-run".into()], surfaces:vec![], fields:vec![]}}}
@@ -85,7 +87,8 @@ fn producer_routes_are_bounded_and_preserve_receiver_identity(){
 
 #[test]
 fn ssh_output_connection_has_no_socket_names(){
- use protocol::interfaces::{ssh,broker};
+ use protocol::interfaces::ssh;
+ use mrc_wire_broker::broker;
  use protocol::validation::Validate;
  let mut value=serde_json::json!({"ssh_binary":"/usr/bin/ssh","config_file":"/ssh-config","destination":"server1"});
  serde_json::from_value::<ssh::Connection>(value.clone()).unwrap().validate().unwrap();

@@ -1,6 +1,6 @@
 //! Bounded service-protocol client. Broker remains the sole receiver owner.
 use crate::{contract::*, dependency::Call, output, session};
-use protocol::interfaces::broker;
+use mrc_wire_broker::broker;
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};

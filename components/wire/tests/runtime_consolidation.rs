@@ -1,4 +1,4 @@
-use mrc_discovery_protocol::interfaces::tool_runtime::{Operation, Request};
+use mrc_wire_routing::tool_runtime::{Operation, Request};
 use serde_json::{Value, json};
 
 fn request() -> Value {

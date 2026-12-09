@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 pub fn goal_discovery() -> Value {
-    use protocol::interfaces::goal;
+    use mrc_wire_session::goal;
     json!({"discovery_version":2,"component":{"id":"mrc-goal","executable":"goal-fixture",
         "version":"0.1.0","description":"Goal test double"},"contracts":[{
         "owner":"goal","id":"mrc-goal","version":1,"invocation":["invoke"],"transport":"json-lines",
@@ -18,7 +18,7 @@ pub fn goal_discovery() -> Value {
 }
 
 pub fn state_discovery() -> Value {
-    use protocol::interfaces::state;
+    use mrc_wire_session::state;
     let mut value = goal_discovery();
     value["component"]["id"] = json!("mrc-state");
     value["contracts"][0]["owner"] = json!("state");
@@ -45,7 +45,7 @@ pub fn auth_discovery() -> Value {
     let contract=&mut discovery["contracts"][0];
     contract["owner"]=json!("auth");
     contract["id"]=json!("account_query");
-    contract["request"]=protocol::interfaces::auth::request_schema("account_query").unwrap();
-    contract["response"]=protocol::interfaces::auth::product_schema("account_query");
+    contract["request"]=mrc_wire_provider::auth::request_schema("account_query").unwrap();
+    contract["response"]=mrc_wire_provider::auth::product_schema("account_query");
     discovery
 }

@@ -1,7 +1,7 @@
 //! Bounded in-memory service. No scheduling, component command interpretation,
 //! model work, durable replay, or Host dependency.
 use crate::queue::Queue;
-use protocol::{interfaces::{mailbox::*,ssh::{Connection,Export}}};
+use protocol::{interfaces::mailbox::*, interfaces::ssh::{Connection,Export}};
 use std::{collections::{BTreeMap},io,path::{Path,PathBuf},sync::{Arc,Mutex},os::unix::fs::PermissionsExt};
 use tokio::{net::{UnixListener,UnixStream},io::{AsyncBufReadExt,AsyncReadExt,AsyncWriteExt,BufReader},task::JoinSet};
 use tokio_util::sync::CancellationToken;
@@ -405,7 +405,7 @@ pub struct Service {owner:UnixListener,consumer:UnixListener,socket:PathBuf,cons
   let state=Shared::default();
   let id="12345678-1234-4234-8234-123456789abc".parse().unwrap();
   let submission_id="22345678-1234-4234-8234-123456789abc".parse().unwrap();
-  let d=protocol::interfaces::wizard_live::description();
+  let d=mrc_wire_entry::wizard_live::description();
   let Reply::Created{mailbox_id,..}=dispatch(&state,Command::Create{instance_id:id,component:"wizard".into(),set_id:None},true)else{panic!("allocation")};
   assert!(matches!(dispatch(&state,Command::PublishDescription{mailbox_id,instance_id:id,description:d.clone()},false),Reply::Accepted));
   assert!(matches!(dispatch(&state,Command::Submit{mailbox_id,instance_id:id,submission_id,interface:d.interface.clone(),version:d.version,command:serde_json::json!({"type":"cancel"})},true),Reply::Accepted));

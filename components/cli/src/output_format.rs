@@ -1,5 +1,5 @@
 //! Resolve local schema selections at the CLI boundary. Downstream receives data only.
-use protocol::interfaces::turn::OutputFormat;
+use mrc_wire_provider::turn::OutputFormat;
 use presentation_config::Error;
 use std::path::{Path, PathBuf};
 

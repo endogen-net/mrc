@@ -1,6 +1,6 @@
 //! Materialize stored authoring paths, never arbitrary prompt/schema/tool data.
 use crate::Failure;
-use protocol::interfaces::setup::Config;
+use mrc_wire_session::setup::Config;
 use serde_json::Value;
 fn failure(config:&Config,profile:&str,field:&str,resource:&str)->Failure {
  Failure::new("input_invalid",false).context("environment",config.environment.as_deref().unwrap_or("explicit"))

@@ -191,7 +191,7 @@ async fn operational(cli: Result<Invocation, Failure>) -> std::process::ExitCode
             return std::process::ExitCode::from(if records.error(failure.code.parse().expect("defined wire error code"),mrc_execute::output::failure_message(&failure.code),ErrorOutcome::Failed,output.settlement.is_some(),None).is_ok(){1}else{3});
         }
     };
-    let product=protocol::codec::decode::<protocol::interfaces::execute::Product>(&encoded,mrc_execute::output::MAX_RESPONSE_BYTES+1);
+    let product=protocol::codec::decode::<mrc_wire_execute::execute::Product>(&encoded,mrc_execute::output::MAX_RESPONSE_BYTES+1);
     if product.is_err() {
         return std::process::ExitCode::from(if records.error(ErrorCode::OutputEncodeFailed,mrc_execute::output::failure_message("output_encode_failed"),ErrorOutcome::Failed,output.settlement.is_some(),None).is_ok(){1}else{3});
     }
@@ -215,7 +215,7 @@ async fn operational(cli: Result<Invocation, Failure>) -> std::process::ExitCode
         let outcome=if rejected {ErrorOutcome::Rejected}else if output.status=="cancelled" {ErrorOutcome::Cancelled}else if output.status=="limit" {ErrorOutcome::Limit}else{ErrorOutcome::Failed};
         let mut facts=serde_json::Map::new();
         if cancel.is_cancelled() && error.code == "cancelled" && product.as_ref().is_ok_and(|p| mrc_execute::output::cancel_work_stopped(&p.result)) {
-            facts.insert(protocol::interfaces::execute::CANCEL_WORK_STOPPED.into(),json!(true));
+            facts.insert(mrc_wire_execute::execute::CANCEL_WORK_STOPPED.into(),json!(true));
         }
         if records.error(error.code.parse().expect("defined wire error code"),error.message,outcome,output.settlement.is_some(),Some(Value::Object(facts))).is_err(){exit=3;}
     }

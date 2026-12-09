@@ -4,7 +4,7 @@ use serde_json::{Value,json};
 pub struct Call {
     pub gate_id:String,
  pub trace_id:protocol::TraceId,pub binary:AbsolutePath,pub request:Vec<u8>,
- pub correlation:Option<String>,pub operation:protocol::interfaces::state::Operation,
+ pub correlation:Option<String>,pub operation:mrc_wire_session::state::Operation,
 }
 impl Call {
  pub fn prepare(trace_id:protocol::TraceId,op:Operation,correlation:Option<String>,targets:&[protocol::output::Target])->Result<Self,Value>{
@@ -23,7 +23,7 @@ impl Call {
   if bytes.len()>MAX_REQUEST{return Err(output::failure("limit","request_limit",false));}bytes.push(b'\n');
   Ok(Self { gate_id,trace_id,binary:AbsolutePath(cfg.runtime_gate.adapter_binary.to_str().expect("validated path").into()),request:bytes,correlation,operation})
  }
- pub fn may_write(&self)->bool{matches!(self.operation,protocol::interfaces::state::Operation::ScopeCreate{})}
+ pub fn may_write(&self)->bool{matches!(self.operation,mrc_wire_session::state::Operation::ScopeCreate{})}
  pub fn validate(&self,bytes:&[u8])->Result<Value,protocol::codec::DecodeError>{
   use protocol::validation::Invalid;
   if bytes.last()!=Some(&b'\n') || bytes[..bytes.len()-1].contains(&b'\n'){return Err(protocol::codec::DecodeError::Validation(Invalid("State product framing mismatch")));}
@@ -44,8 +44,9 @@ impl Call {
 }
 
 
-fn validate_result(op:&protocol::interfaces::state::Operation,value:&Value)->Result<(),protocol::validation::Invalid>{
- use protocol::{interfaces::state as S,validation::{Invalid,Validate}};
+fn validate_result(op:&mrc_wire_session::state::Operation,value:&Value)->Result<(),protocol::validation::Invalid>{
+ use mrc_wire_session::state as S;
+ use protocol::validation::{Invalid,Validate};
  let invalid=Invalid("State result does not match requested identity, interval or page");
  match op {
   S::Operation::ScopeCreate{}=>{let result:S::ScopeResult=serde_json::from_value(value.clone()).map_err(|_|invalid)?;result.validate()?;},
@@ -93,8 +94,8 @@ mod tests {
   let c=call("state_history_read",json!({"scope_id":"s"}));assert!(!c.may_write());
   let a:protocol::interfaces::runtime_gate::AdapterRequest=serde_json::from_slice(&c.request).unwrap();
   assert_eq!(a.call.target,"state");
-  let r=protocol::interfaces::state::Request::parse(serde_json::to_value(a.call.request).unwrap()).unwrap();
-  assert_eq!(r.database_path,"/state.sqlite");assert!(matches!(r.operation,protocol::interfaces::state::Operation::HistoryRead{include_evidence:false,limit:16,..}));
+  let r=mrc_wire_session::state::Request::parse(serde_json::to_value(a.call.request).unwrap()).unwrap();
+  assert_eq!(r.database_path,"/state.sqlite");assert!(matches!(r.operation,mrc_wire_session::state::Operation::HistoryRead{include_evidence:false,limit:16,..}));
   for key in ["database_path","runtime_gate","state","operation"] {let mut v=raw("state_history_read",json!({"scope_id":"s"}));v["input"][key]=json!("injected");assert!(Request::parse(v).is_err());}
  }
  #[test] fn mutations_and_invalid_bounds_rejected(){
@@ -121,7 +122,7 @@ mod tests {
 #[cfg(test)]mod scope_tests{
  use super::*;
  #[test]fn allocation_uses_public_operation_and_validates_uuid_receipt(){
-  let schema=protocol::interfaces::tool_state::response_schema();
+  let schema=mrc_wire_management::tool_state::response_schema();
   assert!(schema["x-mrc-operation-results"].get("scope_create").is_some());
   assert!(schema["x-mrc-operation-results"].get("state_scope_create").is_none());
   let raw=super::tests::raw("scope_create",json!({}));

@@ -1,4 +1,4 @@
-use protocol::interfaces::queue::QueuedSubmission;
+use mrc_wire_host::queue::QueuedSubmission;
 use super::tests::{request, state, trace, session as fixture_session};
 use super::*;
 use serde_json::json;
@@ -96,7 +96,7 @@ async fn wait_idle(shared: &Shared) {
 #[tokio::test]
 async fn collection_is_independent_from_session_and_autostart_never_selects_a_lane() {
     let dir=tempfile::tempdir().unwrap();let shared=queued_state(dir.path());
-    let Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Created{queue_id}}=dispatch(&shared,request(80,Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueCreate{name:None}}))else{panic!("create")};
+    let Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Created{queue_id}}=dispatch(&shared,request(80,Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueCreate{name:None}}))else{panic!("create")};
     assert_eq!(uuid::Uuid::parse_str(&queue_id).unwrap().get_version_num(),4);
     let mut package=queued(1,dir.path(),"0","0");package.queue_id=queue_id.clone();
     assert!(serde_json::to_value(&package).unwrap().get("session_id").is_none());
@@ -115,7 +115,7 @@ async fn collection_is_independent_from_session_and_autostart_never_selects_a_la
 #[tokio::test]
 async fn two_collections_share_one_explicit_fifo_session() {
     let dir=tempfile::tempdir().unwrap();let shared=queued_state(dir.path());let session=fixture_session(&shared);
-    let first=fixture_collection(dir.path());let Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Created{queue_id:second}}=dispatch(&shared,request(80,Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueCreate{name:None}}))else{panic!("create")};
+    let first=fixture_collection(dir.path());let Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Created{queue_id:second}}=dispatch(&shared,request(80,Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueCreate{name:None}}))else{panic!("create")};
     let mut one=queued(1,dir.path(),"0.1","0");one.queue_id=first.clone();
     let mut two=queued(2,dir.path(),"0","0");two.queue_id=second.clone();
     dispatch(&shared,request(1,Command::QueueAppend{submission:one}));dispatch(&shared,request(2,Command::QueueAppend{submission:two}));
@@ -476,7 +476,7 @@ async fn queue_restart_keeps_pending_and_handoff_bytes_but_never_replays() {
     assert!(!dir.path().join("2.json").exists());
     let mut bytes = Vec::new();
     loop {
-        let Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Bytes{
+        let Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Bytes{
             offset,
             total_bytes,
             bytes: chunk,
@@ -486,7 +486,7 @@ async fn queue_restart_keeps_pending_and_handoff_bytes_but_never_replays() {
             &shared,
             request(
                 90,
-                Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueRead{
+                Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRead{
                     queue_id:collection.clone(),
                     invocation_id: trace(1),
                     offset: bytes.len(),
@@ -830,7 +830,7 @@ async fn queue_numbers_soft_delete_restore_edit_and_empty_reset() {
         &shared,
         request(
             90,
-            Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueDelete{
+            Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueDelete{
                 queue_id:collection.clone(),
                 number: 2,
             }},
@@ -854,7 +854,7 @@ async fn queue_numbers_soft_delete_restore_edit_and_empty_reset() {
         &shared,
         request(
             90,
-            Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueRestore{
+            Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRestore{
                 queue_id:collection.clone(),
                 number: 2,
             }},
@@ -864,7 +864,7 @@ async fn queue_numbers_soft_delete_restore_edit_and_empty_reset() {
         &shared,
         request(
             90,
-            Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueReplace{
+            Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueReplace{
                 queue_id:collection.clone(),number:2,expected_trace_id:trace(2),expected_text:"prompt 2".into(),
                 submission:{let mut p=queued(2,dir.path(),"0","0");p.text="changed".into();p},
             }},
@@ -875,7 +875,7 @@ async fn queue_numbers_soft_delete_restore_edit_and_empty_reset() {
         &shared,
         request(
             90,
-            Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueDelete{
+            Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueDelete{
                 queue_id:collection.clone(),
                 number: 3,
             }},
@@ -1020,8 +1020,8 @@ async fn queue_stop_diagnostics_follow_acceptance_ack_and_confirmed_settlement()
 fn queue_origin_query_covers_pending_extracted_interrupted_deleted_and_settled(){
     let dir=tempfile::tempdir().unwrap();let state=queued_state(dir.path());let collection=fixture_collection(dir.path());let other=state.lock().unwrap().queue.as_mut().unwrap().create_queue().unwrap();let origin=trace(81);
     let mut package=queued(1,dir.path(),"0","0");package.origin_id=Some(origin);
-    let present=|state:&Shared,session:&str|match dispatch(state,request(99,Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueContainsOrigin{queue_id:session.into(),origin_id:origin}})){
-        Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Origin{present,..}}=>present,_=>panic!("origin lookup"),
+    let present=|state:&Shared,session:&str|match dispatch(state,request(99,Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueContainsOrigin{queue_id:session.into(),origin_id:origin}})){
+        Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Origin{present,..}}=>present,_=>panic!("origin lookup"),
     };
     assert!(!present(&state,&collection));
     dispatch(&state,request(1,Command::QueueAppend{submission:package}));assert!(present(&state,&collection));assert!(!present(&state,&other));
@@ -1076,7 +1076,7 @@ async fn queue_pages_enumerate_every_item_and_read_original_content() {
     assert!(!all.more);
     let mut original = Vec::new();
     loop {
-        let Reply::QueueData{result:protocol::interfaces::queue::SubmissionResult::Bytes{ invocation_id, offset, total_bytes, bytes, handoff ,..}} = dispatch(&shared, request(90, Command::QueueData{command:protocol::interfaces::queue::SubmissionCommand::QueueRead{
+        let Reply::QueueData{result:mrc_wire_host::queue::SubmissionResult::Bytes{ invocation_id, offset, total_bytes, bytes, handoff ,..}} = dispatch(&shared, request(90, Command::QueueData{command:mrc_wire_host::queue::SubmissionCommand::QueueRead{
             queue_id:collection.clone(), invocation_id:all.items[34].invocation_id, offset:original.len(), max_bytes:31,
         }})) else { panic!("original bytes"); };
         assert_eq!(invocation_id,trace(35));

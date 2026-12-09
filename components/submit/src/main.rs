@@ -13,7 +13,8 @@ mod control_routes;
 mod tools;
 mod error_path;
 use adapter::Failure;
-use protocol::{interfaces::submit as api,validation::Validate};
+use mrc_wire_session::submit as api;
+use protocol::validation::Validate;
 use std::io::{BufRead,Read,Write,Seek};
 use tokio_util::sync::CancellationToken;
 fn diagnostic_selected(_boundary:&mut error_path::Boundary,targets:&[protocol::output::Target],failure:Failure,trace:Option<protocol::TraceId>,id:Option<String>,exit:i32)->i32{
@@ -64,13 +65,13 @@ fn preparation_failure(boundary:&mut error_path::Boundary,targets:&[protocol::ou
 fn run(boundary:&mut error_path::Boundary)->i32{
  let args=std::env::args().skip(1).collect::<Vec<_>>();
  if args==["describe","--json"] {
-  let mut value=serde_json::json!({"discovery_version":2,"component":{"role":"submit","id":"mrc-submit","executable":"mrc-submit","version":env!("CARGO_PKG_VERSION"),"description":"Resolve a selected package once, then replace this process with Run or Consolidate"},"contracts":[{"owner":"submit","id":"mrc-component","version":1,"invocation":["invoke"],"transport":"stdin-json-line","configuration_location":"request.config","max_input_bytes":api::MAX_REQUEST,"max_output_bytes":protocol::interfaces::run::OUTPUT_LIMIT,"request":api::request_schema(),"response":api::response_schema(),"configuration":protocol::schemas::generated::<api::Config>(),"execution":delivery::metadata()}]});
-  let mut request=protocol::schemas::generated::<protocol::interfaces::submit_queue::Request>();
+  let mut value=serde_json::json!({"discovery_version":2,"component":{"role":"submit","id":"mrc-submit","executable":"mrc-submit","version":env!("CARGO_PKG_VERSION"),"description":"Resolve a selected package once, then replace this process with Run or Consolidate"},"contracts":[{"owner":"submit","id":"mrc-component","version":1,"invocation":["invoke"],"transport":"stdin-json-line","configuration_location":"request.config","max_input_bytes":api::MAX_REQUEST,"max_output_bytes":mrc_wire_session::run::OUTPUT_LIMIT,"request":api::request_schema(),"response":api::response_schema(),"configuration":protocol::schemas::generated::<api::Config>(),"execution":delivery::metadata()}]});
+  let mut request=protocol::schemas::generated::<mrc_wire_routing::submit_queue::Request>();
   request["properties"]["operation"]["const"]=serde_json::json!("queue");
   request["properties"]["input"]["description"]=serde_json::json!("Prepare existing queued edits, graceful stop, interrupted continuation and recording acknowledgement through their owners. No automatic replay.");
   value["contracts"].as_array_mut().unwrap().push(serde_json::json!({"owner":"submit","id":"queue","version":1,"invocation":["invoke"],"transport":"json-lines","configuration_location":"config",
-   "max_input_bytes":api::MAX_REQUEST,"max_output_bytes":protocol::interfaces::host::MAX_RESPONSE,"request":request,"configuration":protocol::schemas::generated::<protocol::interfaces::submit_queue::Config>(),
-   "response":protocol::schemas::generated::<protocol::component::Product<protocol::interfaces::host::QueueStatus>>(),"execution":delivery::metadata()}));
+   "max_input_bytes":api::MAX_REQUEST,"max_output_bytes":mrc_wire_host::host::MAX_RESPONSE,"request":request,"configuration":protocol::schemas::generated::<mrc_wire_routing::submit_queue::Config>(),
+   "response":protocol::schemas::generated::<protocol::component::Product<mrc_wire_host::host::QueueStatus>>(),"execution":delivery::metadata()}));
   return match delivery::json(1,&value){Ok(())=>0,Err(error)=>preparation_failure(boundary,&[],Failure::new("output_delivery_failed").native(&error),None,None,3)};
  }
  if matches!(args.iter().map(String::as_str).collect::<Vec<_>>().as_slice(),["--help"|"-h"]){return match writeln!(std::io::stdout().lock(),"usage: mrc-submit invoke | describe --json | --help | --version"){Ok(())=>0,Err(error)=>preparation_failure(boundary,&[],Failure::new("output_delivery_failed").native(&error),None,None,3)};}

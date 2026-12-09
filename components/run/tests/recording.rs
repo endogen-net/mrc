@@ -411,8 +411,8 @@ fn submitter_provenance_is_stored_independently_of_conversation_roles() {
         let (dir,mut request)=fixture("plain");
         request["config"]["recording"]["actor"]=actor.clone();
         let mut normalized=request.clone();
-        protocol::interfaces::run::normalize(&mut normalized).unwrap();
-        let _:protocol::component::Request<protocol::interfaces::run::Input,protocol::interfaces::run::Config>=serde_json::from_value(normalized).unwrap();
+        mrc_wire_session::run::normalize(&mut normalized).unwrap();
+        let _:protocol::component::Request<mrc_wire_session::run::Input,mrc_wire_session::run::Config>=serde_json::from_value(normalized).unwrap();
         let (exit,product,reports)=run(&request);
         assert_eq!(exit,0,"{reports:?}");
         assert_eq!(product["result"]["recording"]["settlement_confirmed"],true);

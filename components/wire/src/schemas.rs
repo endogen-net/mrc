@@ -13,7 +13,7 @@ pub fn generated<T: JsonSchema>() -> Value {
 
 /// Serde's present optional fields accept omission, but not explicit null.
 /// Applied only to those fields, never to genuinely nullable content.
-pub(crate) fn non_nullable(schema: &mut Schema) {
+pub fn non_nullable(schema: &mut Schema) {
     if let Some(Value::Array(types)) = schema.get_mut("type") {
         types.retain(|t| t != "null");
     }

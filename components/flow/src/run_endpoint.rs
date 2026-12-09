@@ -97,14 +97,14 @@ fn decode_for(bytes:&[u8],observed:&protocol::observation::ObservedReports,exit:
     }
     let frame=bytes.strip_suffix(b"\n").ok_or_else(invalid)?;
     if frame.contains(&b'\n')||bytes.len() as u64>OUTPUT_LIMIT {return Err(invalid());}
-    let response:protocol::interfaces::run::Product=protocol::codec::decode(frame,OUTPUT_LIMIT as usize).map_err(|_|invalid())?;
+    let response:mrc_wire_session::run::Product=protocol::codec::decode(frame,OUTPUT_LIMIT as usize).map_err(|_|invalid())?;
     if response.trace_id!=trace||response.request_id.as_deref()!=request_id{return Err(invalid());}
     match &response.result {
         // Exit 0 confirms the exchange, not an answer. Run's handled application
         // outcomes have an incomplete product and no required error record.
-        protocol::interfaces::run::ResponseResult::Complete(r) if exit==Some(0) && !r.result_complete=>outcome=Outcome::Failed,
-        protocol::interfaces::run::ResponseResult::Complete(r) if r.result_complete!=(outcome==Outcome::Final)=>return Err(invalid()),
-        protocol::interfaces::run::ResponseResult::Undeliverable(_) if outcome==Outcome::Final=>return Err(invalid()),
+        mrc_wire_session::run::ResponseResult::Complete(r) if exit==Some(0) && !r.result_complete=>outcome=Outcome::Failed,
+        mrc_wire_session::run::ResponseResult::Complete(r) if r.result_complete!=(outcome==Outcome::Final)=>return Err(invalid()),
+        mrc_wire_session::run::ResponseResult::Undeliverable(_) if outcome==Outcome::Final=>return Err(invalid()),
         _=>(),
     }
     let response=serde_json::to_value(response).expect("Run product");

@@ -40,8 +40,8 @@ fn read_select(include_evidence:bool)->String {
 // countable markers for omitted developer/reasoning items. Context still owns
 // Run-response interpretation and validates the terminal answer. JSON filtering
 // happens inside SQLite so tool/continuation bodies never enter the response.
-fn history_select(include_evidence:bool,projection:mrc_discovery_protocol::interfaces::state::HistoryProjection)->String {
-    use mrc_discovery_protocol::interfaces::state::HistoryProjection;
+fn history_select(include_evidence:bool,projection:mrc_wire_session::state::HistoryProjection)->String {
+    use mrc_wire_session::state::HistoryProjection;
     let select=read_select(include_evidence);
     if projection==HistoryProjection::Full {return select;}
     let conversation=r#"CASE WHEN json_type(conversation_json)='array' THEN
@@ -78,7 +78,7 @@ fn entry(r:&rusqlite::Row<'_>)->rusqlite::Result<Value> {
     let value=json!({"id":r.get::<_,String>(0)?,"scope_id":r.get::<_,Option<String>>(1)?,"ordinal":r.get::<_,Option<i64>>(2)?,
         "input":value(r,3)?,"execution":value(r,4)?,"lifecycle":r.get::<_,String>(5)?,"outcome":r.get::<_,Option<String>>(6)?,
         "conversation":value(r,7)?,"response":value(r,8)?,"legacy":value(r,9)?,"created_at":r.get::<_,String>(10)?,"finalized_at":r.get::<_,Option<String>>(11)?,"evidence":value(r,12)?,"actor":value(r,13)?,"history_note":r.get::<_,Option<String>>(14)?});
-    let record=mrc_discovery_protocol::interfaces::state::interaction_result(json!({"interaction":value.clone()})).map_err(|e| rusqlite::Error::FromSqlConversionFailure(0,rusqlite::types::Type::Text,Box::new(e)))?;
+    let record=mrc_wire_session::state::interaction_result(json!({"interaction":value.clone()})).map_err(|e| rusqlite::Error::FromSqlConversionFailure(0,rusqlite::types::Type::Text,Box::new(e)))?;
     Ok(serde_json::to_value(record.interaction).expect("interaction shape"))
 }
 fn get(db:&Connection,id:&str,scope:Option<&str>,include_evidence:bool)->Result<Value> {

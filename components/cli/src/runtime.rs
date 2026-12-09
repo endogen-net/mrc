@@ -1,5 +1,8 @@
 //! Build a selection package. Resolve the profile only in Submit.
-use protocol::{TraceId,validation::Validate,interfaces::{goal::{Goal,Selector},submit,run,turn,host::Invocation,invocation::Endpoint}};
+use protocol::{TraceId, validation::Validate, interfaces::invocation::Endpoint};
+use mrc_wire_session::{goal::{Goal,Selector}, submit, run};
+use mrc_wire_provider::turn;
+use mrc_wire_host::host::Invocation;
 use crate::{failure::Failure,goals::Goals};
 use std::path::{Path,PathBuf};
 pub fn executable(name:&str)->Result<PathBuf,Failure>{
@@ -36,7 +39,7 @@ pub fn submission_with_revision(goals:&Goals,directory:&Path,goal:&Goal,expected
  let payload=serde_json::json!({
   "protocol":"mrc-component","version":1,"trace_id":trace,"operation":operation,
   "input":{
-   "selection":submit::Selection::Goal{endpoint:goals.endpoint.clone(),config:protocol::interfaces::goal::Config{database_path:goals.database.clone()},goal:Selector::Id{id:goal.id.clone()},expected_revision},
+   "selection":submit::Selection::Goal{endpoint:goals.endpoint.clone(),config:mrc_wire_session::goal::Config{database_path:goals.database.clone()},goal:Selector::Id{id:goal.id.clone()},expected_revision},
    "runtime":submit::Runtime::Profile{directory:directory.into(),name:None,expected_revision:None},
    "prompt":prompt,"carry_forward":carry,"overrides":overrides
   },

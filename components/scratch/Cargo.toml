@@ -6,6 +6,7 @@ edition = "2024"
 
 [dependencies]
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-artifact = { path = "../wire/artifact" }
 mrc-invocation = { path = "../invocation", features = ["exchange"] }
 mrc-reporting = { path = "../reporting", features = ["sqlite"] }
 mrc-output = { path = "../output" }

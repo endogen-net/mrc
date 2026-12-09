@@ -7,6 +7,7 @@ description = "Private credential exchange through Auth's public invocation cont
 
 [dependencies]
 protocol = { package = "mrc-discovery-protocol", path = "../../wire" }
+mrc-wire-provider = { path = "../../wire/provider" }
 mrc-invocation = { path = "../../invocation", features = ["exchange"] }
 mrc-reporting = { path = "../../reporting" }
 tokio-util = { version = "0.7", features = ["rt"] }

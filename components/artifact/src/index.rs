@@ -24,7 +24,7 @@ impl PreviewOptions {
         })
     }
 }
-pub use mrc_discovery_protocol::interfaces::artifact::EntryPreview as Preview;
+pub use mrc_wire_artifact::artifact::EntryPreview as Preview;
 #[derive(Debug, Serialize)]
 pub struct Entry {
     pub path: PathValue,

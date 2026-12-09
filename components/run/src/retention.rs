@@ -1,9 +1,8 @@
 //! Run coordinates local Artifact retention of execution products. No store filesystem access.
 use crate::{core_contract::Failure, protocol::Endpoint, transport};
-use protocol::{
-    interfaces::{artifact as a, execute as x},
-    validation::Validate,
-};
+use mrc_wire_artifact::artifact as a;
+use mrc_wire_execute::execute as x;
+use protocol::validation::Validate;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 use tokio_util::sync::CancellationToken;

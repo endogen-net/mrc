@@ -1,6 +1,5 @@
-use mrc_discovery_protocol::{
-    codec, interfaces::execute as x, tools::Description, validation::Validate,
-};
+use mrc_discovery_protocol::{codec, tools::Description, validation::Validate};
+use mrc_wire_execute::execute as x;
 use serde_json::{Value, json};
 
 fn request() -> Value {

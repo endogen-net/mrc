@@ -100,7 +100,7 @@ impl Store {
     }
 }
 
-pub use mrc_discovery_protocol::interfaces::artifact::NodeKind;
+pub use mrc_wire_artifact::artifact::NodeKind;
 #[derive(Debug, Serialize)]
 pub struct Node {
     pub path: RelativePath,
@@ -427,7 +427,7 @@ pub fn read_bounded(reader: &mut impl Read, offset: u64, limit: usize, cancel: &
     }
 }
 
-pub use mrc_discovery_protocol::interfaces::artifact::{SymlinkRecord,SymlinkIndex};
+pub use mrc_wire_artifact::artifact::{SymlinkRecord,SymlinkIndex};
 pub struct SymlinkRecords<'a> {
     artifact: &'a Artifact,
     document: SymlinkIndex,

@@ -1,5 +1,6 @@
 //! One synchronous tool invocation. The operator owns the terminal and its I/O.
-use protocol::{interfaces::cli::{TerminalCommand, TerminalEndpoint, TerminalResult}, tools::Request, validation::Validate};
+use mrc_wire_session::cli::{TerminalCommand, TerminalEndpoint, TerminalResult};
+use protocol::{tools::Request, validation::Validate};
 use serde::Deserialize;
 use serde_json::{json,Value};
 use std::{env,fs,io::{self,Read,Write},time::Duration};

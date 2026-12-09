@@ -39,7 +39,7 @@ impl Call {
                 | Operation::SubmitGoal(_, Binding::Tool(_))
                 | Operation::ConsolidateGoal(_, Binding::Tool(_))
                 | Operation::Queue(
-                    protocol::interfaces::tool_queue::Action::Add(_),
+                    mrc_wire_routing::tool_queue::Action::Add(_),
                     Binding::Tool(_)
                 )
         ) {
@@ -129,7 +129,7 @@ impl Call {
         result.result_complete = false;
         match &self.operation {
             Operation::Submit(..) | Operation::SubmitGoal(..) | Operation::ConsolidateGoal(..)
-            | Operation::Queue(protocol::interfaces::tool_queue::Action::Add(_), _) => {
+            | Operation::Queue(mrc_wire_routing::tool_queue::Action::Add(_), _) => {
                 result.invocation_id = Some(self.invocation_id())
             }
             Operation::Read(i, _) => {
@@ -170,7 +170,7 @@ impl Call {
                 .as_ref()
                 .is_none_or(|q| Some(q.queue_id.as_str()) == a.queue_id());
             let valid_bytes = p.result.queue_bytes.as_ref().is_none_or(|b| match a {
-                protocol::interfaces::tool_queue::Action::Read(i) => {
+                mrc_wire_routing::tool_queue::Action::Read(i) => {
                     b.invocation_id == i.invocation_id
                         && b.offset == i.offset
                         && b.bytes.len() <= i.max_bytes
@@ -182,7 +182,7 @@ impl Call {
                     "queue receipt scope mismatch",
                 )));
             }
-            if matches!(a, protocol::interfaces::tool_queue::Action::Add(_))
+            if matches!(a, mrc_wire_routing::tool_queue::Action::Add(_))
                 && p.result
                     .invocation_id
                     .is_some_and(|id| id != self.invocation_id())
@@ -238,26 +238,26 @@ impl Call {
                 Operation::Release(..) => {
                     p.result.released
                         && p.result.activity.as_ref().is_some_and(|a| {
-                            a.state == protocol::interfaces::host::ActivityState::Exited
+                            a.state == mrc_wire_host::host::ActivityState::Exited
                         })
                         && !p.result.submitted
                 }
                 Operation::Queue(a, _) => {
                     (match a {
-                        protocol::interfaces::tool_queue::Action::Collections(i)=>p.result.queue_collections.as_ref().is_some_and(|cs|cs.len()==i.queue_ids.len()&&cs.iter().zip(&i.queue_ids).all(|(c,id)|&c.queue_id==id)),
-                        protocol::interfaces::tool_queue::Action::Rename(i)=>p.result.queue_collections.as_ref().is_some_and(|cs|cs.len()==1&&cs[0].queue_id==i.queue_id&&cs[0].name==i.name&&i.expected_revision.checked_add(1)==Some(cs[0].revision)),
-                        protocol::interfaces::tool_queue::Action::Move(i)=>p.result.queue_change.as_ref().is_some_and(|change|match change{
-                            protocol::interfaces::queue::CollectionChange::Rejected{..}=>true,
-                            protocol::interfaces::queue::CollectionChange::Transferred{source_queue_id,destination_queue_id,items}=>source_queue_id==&i.source_queue_id&&destination_queue_id==&i.destination_queue_id&&match &i.selection{protocol::interfaces::queue::TransferSelection::All=>true,protocol::interfaces::queue::TransferSelection::Items{item_ids}=>items.len()==item_ids.len()&&items.iter().all(|item|item_ids.contains(&item.item_id))},
+                        mrc_wire_routing::tool_queue::Action::Collections(i)=>p.result.queue_collections.as_ref().is_some_and(|cs|cs.len()==i.queue_ids.len()&&cs.iter().zip(&i.queue_ids).all(|(c,id)|&c.queue_id==id)),
+                        mrc_wire_routing::tool_queue::Action::Rename(i)=>p.result.queue_collections.as_ref().is_some_and(|cs|cs.len()==1&&cs[0].queue_id==i.queue_id&&cs[0].name==i.name&&i.expected_revision.checked_add(1)==Some(cs[0].revision)),
+                        mrc_wire_routing::tool_queue::Action::Move(i)=>p.result.queue_change.as_ref().is_some_and(|change|match change{
+                            mrc_wire_host::queue::CollectionChange::Rejected{..}=>true,
+                            mrc_wire_host::queue::CollectionChange::Transferred{source_queue_id,destination_queue_id,items}=>source_queue_id==&i.source_queue_id&&destination_queue_id==&i.destination_queue_id&&match &i.selection{mrc_wire_host::queue::TransferSelection::All=>true,mrc_wire_host::queue::TransferSelection::Items{item_ids}=>items.len()==item_ids.len()&&items.iter().all(|item|item_ids.contains(&item.item_id))},
                             _=>false,
                         }),
-                        protocol::interfaces::tool_queue::Action::Clear(i)=>p.result.queue_change.as_ref().is_some_and(|change|match change{protocol::interfaces::queue::CollectionChange::Rejected{..}=>true,protocol::interfaces::queue::CollectionChange::Cleared{queue_id,..}=>queue_id==&i.queue_id,_=>false}),
-                        protocol::interfaces::tool_queue::Action::Create(_) => {
+                        mrc_wire_routing::tool_queue::Action::Clear(i)=>p.result.queue_change.as_ref().is_some_and(|change|match change{mrc_wire_host::queue::CollectionChange::Rejected{..}=>true,mrc_wire_host::queue::CollectionChange::Cleared{queue_id,..}=>queue_id==&i.queue_id,_=>false}),
+                        mrc_wire_routing::tool_queue::Action::Create(_) => {
                             p.result.queue_id.as_ref().is_some_and(|id| id.parse::<uuid::Uuid>().is_ok())
                                 && p.result.queue.is_none()
                                 && p.result.queue_bytes.is_none()
                         }
-                        protocol::interfaces::tool_queue::Action::Read(i) => {
+                        mrc_wire_routing::tool_queue::Action::Read(i) => {
                             p.result.queue_bytes.as_ref().is_some_and(|b| {
                                 b.invocation_id == i.invocation_id
                                     && b.offset == i.offset
@@ -406,10 +406,10 @@ mod queue_tests {
     fn every_queue_operation_routes_to_shared_composer_without_storage_bindings() {
         for (name, input) in operations() {
             let request =
-                protocol::interfaces::tool_queue::Request::parse(raw(name, input.clone(), false));
+                mrc_wire_routing::tool_queue::Request::parse(raw(name, input.clone(), false));
             assert!(request.is_err());
             let request =
-                protocol::interfaces::tool_queue::Request::parse(raw(name, input, true)).unwrap();
+                mrc_wire_routing::tool_queue::Request::parse(raw(name, input, true)).unwrap();
             let call = Call::prepare(request.trace_id, request.operation, request.request_id, &[])
                 .unwrap();
             let gate: Value = serde_json::from_slice(&call.gate.as_ref().unwrap().request).unwrap();
@@ -490,7 +490,7 @@ mod queue_tests {
                     handoff: false,
                 });
             } else {
-                result.queue = Some(protocol::interfaces::host::QueueStatus {
+                result.queue = Some(mrc_wire_host::host::QueueStatus {
                     queue_id: "queue".into(),
                     autostart: false,
                     enabled: false,

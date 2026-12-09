@@ -40,7 +40,7 @@ fn owner_mismatch_is_rejected_and_independent_removal_does_not_reserve_live_name
 
 #[test]
 fn local_binding_survives_runtime_replacement_and_explicit_targets_never_retarget(){
- use protocol::interfaces::cli as c;
+ use mrc_wire_session::cli as c;
  let mut catalogue=Catalogue::default();let id=mrc_cli::client::trace();let other=mrc_cli::client::trace();
  catalogue.bind_local(id,c::live_description()).unwrap();
  let request=format!("/live --instance {id} cli future_reasoning_set high");

@@ -142,7 +142,7 @@ pub async fn transfer(
                 .to_str()
                 .expect("owned ASCII path");
             let mut offset = 0;
-            let mut buf = vec![0; protocol::interfaces::execute::CAPTURE_CHUNK_BYTES];
+            let mut buf = vec![0; mrc_wire_execute::execute::CAPTURE_CHUNK_BYTES];
             loop {
                 let n = file
                     .read(&mut buf)
@@ -247,7 +247,7 @@ mod tests {
         let mut response=crate::output::Response::from_operation(Ok(result),None,
             "12345678-1234-4234-8234-123456789abc".parse().unwrap());
         let encoded=crate::output::encode(&mut response,true).unwrap();
-        protocol::codec::decode::<protocol::interfaces::execute::Product>(&encoded,
+        protocol::codec::decode::<mrc_wire_execute::execute::Product>(&encoded,
             crate::output::MAX_RESPONSE_BYTES+1).unwrap();
     }
     #[test]

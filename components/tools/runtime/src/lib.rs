@@ -12,11 +12,11 @@ pub use runtime::{invoke_async, invoke_queued, invoke_queued_owned};
 
 /// Direct client entry for built-in callers. Gate bindings belong to the tool adapter.
 pub async fn invoke_direct(
-    request: protocol::interfaces::tool_runtime::Request,
+    request: mrc_wire_routing::tool_runtime::Request,
     reporting: Option<mrc_reporting::Context>,
     cancelled: impl Fn() -> bool,
 ) -> serde_json::Value {
-    use protocol::interfaces::tool_runtime::{Binding, Operation};
+    use mrc_wire_routing::tool_runtime::{Binding, Operation};
     if !matches!(
         &request.operation,
         Operation::Queue(_, Binding::Client(_))

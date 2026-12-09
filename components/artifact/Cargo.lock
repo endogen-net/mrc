@@ -175,6 +175,7 @@ dependencies = [
  "mrc-discovery-protocol",
  "mrc-output",
  "mrc-reporting",
+ "mrc-wire-artifact",
  "rustix",
  "serde",
  "serde_json",
@@ -214,6 +215,18 @@ dependencies = [
  "mrc-discovery-protocol",
  "serde_json",
  "sha2",
+ "uuid",
+]
+
+[[package]]
+name = "mrc-wire-artifact"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "mrc-discovery-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
  "uuid",
 ]
 

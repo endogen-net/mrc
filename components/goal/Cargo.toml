@@ -10,6 +10,8 @@ mrc-invocation = { path = "../invocation" }
 mrc-reporting = { path = "../reporting", features = ["sqlite"] }
 mrc-output = { path = "../output" }
 mrc-discovery-protocol = { path = "../wire" }
+mrc-wire-provider = { path = "../wire/provider" }
+mrc-wire-session = { path = "../wire/session" }
 schemars = "1"
 libc = "0.2"
 rustix = { version = "1", features = ["net", "event"] }

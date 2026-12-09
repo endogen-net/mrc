@@ -107,7 +107,7 @@ fn source_setup_config(target: &Value, installed: &Value) -> Result<Option<Value
     let config = target["interfaces"]["setup"].get("config")
         .or_else(|| installed.get("setup_config"));
     config.map(|value| {
-        let config: mrc_discovery_protocol::interfaces::setup::Config =
+        let config: mrc_wire_session::setup::Config =
             serde_json::from_value(value.clone()).context("Invalid source Setup configuration")?;
         config.validate().map_err(|e| anyhow::anyhow!(e.to_string()))?;
         Ok(value.clone())
@@ -219,7 +219,7 @@ pub fn tools(
         cache: BTreeMap::new(),
         paths: vec![exec, files, b.join("mrc-tool-inform")],
     };
-    for (binary,mut config) in mrc_discovery_protocol::interfaces::scratch::bindings(history) {
+    for (binary,mut config) in mrc_wire_scratch::scratch::bindings(history) {
         let path=b.join(binary);
         if binary!="mrc-run-scratch" {
             config["goal_scratch_gate"]=json!({"adapter_binary":b.join("mrc-runtime-invoke"),"socket_path":gate});

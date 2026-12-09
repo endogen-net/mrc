@@ -1,5 +1,5 @@
 use mrc_setup::{profiles,tool_profiles};
-use protocol::interfaces::setup::{self as api,Input,ResultData};
+use mrc_wire_session::setup::{self as api,Input,ResultData};
 use serde_json::{json,Value};
 fn config(path:&std::path::Path)->api::Config{api::Config{resources:json!({"state":{"database_path":path}}).as_object().unwrap().clone(),environment:Some("fixture".into()),..Default::default()}}
 fn document()->Value{json!({"account":"fixture","auth_endpoint":{"command":"/bin/true","args":[]},"run_endpoint":{"command":"/bin/true","args":[]},"recording":{"state_endpoint":{"command":"/bin/true","args":[]},"database_path":{"resource":"state.database_path"},"timeout_seconds":10},"execution":{"settings":{"model":"fixture","instructions":"literal ${not-expanded}","reasoning_effort":"low","reasoning_summary":"detailed","reasoning_context":"current_turn"},"turn_endpoint":{"command":"/bin/true","args":[]},"execute_endpoint":{"command":"/bin/true","args":[]}}})}

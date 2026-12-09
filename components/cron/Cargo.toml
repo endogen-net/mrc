@@ -7,6 +7,9 @@ rust-version = "1.85"
 
 [dependencies]
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
+mrc-wire-automation = { path = "../wire/automation" }
+mrc-wire-host = { path = "../wire/host" }
+mrc-wire-routing = { path = "../wire/routing" }
 mrc-tool-runtime = { path = "../tools/runtime" }
 mrc-reporting = { path = "../reporting", features = ["sqlite"] }
 mrc-invocation = { path = "../invocation" }

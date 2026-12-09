@@ -1,6 +1,6 @@
 //! Goal Scratch adapter. Gate alone selects the storage host and owner config.
 use crate::{Fault,Result,Terminal,compare};
-use protocol::{tools::Request,message::ErrorOutcome,interfaces::{runtime_gate as gate,invocation::Endpoint}};
+use protocol::{tools::Request, message::ErrorOutcome, interfaces::runtime_gate as gate, interfaces::invocation::Endpoint};
 use serde_json::{Value,json};
 use base64::{Engine,engine::general_purpose::STANDARD};
 use std::time::Duration;

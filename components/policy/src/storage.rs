@@ -9,7 +9,7 @@ PRAGMA application_id=1297236804;
 PRAGMA user_version=2;";
 fn document(db: &Connection, id: &str, revision: Option<i64>) -> Result<Value> {
     db.query_row("SELECT id,revision,title,content,created_at FROM documents WHERE id=?1 AND (?2 IS NULL OR revision=?2) ORDER BY revision DESC LIMIT 1", params![id,revision], |r| {
-        let document=mrc_discovery_protocol::interfaces::policy::Document {document_id:r.get(0)?,revision:r.get(1)?,title:r.get(2)?,content:r.get(3)?,created_at:r.get(4)?};
+        let document=mrc_wire_knowledge::policy::Document {document_id:r.get(0)?,revision:r.get(1)?,title:r.get(2)?,content:r.get(3)?,created_at:r.get(4)?};
         Ok(serde_json::to_value(document).expect("document shape"))
     }).optional()?.ok_or_else(Error::missing)
 }

@@ -1,6 +1,6 @@
 //! Setup-owned profile reads and serialized, revision-guarded replacement.
 use crate::{runtime,state::Failure};
-use protocol::interfaces::{setup as api,submit};
+use mrc_wire_session::{setup as api, submit};
 use std::{path::{Path,PathBuf},io::{Read,Write}};
 use sha2::{Digest,Sha256};
 fn directory(path:PathBuf)->Result<PathBuf,Failure>{if path.is_absolute(){Ok(path)}else{Err(Failure::new("input_invalid",false).context("missing","profile directory"))}}

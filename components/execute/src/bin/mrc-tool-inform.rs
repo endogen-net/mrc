@@ -1,6 +1,7 @@
 //! One-shot model tool. Output selection and Run identity come from the invocation.
 use mrc_execute::records::deliver;
-use protocol::{interfaces::tool_inform as note, message::ErrorOutcome, output::Kind, tools::Request};
+use mrc_wire_scratch::tool_inform as note;
+use protocol::{message::ErrorOutcome, output::Kind, tools::Request};
 use serde_json::{Value, json};
 use std::io;
 
