@@ -101,6 +101,10 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
  let goal_id=goal.as_ref().map(|g|g.id.as_str());
  let mut omitted=std::collections::BTreeSet::new();
  for (path,config) in &mut tools.tool_config {
+  // Terminal scope comes from the selected Goal, never from a saved profile.
+  if config.get("tmux").is_some_and(Value::is_object) {
+   config["tmux"]=goal_id.map_or_else(||json!({}),|id|json!({"goal_id":id}));
+  }
   if let Some(binding)=config.get_mut("scratch").and_then(Value::as_object_mut) {
    binding.remove("owner");
    binding.remove("goal_database");

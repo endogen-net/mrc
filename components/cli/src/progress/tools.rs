@@ -76,6 +76,11 @@ pub(super) fn call(value: &Value) -> Vec<Entry> {
                     else if operand.get("text").is_some() {line=line.separator(" · ").description("text");}
                 }
             }
+            // Preview complete shell commands only. Interactive keystrokes and
+            // literal input stay out of dispatch previews.
+            if name=="terminal_write" && value["arguments"]["command"].is_string() {
+                return exec_dispatch(line, &value["arguments"]);
+            }
             if name == "exec" {
                 return exec_dispatch(line, &value["arguments"]);
             }
@@ -226,6 +231,18 @@ mod tests {
             panic!("dispatch")
         };
         assert_eq!(line.plain(), "Dispatch exec · secret command\nWorking directory /tmp");
+    }
+    #[test]
+    fn terminal_preview_distinguishes_commands_from_literal_input() {
+        for (arguments, expected) in [
+            (json!({"command":"make check"}), "Dispatch terminal_write · make check"),
+            (json!({"text":"not a preview"}), "Dispatch terminal_write"),
+            (json!({"key":"Enter"}), "Dispatch terminal_write"),
+        ] {
+            let entries=call(&json!({"event":"dispatched","name":"terminal_write","arguments":arguments}));
+            let [Entry::Status(line)]=&entries[..] else { panic!("dispatch") };
+            assert_eq!(line.plain(),expected);
+        }
     }
     #[test]
     fn progress_preview_shows_only_supplied_fields() {

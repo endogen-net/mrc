@@ -121,7 +121,12 @@ impl Options {
 #[derive(Subcommand)]
 enum Operation {
  /// Create the ordinary instance entry if absent. Existing files are preserved.
- InitConfig,
+ InitConfig {
+  /// Use an existing Auth directory without copying credentials.
+  #[arg(long)] auth_directory:Option<PathBuf>,
+  /// Select this entry's Error socket for CLI reporting.
+  #[arg(long)] enable_error_retention:bool,
+ },
  /// List registered environments without contacting services.
  Environments,
  /// Print effective layered key bindings without contacting services.
@@ -1204,7 +1209,7 @@ async fn run(mut options:Options,emergency:&mut mrc_emergency::Journal,transfer:
  let inherited=!explicit_entry && options.runtime_name.is_none();
  let direct=options.config_path.take().or_else(||if inherited {env_entry.clone()}else{None});
  let direct_entry=direct.is_some();
- let initializing=matches!(options.command,Some(Operation::InitConfig));
+ let initializing=matches!(options.command,Some(Operation::InitConfig{..}));
  let init_ordinary=initializing && direct.is_none() && options.runtime_name.is_none();
  let open_wizard=matches!(options.command,Some(Operation::Wizard{..}));
  let collection=if open_wizard || direct.is_none() {
@@ -1246,7 +1251,9 @@ async fn run(mut options:Options,emergency:&mut mrc_emergency::Journal,transfer:
   let dest=collection::Destination{entry:path.clone(),launcher:options.executable()?.to_owned()};
   Some(Collection::prepare_registration(&registry,"ordinary",dest,true).map_err(|e|fail().native(e))?)
  }else{None};
- if initializing {mrc_entry_config::Entry::initialize(&path,false).map_err(|e|fail().native(e))?;}
+ if let Some(Operation::InitConfig{auth_directory,enable_error_retention})=&options.command {
+  mrc_entry_config::Entry::initialize_selected(&path,false,auth_directory.as_deref(),*enable_error_retention).map_err(|e|fail().native(e))?;
+ }
  let entry=mrc_entry_config::Entry::load(&path).map_err(|e|{
   let repair=if other_runtime.is_some() {
    "Use the selected runtime's launcher to set up a missing entry. Check paths.config, paths.runtime_profile_dir and paths.tool_profile_dir in an existing entry.".to_owned()
@@ -1337,7 +1344,7 @@ async fn run(mut options:Options,emergency:&mut mrc_emergency::Journal,transfer:
   return session(&options,&goal.id,true,None,emergency,transfer).await;
  }
  match options.command.as_ref().expect("explicit operation") {
-  Operation::InitConfig|Operation::Keybindings{..}|Operation::Environments|Operation::Describe{..}=>unreachable!("handled before Host validation"),
+  Operation::InitConfig{..}|Operation::Keybindings{..}|Operation::Environments|Operation::Describe{..}=>unreachable!("handled before Host validation"),
   Operation::Wizard{..}=>unreachable!("handled before Host validation"),
   Operation::Expose{target_id,export_id,config}=>{
    use std::io::Read;

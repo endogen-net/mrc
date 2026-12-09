@@ -309,7 +309,13 @@ mod tests {
         let tool=test_binary(root,"tools/queue/target/debug/mrc-tool-queue").display().to_string();
         selection.tool_binaries=vec![tool.clone().into()];selection.tool_config=std::collections::BTreeMap::from([(tool,json!({"database_path":"/component-host/absent.db","goal":"bound","input_origin":"system","execution":{}}))]);
         r.execution.runtime.gate_sockets.insert("runtime".into(),"/unavailable-gate.sock".into());
-        assert_eq!(tools(&r,&selection).await.unwrap(),["queue_add","queue_autostart","queue_delete","queue_edit","queue_list","queue_read","queue_restore","queue_start","queue_stop"]);
+        // A launcher must preserve the complete selected catalogue as Queue evolves.
+        let launched=tools(&r,&selection).await.unwrap();
+        let mut direct=runtime();
+        direct.execution.runtime.gate_sockets=r.execution.runtime.gate_sockets.clone();
+        let expected=tools(&direct,&selection).await.unwrap();
+        assert!(expected.iter().any(|name|name=="queue_add"));
+        assert_eq!(launched,expected);
         r.execution.runtime.gate_sockets.clear();assert!(tools(&r,&selection).await.is_err());
     }
 

@@ -16,6 +16,10 @@ Artifact IDs and directories, observed indexes/previews, and bounded exact conte
 
 ### Aligned contract
 
+Discovery lists each operation once with its own request and response schemas.
+The seven contracts share the `invoke` transport. Filesystem limits appear on each
+operation request. The aggregate request schema remains available as a library helper.
+
 The executable uses stdout products, structured stderr errors, and generic exits 0–3.
 Input and discovery share Artifact-owned definitions; explicit Entry and direct
 callers use the common request envelope. Paths and operations normalize once

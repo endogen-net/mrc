@@ -35,6 +35,8 @@ struct Args {
     #[arg(long, group="action")] install: bool,
     /// Create the entry and register this launcher; defer account setup until first launch.
     #[arg(long, group="action")] init_config: bool,
+    /// Reuse an existing Auth directory on first initialization.
+    #[arg(long, requires="init_config")] auth_directory: Option<PathBuf>,
     #[arg(long, group="action")] ps: bool,
     #[arg(long, group="action")] stop: bool,
     #[arg(long, alias="goal")] goal_id: Option<String>,
@@ -183,7 +185,7 @@ fn main_run() -> Result<()> {
             &registry, "wizard", mrc_entry_config::collection::Destination {
                 entry: entry_path.clone(), launcher: exe.clone(),
             }, true)?;
-        mrc_entry_config::Entry::initialize(&entry_path, true)?;
+        mrc_entry_config::Entry::initialize_selected(&entry_path, true, args.auth_directory.as_deref(), false)?;
         registration.publish()?;
         if args.init_config { return Ok(()); }
         return setup::commission(bin, &mrc_entry_config::Entry::load(&entry_path)?, &command_name(&exe));

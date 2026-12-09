@@ -7,7 +7,7 @@ use serde_json::{Value,json};
 #[test]
 fn default_tools_resolve_without_a_queue_executable_or_binding() {
  let d=tempfile::tempdir().unwrap();let bin=d.path().join("bin");let profiles=d.path().join("tools");std::fs::create_dir(&bin).unwrap();std::fs::create_dir(&profiles).unwrap();
- for name in ["exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform"] {
+ for name in ["exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform","tmux"] {
   let file=bin.join(format!("mrc-tool-{name}"));std::fs::write(&file,b"#!/bin/sh\nexit 99\n").unwrap();std::fs::set_permissions(file,std::fs::Permissions::from_mode(0o700)).unwrap();
  }
  for name in ["mrc-run-scratch","mrc-goal-scratch","mrc-tool-compare"] {std::os::unix::fs::symlink("/bin/true",bin.join(name)).unwrap();}
@@ -18,7 +18,7 @@ fn default_tools_resolve_without_a_queue_executable_or_binding() {
   writeln!(child.stdin.take().unwrap(),"{request}").unwrap();child.wait_with_output().unwrap()
  };
  let output=invoke();assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
- let product:Value=serde_json::from_slice(&output.stdout).unwrap();let paths=product["result"]["definition"]["tool_binaries"].as_array().unwrap();assert_eq!(paths.len(),14);assert!(!paths.iter().any(|p|p.as_str().unwrap().ends_with("mrc-tool-queue")));
+ let product:Value=serde_json::from_slice(&output.stdout).unwrap();let paths=product["result"]["definition"]["tool_binaries"].as_array().unwrap();assert_eq!(paths.len(),15);assert!(!paths.iter().any(|p|p.as_str().unwrap().ends_with("mrc-tool-queue")));
  // Default tools bind both Scratch owners and Compare.
  for (binary,kind) in [("mrc-run-scratch","run"),("mrc-goal-scratch","goal"),("mrc-tool-compare","compare")] {
   let path=paths.iter().find(|p|p.as_str().unwrap().ends_with(binary)).expect("default Scratch tool").as_str().unwrap();

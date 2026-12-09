@@ -6,15 +6,18 @@ use mrc_wire_host::host::Invocation;
 use crate::{failure::Failure,goals::Goals};
 use std::path::{Path,PathBuf};
 pub fn executable(name:&str)->Result<PathBuf,Failure>{
+ resolve_executable(name,std::env::var_os("MRC_COMPONENT_BIN_DIRECTORY"),std::env::var_os("PATH"))
+}
+fn resolve_executable(name:&str,directory:Option<std::ffi::OsString>,paths:Option<std::ffi::OsString>)->Result<PathBuf,Failure>{
  use std::os::unix::fs::PermissionsExt;
  let explicit=Path::new(name);
  if explicit.is_absolute(){return Ok(explicit.into());}
- if let Some(directory)=std::env::var_os("MRC_COMPONENT_BIN_DIRECTORY") {
+ if let Some(directory)=directory {
   let path=PathBuf::from(directory).join(name);
   if path.is_absolute() && path.is_file(){return Ok(path);}
-  return Err(Failure::new("endpoint_spawn_failed",false).context("component",name));
+  return Err(Failure::new("endpoint_spawn_failed",false).message(format!("Cannot locate executable `{name}` in MRC_COMPONENT_BIN_DIRECTORY.")).context("component",name).context("lookup","MRC_COMPONENT_BIN_DIRECTORY").context("path",path));
  }
- std::env::var_os("PATH").and_then(|paths|std::env::split_paths(&paths).map(|p|p.join(name)).find(|p|p.is_absolute()&&p.metadata().is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0))).ok_or_else(||Failure::new("endpoint_spawn_failed",false))
+ paths.and_then(|paths|std::env::split_paths(&paths).map(|p|p.join(name)).find(|p|p.is_absolute()&&p.metadata().is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0))).ok_or_else(||Failure::new("endpoint_spawn_failed",false).message(format!("Cannot locate executable `{name}` in PATH.")).context("component",name).context("lookup","PATH"))
 }
 pub fn endpoint(name:&str)->Result<Endpoint,Failure>{Ok(Endpoint{client:None,ssh:None, discovery:None,command:executable(name)?,args:vec!["invoke".into()]})}
 pub enum Submission {
@@ -57,6 +60,29 @@ pub fn submission_with_revision(goals:&Goals,directory:&Path,goal:&Goal,expected
 #[cfg(test)]
 mod tests {
  use super::*;
+ #[test]
+ fn missing_executable_names_the_component_and_lookup(){
+  for paths in [None,Some(std::ffi::OsString::new())] {
+   let failure=resolve_executable("mrc-goal",None,paths).unwrap_err();
+   assert_eq!(failure.code,"endpoint_spawn_failed");
+   assert!(failure.code.parse::<protocol::message::ErrorCode>().is_ok());
+   assert_eq!(failure.message.as_deref(),Some("Cannot locate executable `mrc-goal` in PATH."));
+   assert_eq!(failure.facts["component"],"mrc-goal");
+   assert_eq!(failure.facts["lookup"],"PATH");
+   assert!(!failure.uncertain);
+  }
+ }
+ #[test]
+ fn explicit_directory_does_not_fall_back_to_path(){
+  let failure=resolve_executable("sh",Some("/nonexistent-mrc-test-directory".into()),Some("/bin:/usr/bin".into())).unwrap_err();
+  assert_eq!(failure.facts["lookup"],"MRC_COMPONENT_BIN_DIRECTORY");
+  assert_eq!(failure.message.as_deref(),Some("Cannot locate executable `sh` in MRC_COMPONENT_BIN_DIRECTORY."));
+ }
+ #[test]
+ fn absolute_executable_and_path_lookup_are_unchanged(){
+  assert_eq!(resolve_executable("/explicit/mrc-goal",None,None).unwrap(),PathBuf::from("/explicit/mrc-goal"));
+  assert!(resolve_executable("sh",None,Some("/bin:/usr/bin".into())).unwrap().is_absolute());
+ }
  #[test]
  fn consolidation_is_an_operation_not_a_conversational_prompt(){
   let (operation,prompt,carry)=Submission::Consolidate.fields();

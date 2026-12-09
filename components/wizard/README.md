@@ -8,7 +8,7 @@ The startup banner explains that earlier conversations are available on request.
 
 Run `make install` before asking Witch for the default or a custom setup. It uses the installed `mrc-cli init-config` and `mrc-wizard --init-config` to initialize ordinary and Wizard, respectively. Existing registrations select the existing entry. Fresh entries default to `environments/ordinary/config.yaml` and `environments/wizard/config.yaml`. An existing entry is validated and preserved. Use `--environment-config FILE` for one entry and `--environment-register FILE` or `--registry-path FILE` for the register. The default ordinary setup reuses the authenticated account via its Auth directory, sets up `default-custom` and verifies a real model turn. The portable launcher's explicit `--install-ordinary` operation remains available for shell use. A system install requires the operator to run the installation with the appropriate privileges.
 
-Wizard uses component binaries beside its launcher, its own model settings in `runtime.json`, its own credentials and databases, and its own Host, Broker and Gate. Use `--install` for interactive account selection and the model-access check. Use `--ps` and `--stop` for Wizard services. Follow the normal shell or Goal-local entry points for investigation. A handoff carries the selected ordinary Goal and Setup bindings. Detaching returns control to the caller through the existing foreground switcher.
+Wizard uses component binaries beside its launcher, its own model settings in `runtime.json`, its selected Auth directory and its own databases, and its own Host, Broker and Gate. Use `--install` for interactive account selection and the model-access check. Use `--ps` and `--stop` for Wizard services. Follow the normal shell or Goal-local entry points for investigation. A handoff carries the selected ordinary Goal and Setup bindings. Detaching returns control to the caller through the existing foreground switcher.
 
 When upgrading from a bundled Wizard, finish active work and stop its services before publishing shared binaries. Preserve the registered config and retained data. If the existing registry names a launcher at another path, update the Wizard launcher path explicitly after checking the shared install. The installer retains existing user-selected registrations. The old private release can remain in place while saved custom profiles referencing it are migrated.
 
@@ -22,14 +22,16 @@ or install.
 
 ## Default setup tool selection
 
-A new ordinary `default-custom` setup preserves Setup's resolved built-in
-`default-tools` selection; history and operator-terminal are additive. Witch may
-retain the built-in reference or make an editable copy using permanent ordinary
-binaries and resources. It must not reduce the catalogue to history and terminal
-approval merely to simplify Gate routing. The terminal tool returns status, not
-stdout, and therefore cannot replace model-readable file/exec tools. Existing
-restricted profiles and explicit custom selections remain operator choices; this
-is setup guidance, not an implicit runtime fallback or permission boundary.
+Witch uses the installed [Setup ordinary default](../setup/README.md#fresh-local-ordinary-setup)
+for a new local installation. The editable tool profile preserves the built-in catalogue
+and adds the State reader. Operator terminal is a separate selected profile. The Gate
+configuration, automatic Artifact capture and recording are supplied together. Witch
+handles service setup and live verification. Existing or custom installations remain
+explicit operator choices.
+
+On a new entry, `mrc-wizard --init-config --auth-directory DIR` reuses an Auth
+directory. This registers Wizard and defers launching it. An existing entry with
+a different Auth selection is preserved and the explicit mismatch is reported.
 
 ## Scratch and live provider continuations
 

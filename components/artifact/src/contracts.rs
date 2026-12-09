@@ -32,36 +32,31 @@ fn schema(rule: Rule) -> Value {
     schema["x-mrc-errors"] = json!(ERRORS.iter().map(|(code, message)| json!({"code":code,"message":message})).collect::<Vec<_>>());
     schema
 }
+fn filesystem_limits() -> Value {
+    json!({"metadata_bytes":MAX_METADATA_BYTES,"directory_depth":MAX_DEPTH,"accumulation_bytes":MAX_ACCUMULATION_BYTES,
+            "accumulation_accounting":"Cumulative directory names, nodes and issues charge 256 bytes overhead plus owned payload; index entries, issues, and stored/observed symlink records charge 256 bytes plus JSON size. Exhaustion returns metadata_limit without publishing a truncated index."})
+}
+/// Aggregate schema for standalone consumers. Discovery advertises each operation once.
 pub fn request_schema() -> Value {
     json!({"$schema":"https://json-schema.org/draft/2020-12/schema", "oneOf":OPS.map(|op| request_rule(op).unwrap().schema()),
         "x-mrc-errors":ERRORS.iter().map(|(code, message)| json!({"code":code,"message":message})).collect::<Vec<_>>(),
-        "x-mrc-filesystem-limits":{"metadata_bytes":MAX_METADATA_BYTES,"directory_depth":MAX_DEPTH,"accumulation_bytes":MAX_ACCUMULATION_BYTES,
-            "accumulation_accounting":"Cumulative directory names, nodes and issues charge 256 bytes overhead plus owned payload; index entries, issues, and stored/observed symlink records charge 256 bytes plus JSON size. Exhaustion returns metadata_limit without publishing a truncated index."}})
+        "x-mrc-filesystem-limits":filesystem_limits()})
 }
 pub use mrc_wire_artifact::artifact::response_schema;
 
 pub fn discovery() -> Discovery {
     let mut contracts = Vec::new();
-    for (id, args, transport) in [
-        ("artifact.invoke", vec!["invoke"], "stdin-json-lines-one-shot"),
-    ] {
-        contracts.push(Contract {
-            owner: Some("artifact".into()),
-            id: id.into(), version: 1, invocation: args.into_iter().map(String::from).collect(),
-            transport: transport.into(), max_input_bytes: MAX_REQUEST_BYTES as u64,
-            max_output_bytes: Some(MAX_RESPONSE_BYTES as u64), response: Some(response_schema(None)), request: request_schema(),
-            configuration: schema(empty()), execution: Some(execution()), configuration_location: "request".into(),
-        });
-    }
     for op in OPS {
-        let request = request_rule(op).unwrap();
+        let rule = request_rule(op).unwrap();
+        let configuration = schema(rule.subset(&["config", "output_targets", "result_delivery"], "Request-owned configuration."));
+        let mut request = schema(rule);
+        request["x-mrc-filesystem-limits"] = filesystem_limits();
         contracts.push(Contract {
             owner: Some("artifact".into()),
             id: if op == "artifact_retrieve" { "artifact.tool-retrieve".into() } else { format!("artifact.{op}") },
             version: 1, invocation: vec!["invoke".into()], transport: "stdin-json-lines-one-shot".into(),
             max_input_bytes: MAX_REQUEST_BYTES as u64, max_output_bytes: Some(MAX_RESPONSE_BYTES as u64), response: Some(response_schema(Some(op))),
-            configuration: schema(request.subset(&["config", "output_targets", "result_delivery"], "Request-owned configuration.")),
-            request: schema(request), execution: Some(execution()), configuration_location: "request".into(),
+            configuration, request, execution: Some(execution()), configuration_location: "request".into(),
         });
     }
     for (id, args, transport) in [

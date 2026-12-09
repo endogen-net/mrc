@@ -12,6 +12,14 @@ struct Cli {
 enum Command {
  /// Create the built-in reference files in their ordinary configuration directories.
  InitProfiles,
+ /// Preview a complete local ordinary default. --create explicitly publishes a fresh setup.
+ OrdinaryDefault {
+  #[arg(long)] environment_config:PathBuf,
+  #[arg(long)] account:String,
+  #[arg(long)] workdir:PathBuf,
+  /// Create new profiles, Gate config, stores and /main. Services remain operator-managed.
+  #[arg(long)] create:bool,
+ },
  /// Enable interactive commands on the existing editable default-custom runtime.
  EnableOperatorTerminal {
   #[arg(long)] environment_config:Option<PathBuf>,
@@ -98,6 +106,11 @@ async fn main_async() {
 
  let cli=match Cli::try_parse(){Ok(cli)=>cli,Err(error)if !error.use_stderr()=>{let code=deliver(&error.to_string());std::process::exit(code);},Err(_)=>{let failure=mrc_setup::Failure::new("invalid_cli",false).context("source_exclusion","invalid command-line values may contain credentials; bytes excluded");std::process::exit(failure_exit(&failure,None,None,2,&[]));}};
  let code=match cli.command {
+  Some(Command::OrdinaryDefault{environment_config,account,workdir,create})=>{
+   match mrc_setup::ordinary::ordinary_default(&environment_config,&account,&workdir,create).await {
+    Ok(value)=>deliver(&format!("{value}\n")),Err(f)=>failure_exit(&f,None,None,1,&[]),
+   }
+  },
   Some(Command::InitProfiles)=>match mrc_setup::runtime::initialize_presets(){
    Ok(())=>0,Err(f)=>failure_exit(&f,None,None,1,&[]),
   },
@@ -127,7 +140,7 @@ async fn main_async() {
    let definition=serde_json::json!({"discovery_version":2,"component":{"role":"setup","id":"mrc-setup","executable":"mrc-setup","version":env!("CARGO_PKG_VERSION"),"description":"Profile resolution and guarded profile publication"},"contracts":[{"owner":"setup","id":"mrc-component","version":1,"invocation":["invoke"],"transport":"stdin-json-line","configuration_location":"request.config","max_input_bytes":contract::MAX_REQUEST,"max_output_bytes":contract::MAX_RESPONSE,"request":contract::request_schema(),"response":contract::response_schema(),"configuration":contract::configuration_schema()}]});
    deliver(&format!("{definition}\n"))
   },
-  None=>{deliver("Run mrc-wizard --install to initialize the Wizard; use mrc-wizard for recovery. Use mrc-setup --help for profile operations.\n")
+  None=>{deliver("Run mrc-witch for initial setup or recovery. See mrc-setup ordinary-default --help for local configuration.\n")
   },
  };
  std::process::exit(if mrc_reporting::delivery_failed(){3}else{code});

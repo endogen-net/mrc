@@ -547,7 +547,7 @@ def main(release, without_sockets, socket_layout):
                     assert private_goal(f"/wizard/{target_id}")["scope_id"] == goals[0]["scope_id"]
                 if not release:
                     paths=goals[0]["inline_tool_profiles"][0]["definition"]["tool_binaries"]
-                    assert {"mrc-run-scratch","mrc-goal-scratch","mrc-tool-compare"} <= {Path(exe).name for exe in paths}
+                    assert {"mrc-tool-tmux","mrc-run-scratch","mrc-goal-scratch","mrc-tool-compare"} <= {Path(exe).name for exe in paths}
                     assert [Path(exe).name for exe in paths[:3]] == ["mrc-tool-exec", "mrc-tool-files", "mrc-tool-inform"]
                     bound=paths[3:]
                     old=dict(os.environ);os.environ.update(env)

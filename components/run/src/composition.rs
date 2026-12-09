@@ -104,7 +104,9 @@ pub async fn run_with_text(
         note
     }else{None};
     if let Err(f)=steering.close().await {summary=summary.stop(f);}
-    let cancelled_work_stopped=summary.error_details.as_ref().is_some_and(|d|matches!(d.stage,"paused"|"before_dispatch")) || provider.cancelled_turn_stopped || host.cancelled_execution_stopped;
+    // A cancelled model call must not cancel the lifetime cleanup request.
+    let terminals_closed=host.finish_terminals().await;
+    let cancelled_work_stopped=terminals_closed && (summary.error_details.as_ref().is_some_and(|d|matches!(d.stage,"paused"|"before_dispatch")) || provider.cancelled_turn_stopped || host.cancelled_execution_stopped);
     let (artifacts,execution_responses)=host.into_parts();
     let carry_forward=if request.return_context && summary.status=="final" {Some(::mrc_wire_session::run::CarryForward{complete:true,history:to_turn_context(&history)})}else{None};
     let model_responses=provider.into_responses();

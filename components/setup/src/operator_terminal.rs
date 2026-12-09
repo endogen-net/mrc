@@ -4,9 +4,14 @@ use mrc_wire_session::setup::{Config,Input,ResolveInput,ResultData};
 use serde_json::{Value,json};
 use std::path::Path;
 
-const RUNTIME:&str="default-custom";
-const TOOL:&str="operator-terminal";
+pub(crate) const RUNTIME:&str="default-custom";
+pub(crate) const TOOL:&str="operator-terminal";
 fn invalid(reason:&str)->Failure {Failure::new("input_invalid",false).context("reason",reason)}
+
+pub(crate) fn definition(binary:&Path)->Result<Value,Failure>{
+    let key=binary.to_str().ok_or_else(||invalid("expected UTF-8 tool path"))?;
+    Ok(json!({"tool_binaries":[binary],"tool_config":{(key):{"operator_terminal":true}}}))
+}
 
 pub fn enable(config:&Config,binary:&Path)->Result<Value,Failure>{
     if !binary.is_absolute(){return Err(invalid("expected absolute executable path on the executor"));}
@@ -20,7 +25,7 @@ pub fn enable(config:&Config,binary:&Path)->Result<Value,Failure>{
         doc["tool_directory"]=json!(&path);
         path
     } else {profile.runtime.tool_directory.clone()};
-    let definition=json!({"tool_binaries":[binary],"tool_config":{(binary.to_str().ok_or_else(||invalid("expected UTF-8 tool path"))?):{"operator_terminal":true}}});
+    let definition=definition(binary)?;
     let listing=tool_profiles::operate_environment("tool_profile_list",Input::List{directory:tools.clone()},config)?;
     let ResultData::List{profiles:names}=listing else{return Err(invalid("tool profile listing failed"));};
     let operation=if names.iter().any(|n|n==TOOL){

@@ -15,7 +15,8 @@ fn candidate(tool_directory:&Path,name:&str,document:serde_json::Value,bytes:&[u
  let definition = if document.get("builtin").is_some() {
   let reference: BuiltinReference = serde_json::from_value(crate::resources::materialize(document.clone(),config,name,true)?).map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?;
   if reference.builtin != DEFAULT || reference.tool_settings != "compiled-in" {return Err(Failure::new("input_invalid",false));}
-  builtin(tool_directory,bindings.ok_or_else(||Failure::new("input_invalid",false).context("missing","config.builtin"))?,config)?
+  let bindings=bindings.ok_or_else(||Failure::new("input_invalid",false).context("missing","config.builtin"))?;
+  builtin(tool_directory,bindings,config,&bindings.goal_database,crate::runtime::executable)?
  } else {
   if name == DEFAULT {return Err(Failure::new("input_invalid",false));}
   serde_json::from_value(crate::resources::materialize(document.clone(),config,name,true)?).map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?
@@ -112,11 +113,12 @@ pub fn ensure_default(directory:&Path)->Result<(),Failure>{
 /// and scope-specific bindings remain independent requirements; never invent them.
 /// Queue is optional and needs an explicit store/scope binding, so it is not part
 /// of this unconditional default set. Select it explicitly in a tool profile.
-fn builtin(tool_directory:&Path,bindings:&api::BuiltinBindings,environment:&api::Config)->Result<submit::ToolDefinition,Failure>{
+pub(crate) fn builtin(tool_directory:&Path,bindings:&api::BuiltinBindings,environment:&api::Config,scratch_base:&Path,resolve:impl Fn(&str)->Result<PathBuf,Failure>)->Result<submit::ToolDefinition,Failure>{
  let mut definition=submit::ToolDefinition::default();
- for name in ["exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform"] {
-  let path=crate::runtime::executable(&format!("mrc-tool-{name}"))?;
+ for name in ["exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform","tmux"] {
+  let path=resolve(&format!("mrc-tool-{name}"))?;
   let config=match name {
+   "tmux"=>serde_json::json!({"tmux":{}}),
    "host"=>serde_json::json!({"host":{"host_socket_path":bindings.host}}),
    "broker"=>serde_json::json!({"broker":{"broker_socket_path":bindings.broker}}),
    "goal"=>serde_json::json!({"goal":{"database_path":bindings.goal_database}}),
@@ -126,8 +128,8 @@ fn builtin(tool_directory:&Path,bindings:&api::BuiltinBindings,environment:&api:
   definition.tool_config.insert(path.to_string_lossy().into_owned(),config);
   definition.tool_binaries.push(path);
  }
- for (binary,config) in mrc_wire_scratch::scratch::bindings(&bindings.goal_database) {
-  let path=crate::runtime::executable(binary)?;
+ for (binary,config) in mrc_wire_scratch::scratch::bindings(scratch_base) {
+  let path=resolve(binary)?;
   definition.tool_config.insert(path.to_string_lossy().into_owned(),config);
   definition.tool_binaries.push(path);
  }

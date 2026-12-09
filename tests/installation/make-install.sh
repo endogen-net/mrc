@@ -134,10 +134,18 @@ for profile in release debug; do
   done
   cmp "$tmp/$profile-bundle" "$bin/mrc-witch"
 done
-make -s install PREFIX="$tmp/personal prefix"
+make -s install PREFIX="$tmp/personal prefix" 2>"$tmp/path-notice"
+grep -Fq "Notice: $tmp/personal prefix/bin is not in the current PATH." "$tmp/path-notice"
+PATH="$tmp/personal prefix/bin:$PATH" make -s install PREFIX="$tmp/personal prefix" >/dev/null 2>"$tmp/path-notice"
+test ! -s "$tmp/path-notice"
+# A substring match is not a PATH entry, and DESTDIR is not a runtime prefix.
+PATH="$tmp/personal prefix/bin-other:$PATH" make -s install PREFIX="$tmp/personal prefix" >/dev/null 2>"$tmp/path-notice"
+grep -Fq "Notice: $tmp/personal prefix/bin is not in the current PATH." "$tmp/path-notice"
+make -s install DESTDIR="$tmp/path-stage" BINDIR=/usr/bin >/dev/null 2>"$tmp/path-notice"
+test ! -s "$tmp/path-notice"
 cmp "$tmp/release-bundle" "$tmp/personal prefix/bin/mrc-witch"
 cmp "$tmp/unused-cache/release/mrc-switch" "$tmp/personal prefix/bin/mrc-switch"
-for tool in mrc-tool-inform mrc-run-scratch mrc-goal-scratch mrc-tool-compare; do
+for tool in mrc-tool-inform mrc-tool-tmux mrc-run-scratch mrc-goal-scratch mrc-tool-compare; do
     grep -qx "release/$tool" "$tmp/release-bundle"
 done
 grep -qx release/mrc-switch "$tmp/release-bundle"

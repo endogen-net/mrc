@@ -99,7 +99,6 @@ pub(crate) fn move_new(source:&Path,target:&Path)->Result<(),Failure>{
 }
 /// Validate before create-only publication.
 fn create_configured(directory:&Path,name:&str,mut document:serde_json::Value,config:&api::Config)->Result<api::Profile,Failure>{
- use std::os::unix::fs::OpenOptionsExt;
  submit::runtime_reference(name).map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?;
  if name=="default"||document.get("builtin").is_some(){return Err(Failure::new("input_invalid",false));}
  let mut metadata=runtime::profile_metadata(&document)?;
@@ -110,12 +109,18 @@ fn create_configured(directory:&Path,name:&str,mut document:serde_json::Value,co
  if encoded.len()>api::MAX_REQUEST{return Err(Failure::new("input_limit",false));}
  let candidate=api::Profile{name:name.into(),revision:revision(&encoded),writable:true,metadata,document,runtime};
  if serde_json::to_vec(&candidate).map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?.len()>api::MAX_RESPONSE-2048{return Err(Failure::new("response_limit",false));}
+ publish_new(directory,&format!("{name}.json"),&encoded)?;
+ Ok(candidate)
+}
+/// Caller supplies a validated file name, never a path from a request.
+pub(crate) fn publish_new(directory:&Path,filename:&str,encoded:&[u8])->Result<(),Failure>{
+ use std::os::unix::fs::OpenOptionsExt;
  let _guard=lock(directory)?;
- let target=directory.join(format!("{name}.json"));
+ let target=directory.join(filename);
  let temporary=directory.join(format!(".profile-{}.tmp",uuid::Uuid::new_v4()));
  let mut file=std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary).map_err(|error|Failure::new("output_delivery_failed",false).native(&error).context("source",concat!(file!(),":",line!())))?;
  let result=(||{
-  file.write_all(&encoded).and_then(|_|file.sync_all()).map_err(|error|Failure::new("output_delivery_failed",false).native(&error).context("source",concat!(file!(),":",line!())))?;
+  file.write_all(encoded).and_then(|_|file.sync_all()).map_err(|error|Failure::new("output_delivery_failed",false).native(&error).context("source",concat!(file!(),":",line!())))?;
   move_new(&temporary,&target)
  })();
  if let Err(failure)=result {
@@ -123,8 +128,7 @@ fn create_configured(directory:&Path,name:&str,mut document:serde_json::Value,co
   std::fs::remove_file(&temporary).map_err(|error|Failure::new("output_delivery_failed",true).native(&error).context("path",&temporary).context("phase","remove_profile_staging").caused_by(failure.clone()))?;
   return Err(failure);
  }
- sync_directory(directory)?;
- Ok(candidate)
+ sync_directory(directory)
 }
 pub(crate) fn remove(directory:&Path,name:&str,reserve_default:bool)->Result<api::ResultData,Failure>{
  if reserve_default && name=="default"{return Err(Failure::new("input_invalid",false));}

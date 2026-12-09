@@ -42,7 +42,10 @@ pub fn executable(name:&str)->Result<std::path::PathBuf,Failure>{
 }
 /// Setup-owned starter preset. Auth and optional State are selected by the caller.
 pub fn builtin(account:&str,cwd:&Path,auth:&Path)->Result<RuntimeDefinition,Failure>{
- let endpoint=|name:&str|->Result<serde_json::Value,Failure>{Ok(serde_json::json!({"command":executable(name)?,"args":["invoke"]}))};
+ builtin_with(account,cwd,auth,executable)
+}
+pub(crate) fn builtin_with(account:&str,cwd:&Path,auth:&Path,resolve:impl Fn(&str)->Result<std::path::PathBuf,Failure>)->Result<RuntimeDefinition,Failure>{
+ let endpoint=|name:&str|->Result<serde_json::Value,Failure>{Ok(serde_json::json!({"command":resolve(name)?,"args":["invoke"]}))};
  let context:Option<serde_json::Value>=None;
  let runtime:RuntimeDefinition=serde_json::from_value(serde_json::json!({
   "auth_endpoint":{"command":auth,"args":["invoke"]},"account":account,"run_endpoint":endpoint("mrc-run")?,"launch_cwd":cwd,"context":context,

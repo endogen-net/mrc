@@ -7,6 +7,7 @@ pub mod process;
 mod framing;
 
 pub mod defaults;
+pub mod ordinary;
 
 pub mod profiles;
 

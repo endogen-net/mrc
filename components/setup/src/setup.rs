@@ -17,6 +17,12 @@ pub(crate) async fn interrupted() {
 }
 
 mod health;
+/// Check the exact in-memory selection before creating any ordinary files.
+pub(crate) async fn check_default(runtime:&mrc_wire_session::submit::RuntimeDefinition,tools:&mrc_wire_session::submit::ToolDefinition)->Result<usize,Failure>{
+    let report=health::check_report(runtime).await;
+    if !report.passed{return Err(Failure::new("dependency_error",false).context("discovery",report.text));}
+    Ok(health::runtime_tools(runtime,tools).await?.len())
+}
 fn safe(text:&str)->String{text.chars().flat_map(|c|if c.is_control(){c.escape_default().collect::<Vec<_>>()}else{vec![c]}).collect()}
 
 

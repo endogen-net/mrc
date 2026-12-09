@@ -64,6 +64,8 @@ make install
 
 **User-local installation is recommended.** `make install` places the binaries in `~/.local/bin` without requiring root privileges.
 
+The installation directory must be in `PATH` wherever MRC is invoked, including non-interactive SSH sessions. For a user-local installation, add `$HOME/.local/bin` to the environment's `PATH` (for example, `export PATH="$HOME/.local/bin:$PATH"`). A working login shell does not imply that non-login SSH commands receive the same environment. `make install` prints a notice when the installation directory is absent from its current `PATH`; it does not modify shell configuration. MRC does not add search directories or fall back to another installation when executable lookup fails.
+
 For a system-wide installation in `/usr/local/bin`, replace the final command with `sudo make install`.
 
 Both installation methods keep configuration and data under the respective user accounts. A system-wide installation does not require running MRC as root.

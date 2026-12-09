@@ -119,8 +119,8 @@ impl Viewer {
   let selections=[
    ("answers",vec![Kind::Text,Kind::Result,Kind::Lifecycle,Kind::Data],vec!["mrc-run".into(),"mrc-submit".into(),"mrcd".into()],
     ["text","result","lifecycle","selection.resolved","interaction.admitted","conversation.input","conversation.steering","run.control.applied","queue.stop"].into_iter().map(str::to_owned).collect()),
-   ("progress",vec![Kind::Data,Kind::Lifecycle],vec!["mrc-consolidate".into(),"mrc-context".into(),"mrc-turn".into(),"mrc-execute".into(),"mrc-tool-exec".into(),"mrc-flow".into()],
-    ["consolidation.synthesis","consolidation.publication","context.prepared","provider.dispatch","provider.http","provider.retry","tool.call","shell.execution","shell.output","progress"].into_iter().map(str::to_owned).collect()),
+   ("progress",vec![Kind::Data,Kind::Lifecycle],vec!["mrc-consolidate".into(),"mrc-context".into(),"mrc-turn".into(),"mrc-execute".into(),"mrc-tool-exec".into(),"mrc-tool-tmux".into(),"mrc-flow".into()],
+    ["consolidation.synthesis","consolidation.publication","context.prepared","provider.dispatch","provider.http","provider.retry","tool.call","shell.execution","shell.output","terminal.opened","progress"].into_iter().map(str::to_owned).collect()),
    ("consolidations",vec![Kind::Result],vec!["mrc-consolidate".into()],vec![]),
    ("messages",vec![Kind::Error,Kind::Warning],vec![],vec![]),
    ("stats",vec![Kind::Data],vec!["mrc-context".into(),"mrc-run".into(),"mrc-turn".into()],vec!["context.stats".into(),"run.stats".into(),"turn.stats".into()]),

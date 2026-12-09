@@ -152,3 +152,58 @@ operation also failed, its failure is retained. No hidden cleanup retry follows 
 reported failure; crash/SIGKILL cannot promise removal.
 
 Error reporting and retention: [common architecture](../../docs/error-architecture.md).
+
+## Observable Run terminals
+
+Ask MRC to “Use a visible terminal to SSH into the VM and run the build.”
+The model can use `terminal_open` to start a fresh interactive Bash shell on the
+executor. The CLI prints an **Observe on executor** command. Run that command
+in a separate terminal as the same user on that machine. If Execute runs on
+another host, connect there first. The command attaches a read-only tmux
+client. Use the default tmux prefix **Ctrl+B** followed by **D** to detach.
+MRC uses a dedicated tmux socket with the standard temporary directory. If
+your observer shell sets `TMUX_TMPDIR`, unset it for the attach command.
+
+Each model input uses a short-lived native tmux control client, detached after
+the write. This keeps command delivery independent of tmux's selection of an
+attached read-only client. It does not change observer permissions, resize the
+terminal or replay failed input; tmux remains the only persistent terminal service.
+
+Within a Goal, the observer stays attached to the same session. Opening a
+window or sending input selects it. Closing the last Run window leaves a
+waiting window. The next Run that uses a terminal opens a new shell in the
+same session. A Run using only `exec` has no terminal to show. The idle session
+stays available after detaching. Once no work needs it, you can remove it with
+`tmux -L SOCKET_NAME kill-session -t observe`, using the exact socket name
+from the printed attach command.
+
+| Operation | Behavior |
+| --- | --- |
+| `terminal_open` | Opens a new shell in the executor workdir or an explicit absolute `cwd`. Returns a Run-local handle and attach command. |
+| `terminal_write` | Sends a single-line `command` with Enter, literal `text` without Enter, or a named `key`. Use text and keys for interactive programs. |
+| `terminal_read` | Returns the screen with up to 500 earlier lines on request. The last 64 KiB of text are available per snapshot. |
+| `terminal_list` | Lists this Run’s open handles. |
+| `terminal_close` | Closes one handle or `all` handles owned by this Run. |
+
+The outer shell signals prompt readiness and the previous command’s exit code.
+A bounded `wait_ms` of up to 10000 changes how long a call waits for that
+prompt. A running command continues after this wait. Programs such as SSH
+have their own prompts, which you can inspect through the screen. If Bash
+exits or is replaced, there may be no final prompt or exit code. The screen
+combines stdout and stderr. Use `exec` for exact capture or isolated work.
+
+Submit supplies the selected Goal ID. Without a Goal, a Host session UUID
+can provide the observer scope, falling back to the Run for standalone use.
+Run binds its own ID and requests cleanup through the selected Execute
+endpoint on completion, failure and cancellation. On a shared Linux host the
+pane also checks the Run PID and process start time. If Run and Execute are
+separated by SSH, an abrupt loss of Run or transport can leave remote windows
+alive. Check that executor before repeating work. Closing a PTY cannot undo
+effects or guarantee termination of disowned jobs or remote work.
+
+The adapter requires Bash and tmux on the executor when used. It starts Bash
+without startup files or a persistent history file. The observer session has
+a minimal account environment. Each window receives the executor’s SSH agent
+socket if available. Terminal input and snapshots can appear in model context,
+tool records and artifacts. Keep secrets out of them. Use
+`user_terminal_interaction` for commands the operator must handle personally.

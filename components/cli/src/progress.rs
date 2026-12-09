@@ -214,6 +214,10 @@ impl Progress {
                 return input::run(value, &mut self.tool_catalog);
             }
             ("mrc-execute", Kind::Data, "tool.call") => return tools::call(value),
+            ("mrc-tool-tmux", Kind::Data, "terminal.opened") => {
+                let Some(command)=value["attach"].as_str() else { return vec![]; };
+                Fields::from("Observe on executor · ").value(command)
+            }
             ("mrc-tool-exec", Kind::Data, "shell.execution") => return tools::shell(value),
             ("mrc-tool-exec", Kind::Data, "shell.output") => return self.shell_output.record(record, value),
             ("mrc-run", Kind::Data, "run.control.applied") => {

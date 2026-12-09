@@ -30,7 +30,7 @@ BINARIES := mrc-error mrc-observe mrc-auth mrc-state mrc-goal \
  mrc-run mrc-submit mrc-consolidate mrc-tool-exec mrc-tool-files \
  mrc-tool-git mrc-tool-code mrc-tool-artifact mrc-tool-understanding mrc-mailbox \
  mrcd mrc-broker mrc-setup mrc-cli mrc-switch mrc-tool-terminal \
- mrc-run-scratch mrc-goal-scratch mrc-tool-compare mrc-tool-follow mrc-tool-inform mrc-crond mrc-cron mrc-flow mrc-gateway mrc-bubblepicker
+ mrc-run-scratch mrc-goal-scratch mrc-tool-compare mrc-tool-follow mrc-tool-inform mrc-tool-tmux mrc-crond mrc-cron mrc-flow mrc-gateway mrc-bubblepicker
 
 # Install reads this profile even when the caller has a different Cargo cache.
 RELEASE_DIR := build/$(PROFILE)/bin
@@ -98,7 +98,11 @@ install install-witch:
 		i=$$((i + 1)); \
 		printf '  [%s/%s] Installed %s\n' "$$i" "$(words $(programs))" "$$dest/$$name"; \
 	done; \
-	printf 'Installed %s in %s\n' "$(if $(filter install-witch,$@),mrc-witch,MRC components including mrc-cli and mrc-wizard and the mrc-witch bundle)" "$$dest"
+	printf 'Installed %s in %s\n' "$(if $(filter install-witch,$@),mrc-witch,MRC components including mrc-cli and mrc-wizard and the mrc-witch bundle)" "$$dest"; \
+	case ":$$PATH:" in \
+		*:"$(BINDIR)":*) ;; \
+		*) printf 'Notice: %s is not in the current PATH. Add it to PATH wherever MRC is invoked, including non-interactive SSH sessions. Shell configuration was not changed.\n' "$(BINDIR)" >&2 ;; \
+	esac
 
 uninstall uninstall-witch:
 	@set -eu; dest="$(DESTDIR)$(BINDIR)"; \

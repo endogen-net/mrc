@@ -174,7 +174,7 @@ fn explicit_v1_migration_preserves_settings_and_backup_and_never_overwrites(){
 fn internal_default_tools_resolve_all_suite_executables_and_are_immutable(){
  use std::os::unix::fs::symlink;
  let dir=tempfile::tempdir().unwrap();let binaries=dir.path().join("bin");std::fs::create_dir(&binaries).unwrap();
- let names=["exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform"];
+ let names=["exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform","tmux"];
  let expected:Vec<_>=names.iter().map(|n|binaries.join(format!("mrc-tool-{n}"))).chain(
   ["mrc-run-scratch","mrc-goal-scratch","mrc-tool-compare"].map(|name|binaries.join(name))).collect();
  for path in &expected {symlink("/bin/true",path).unwrap();}
@@ -189,6 +189,7 @@ fn internal_default_tools_resolve_all_suite_executables_and_are_immutable(){
  let out=run(&read);assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));let profile:Value=serde_json::from_slice(&out.stdout).unwrap();let profile=&profile["result"];
  assert_eq!(profile["document"],reference);
  assert_eq!(profile["definition"]["tool_binaries"],json!(expected));
+ assert_eq!(profile["definition"]["tool_config"][binaries.join("mrc-tool-tmux").to_str().unwrap()],json!({"tmux":{}}));
  assert_eq!(profile["definition"]["tool_config"][binaries.join("mrc-tool-host").to_str().unwrap()]["host"]["host_socket_path"],read["config"]["builtin"]["host"]);
  assert_eq!(std::fs::read(&path).unwrap(),bytes);assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(),2,"read creates no files");
  for request in [profile_request("tool_profile_create",dir.path(),json!({"name":"default-tools","document":{"tool_binaries":[],"tool_config":{}}})),profile_request("tool_profile_replace",dir.path(),json!({"name":"default-tools","expected_revision":profile["revision"],"document":{"tool_binaries":[],"tool_config":{}}})),profile_request("tool_profile_delete",dir.path(),json!({"name":"default-tools"}))] {

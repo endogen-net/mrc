@@ -2,6 +2,45 @@
 
 Setup resolves, validates and publishes runtime and tool profiles. Run `mrc-witch` from the shell for initial setup or recovery. Run `mrc-wizard` for working-environment investigations. Use `mrc-setup init-profiles` to create the built-in reference files. A bare `mrc-setup` prints the entry points.
 
+## Fresh local ordinary setup
+
+Ask Witch for the default setup. After the operator chooses it, Witch uses the installed
+suite and the authenticated account. With a fresh register, the equivalent commands are
+
+```sh
+mrc-cli --registry-path "$REGISTER" init-config --auth-directory "$AUTH_DIR" --enable-error-retention
+mrc-wizard --registry-path "$REGISTER" --init-config --auth-directory "$AUTH_DIR"
+mrc-cli --registry-path "$REGISTER" environments
+# Set ENTRY to the displayed ordinary config.yaml and ACCOUNT to the authenticated account ID.
+mrc-setup ordinary-default --environment-config "$ENTRY" --account "$ACCOUNT" --workdir "$HOME" --create
+```
+
+Without `--create`, the last command emits a read-only JSON preview with the resolved
+runtime, tool profiles, Gate and service arguments. Resolution uses executable siblings
+of the installed Setup. It never needs a source checkout. Use the preview as a reference
+for custom work. It describes a fresh local default, independent of any saved profiles.
+
+With `--create`, Setup checks the executable contracts and composed tool catalogue,
+publishes editable `default-custom`, `ordinary-tools`, `operator-terminal` and `gate.json`,
+and requests new stores from Goal, State and Understanding. State allocates the scope.
+Goal creates and selects `/main` with the requested working directory. Context, recording
+and the State reader share one database. Automatic Artifact capture and the Artifact
+retrieval tool are both enabled. The ordinary entry must select its local Error socket
+for the CLI.
+
+Existing working files and databases are never replaced. A destination conflict stops
+fresh creation. Publication is create-only per owner, without a transaction across
+components. Inspect any partial results before resuming through the individual owners.
+The standard preset reference files are created only if absent.
+
+The receipt contains `runtime_file`, `gate_file`, `creation.scope_id`,
+`creation.discovered_tools` and four `services` argument arrays. Witch uses the user's
+service manager to run Error first and the other three commands under Observe. Setup
+does not install units, start daemons, sign in, or send a prompt. Verify the saved
+profile with `check-runtime` and exercise a real ordinary request after service startup.
+
+## Discovery and checks
+
 ```sh
 mrc-setup describe --json
 mrc-setup check-runtime /absolute/path/to/runtimes/work.json
@@ -62,6 +101,15 @@ conflicting binding instead of overwriting it. It does not install binaries or
 change the selected Goal. Review the returned `enabled` field. An attached CLI
 still requires F9 approval for each command. See [operator terminal](../../docs/operator-terminal.md)
 for configuration, outcomes and SSH routing.
+
+## Observable model terminals
+
+The built-in `default-tools` selection includes `mrc-tool-tmux`. The external
+tmux program is optional until the model uses that tool. For a saved custom
+selection, add the installed executable to `tool_binaries` and give that exact
+path an entry of `{"tmux":{}}` in `tool_config`. Submit and Run supply the
+identities at invocation time. This is a direct tool with no Gate route.
+See [observable Run terminals](../execute/README.md#observable-run-terminals).
 
 ## Scratch and live provider continuation defaults
 

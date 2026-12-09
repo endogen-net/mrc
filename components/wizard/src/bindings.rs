@@ -219,6 +219,9 @@ pub fn tools(
         cache: BTreeMap::new(),
         paths: vec![exec, files, b.join("mrc-tool-inform")],
     };
+    let tmux=b.join("mrc-tool-tmux");
+    configs[tmux.to_str().context("invalid tmux tool path")?]=json!({"tmux":{},"cwd":cwd});
+    tools.paths.push(tmux);
     for (binary,mut config) in mrc_wire_scratch::scratch::bindings(history) {
         let path=b.join(binary);
         if binary!="mrc-run-scratch" {

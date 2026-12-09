@@ -1,12 +1,12 @@
 use std::process::Command;
 
 #[test]
-fn bare_setup_points_to_wizard_without_creating_profiles() {
+fn bare_setup_points_to_witch_without_creating_profiles() {
     let dir = tempfile::tempdir().unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_mrc-setup"))
         .env("XDG_CONFIG_HOME", dir.path()).output().unwrap();
     assert!(out.status.success());
-    assert!(String::from_utf8(out.stdout).unwrap().contains("mrc-wizard --install"));
+    assert!(String::from_utf8(out.stdout).unwrap().contains("mrc-witch"));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 

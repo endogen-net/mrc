@@ -233,7 +233,9 @@ fn scratch_output(reply: Reply,id:&str,name:&str) -> Result<Value,c::Failure> {
     Ok(result["delivery"]["output"].clone())
 }
 
+mod terminals;
 pub struct ExecuteEndpoint {
+    terminal_used: bool,
     trace_id: protocol::correlation::TraceId,
     endpoint: Endpoint,
     output_targets: Vec<protocol::output::Target>,
@@ -279,6 +281,7 @@ impl ExecuteEndpoint {
             artifact,
             seconds,
             run_id,
+            terminal_used:false,
             live_scratch: Default::default(),
             scratch_view: Default::default(),
             goal_index_loaded: false,
@@ -405,7 +408,7 @@ impl c::ToolHost for ExecuteEndpoint {
         for (requested,exchange) in self.paths.iter().zip(&d.exchanges) {
             if requested.is_absolute() {continue;}
             let key=requested.to_str().ok_or_else(||c::Failure::new("tool_request_invalid"))?;
-            if self.tool_config.get(key).is_some_and(|cfg|cfg["scratch"].is_object()) {
+            if self.tool_config.get(key).is_some_and(|cfg|cfg["scratch"].is_object() || cfg["tmux"].is_object()) {
                 let actual=exchange.executable.to_str().ok_or_else(||c::Failure::new("execute_protocol_invalid"))?;
                 let config=self.tool_config.remove(key).expect("selected relative binding");
                 if self.tool_config.insert(actual.into(),config).is_some(){return Err(c::Failure::new("tool_request_invalid"));}
@@ -414,6 +417,7 @@ impl c::ToolHost for ExecuteEndpoint {
         self.tools=d.descriptions.into_iter()
             .filter(|d| self.dynamic_reasoning || d.name != "set_reasoning_effort")
             .map(|d|t::ToolDefinition {name:d.name,description:d.description,parameters:d.parameters}).collect();
+        self.bind_terminals(&d.catalog)?;
         self.catalog=Some(d.catalog);
         let _=self.live_scratch.set(self.scratch_reader(false));
         Ok(vec![])
@@ -438,7 +442,8 @@ impl c::ToolHost for ExecuteEndpoint {
                         .map_err(|_|c::Failure::new("output_delivery_failed"))?;
                     header.causes=Some(failure.links.causes);
                     header.dependencies=Some(failure.links.dependencies);
-                    context.emit(header).map_err(|_|c::Failure::new("output_delivery_failed"))?;
+                    // This observation declares no caller-written attachments.
+                    let _report=context.emit(header).map_err(|_|c::Failure::new("output_delivery_failed"))?;
                 }
             }
         }
@@ -473,6 +478,10 @@ impl c::ToolHost for ExecuteEndpoint {
         cancel: &CancellationToken,
     ) -> Result<Value, c::Failure> {
         self.cancelled_execution_stopped = false;
+        // Arm before dispatch. A lost open reply can still leave a window.
+        let opening=call.name=="terminal_open" && self.terminal_binding().is_some();
+        let was_used=self.terminal_used;
+        self.terminal_used |= opening;
         let overrides = self.call_config(&call.name,&call.id,false);
         let reply = execute_request(
             self.trace_id,
@@ -546,6 +555,7 @@ impl c::ToolHost for ExecuteEndpoint {
         } else if batch.failure.is_some() {
             self.pending = Some(c::Failure::uncertain("execute_protocol_invalid"));
         }
+        if opening && delivery["output"]["unavailable"]==true { self.terminal_used=was_used; }
         if overrides.is_some() && self.pending.is_none() && delivery["output"]["id"].is_u64() {
             match call.name.as_str() {
                 "run_scratch_write"|"run_scratch_revise"|"run_scratch_retire"|"run_progress_update" => self.run_pad_dirty=true,

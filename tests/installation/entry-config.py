@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory(prefix="mrc-entry-") as tmp:
     call("mrc-setup","init-profiles")
     bindir=root/"components"
     bindir.mkdir()
-    for name in ("exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform"):
+    for name in ("exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform","tmux"):
         (bindir/("mrc-tool-"+name)).symlink_to("/bin/true")
     env["PATH"]=str(bindir)+":"+env["PATH"]
     builtin=dict(host=str(root/"hs"),broker=str(root/"bs"),goal_database=str(data/"chosen.sqlite"),

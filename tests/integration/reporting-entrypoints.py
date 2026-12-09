@@ -6,7 +6,7 @@ Only test-owned paths and deliberately invalid input are used.
 import json, os, subprocess, sys, tempfile, uuid
 from pathlib import Path
 
-BINARIES = '''mrc-artifact mrc-auth mrc-broker mrc-broker-client mrc-cli mrc-consolidate mrc-context mrc-error mrc-execute mrc-flow mrc-goal mrc-host-client mrc-observe mrc-policy mrc-queue mrc-run mrc-runtime-gate mrc-runtime-invoke mrc-setup mrc-state mrc-submit mrc-tool-artifact mrc-tool-broker mrc-tool-code mrc-tool-exec mrc-tool-files mrc-tool-git mrc-tool-goal mrc-tool-host mrc-tool-inform mrc-run-scratch mrc-goal-scratch mrc-tool-compare mrc-tool-queue mrc-tool-setup mrc-tool-understanding mrc-turn mrc-understanding mrcd'''.split()
+BINARIES = '''mrc-artifact mrc-auth mrc-broker mrc-broker-client mrc-cli mrc-consolidate mrc-context mrc-error mrc-execute mrc-flow mrc-goal mrc-host-client mrc-observe mrc-policy mrc-queue mrc-run mrc-runtime-gate mrc-runtime-invoke mrc-setup mrc-state mrc-submit mrc-tool-artifact mrc-tool-broker mrc-tool-code mrc-tool-exec mrc-tool-files mrc-tool-git mrc-tool-goal mrc-tool-host mrc-tool-inform mrc-tool-tmux mrc-run-scratch mrc-goal-scratch mrc-tool-compare mrc-tool-queue mrc-tool-setup mrc-tool-understanding mrc-turn mrc-understanding mrcd'''.split()
 MACHINE = [x for x in BINARIES if x not in {'mrc-broker','mrc-cli','mrc-observe','mrc-runtime-gate','mrcd'}]
 
 def frames(raw):

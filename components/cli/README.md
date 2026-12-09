@@ -24,7 +24,7 @@ Editable input and the immediate local submission echo retain their typing colou
 
 ## Selecting an instance
 
-Run `mrc-cli init-config` to create the ordinary entry, then start `mrc-cli`. Select another instance with `mrc-cli --environment-config /absolute/path/to/config.yaml`. The selected file must exist and name absolute config, data and state directories. See [instance paths](../../docs/instance-paths.md).
+Run `mrc-cli init-config` to create the ordinary entry. On a new entry, `--auth-directory DIR` selects an existing Auth store and `--enable-error-retention` binds CLI reporting to the entry's Error socket. Explicit choices must match an existing entry. Witch uses these options before calling [Setup](../setup/README.md#fresh-local-ordinary-setup). Select another instance with `mrc-cli --environment-config /absolute/path/to/config.yaml`. The selected file must exist and name absolute config, data and state directories. See [instance paths](../../docs/instance-paths.md).
 
 CLI preferences may follow the `paths` and `resources` mappings in the same file, or reside in the selected `paths.cli_preferences` file. Prompt history uses the concrete environment resource `resources.cli.prompt_history_dir`. Preferences may repeat that path only when they agree. Legacy `prompt_history_path` is accepted only when its `.goals` directory agrees with the environment; there is no derived state-root fallback. The obsolete `exec_stats_path` preference and resource are ignored; existing statistics databases are not opened, migrated or deleted. After entry selection, emergency journaling uses the parent of the prompt-history directory rather than the retired statistics path.
 

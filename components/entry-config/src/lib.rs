@@ -162,8 +162,27 @@ impl Entry {
 
     /// Publish a complete entry without replacing an existing file, even during concurrent setup.
     pub fn initialize(path: &Path, wizard: bool) -> io::Result<()> {
+        Self::initialize_selected(path, wizard, None, false)
+    }
+
+    /// Select resources only when creating an entry. Re-initialization never rewrites it.
+    pub fn initialize_selected(path: &Path, wizard: bool, auth: Option<&Path>, retain_errors: bool) -> io::Result<()> {
+        if let Some(dir) = auth {
+            absolute(dir)?;
+            if dir.to_str().is_none() { return Err(invalid("expected UTF-8 Auth directory")); }
+        }
+        let verify = || -> io::Result<()> {
+            let existing = Self::load(path)?;
+            if let Some(dir) = auth {
+                if existing.auth()? != dir { return Err(invalid("existing Auth directory differs; entry preserved")); }
+            }
+            if retain_errors && existing.resource_path("cli.error_socket")? != existing.resource_path("error.socket_path")? {
+                return Err(invalid("existing CLI Error binding differs; entry preserved"));
+            }
+            Ok(())
+        };
         match fs::symlink_metadata(path) {
-            Ok(_) => return Self::load(path).map(|_|()),
+            Ok(_) => return verify(),
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),
             Err(e) => return Err(e),
         }
@@ -171,7 +190,13 @@ impl Entry {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        let entry = Self::defaults(wizard)?;
+        let mut entry = Self::defaults(wizard)?;
+        if let Some(dir) = auth {
+            entry.resources["auth"]["directory"] = serde_json::json!(dir);
+        }
+        if retain_errors {
+            entry.resources["cli"]["error_socket"] = serde_json::json!(entry.resource_path("error.socket_path")?);
+        }
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -182,7 +207,7 @@ impl Entry {
         temp.as_file().sync_all()?;
         match temp.persist_noclobber(path) {
             Ok(_) => fs::File::open(parent)?.sync_all(),
-            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => verify(),
             Err(e) => Err(e.error),
         }
     }

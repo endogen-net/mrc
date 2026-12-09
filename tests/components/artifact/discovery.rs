@@ -52,7 +52,13 @@ fn full_advertisement_and_distinct_tool_projection() {
     assert_eq!(d.discovery_version, 2);
     assert_eq!(d.component.id, "mrc-artifact");
     assert_eq!(d.component.executable, "mrc-artifact");
-    assert_eq!(d.contracts.len(), 11);
+    let mut operations: Vec<_> = d.contracts.iter()
+        .filter(|c| c.invocation == ["invoke"])
+        .map(|c| c.request["properties"]["operation"]["const"].as_str().unwrap())
+        .collect();
+    operations.sort_unstable();
+    assert_eq!(operations, ["allocate", "append", "artifact_retrieve", "describe_tools", "index", "refresh", "retrieve"]);
+    assert_eq!(d.contracts.len(), 10);
     for entry in &d.contracts {
         if entry.invocation != ["invoke"] {
             assert!(entry.execution.is_none(), "{}", entry.id);
@@ -93,7 +99,7 @@ fn full_advertisement_and_distinct_tool_projection() {
 #[test]
 fn declared_bounds_defaults_and_validation_agree() {
     let d = discover();
-    let limits = &contract(&d, "artifact.invoke").request["x-mrc-filesystem-limits"];
+    let limits = &contract(&d, "artifact.index").request["x-mrc-filesystem-limits"];
     assert_eq!(limits["accumulation_bytes"], contracts::MAX_ACCUMULATION_BYTES);
     assert_eq!(limits["metadata_bytes"], contracts::MAX_METADATA_BYTES);
     assert!(limits["accumulation_accounting"].as_str().unwrap().contains("metadata_limit"));

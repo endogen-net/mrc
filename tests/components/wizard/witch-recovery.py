@@ -14,7 +14,7 @@ witch = bin_dir / 'mrc-witch'
 wizard = bin_dir / 'mrc-wizard'
 with zipfile.ZipFile(witch) as payload:
     names = set(payload.namelist())
-    assert {'manifest.json', 'bin/mrc-wizard', 'bin/mrc-bound-tool', 'bin/mrc-cli', 'bin/mrc-tool-inform', 'bin/mrc-goal-scratch', 'bin/mrc-run-scratch', 'bin/mrc-tool-compare'} <= names
+    assert {'manifest.json', 'bin/mrc-wizard', 'bin/mrc-bound-tool', 'bin/mrc-cli', 'bin/mrc-tool-inform', 'bin/mrc-tool-tmux', 'bin/mrc-goal-scratch', 'bin/mrc-run-scratch', 'bin/mrc-tool-compare'} <= names
     assert 'bin/mrc-witch' not in names
     # Setup guidance is compiled into Wizard and then packed into Witch. A suite
     # with a stale shared executable or stale payload is not this source's build.
@@ -25,6 +25,8 @@ with zipfile.ZipFile(witch) as payload:
     assert literal is not None, 'Witch setup guidance must be an internal Rust constant'
     instructions = literal.group(1)
     assert instructions in wizard_bytes, 'Wizard lacks the current Witch setup guidance'
+    assert b'mrc-setup ordinary-default --environment-config ENTRY --account ID --workdir DIR --create' in instructions
+    assert b'--auth-directory AUTH_DIR --enable-error-retention' in instructions
     assert b"preserve the built-in default's complete tool selection" in instructions
     assert b'not stdout; it cannot substitute for file/exec tools' in instructions
 assert not zipfile.is_zipfile(wizard)
