@@ -1,7 +1,7 @@
 # Artifact retrieval tool
 
-`mrc-tool-artifact` exposes `artifact_retrieve` as an ordinary explicitly selected
-tool. It forwards that read-only operation through Execute's generic runtime
+`mrc-tool-artifact` exposes `artifact_retrieve` and `artifact_retrieve_many` as ordinary explicitly selected
+tools. It forwards these read-only operations through Execute's generic runtime
 adapter and Gate to the registered `artifact` target. Artifact and its store can
 remain on Run's local host while this tool and Execute run remotely. The tool has
 no direct store access, allocation, ingestion, indexing, or retention policy.
@@ -15,7 +15,9 @@ to the Artifact host, not the execution host. No SSH behavior belongs in this to
 
 `default-tools` includes this adapter. Custom/remote profiles must add it explicitly
 when retained-result retrieval is wanted. Upgrade Run, Execute, Artifact and the
-adapter together. Saving profiles does not start tunnels or services.
+adapter together. Selecting the adapter exposes both operations, including in
+ordinary `default-custom`; profiles that omit it still expose neither operation.
+Saving profiles does not start tunnels or services.
 
 ## Connect an existing custom profile
 
@@ -49,5 +51,40 @@ submissions, not a currently running model interaction.
 `tests/components/run/artifact_window.rs` exercises the unmodified default window across 34
 real command results, reads an older original through the model tool and private
 Gate, and verifies that the no-retrieval-tool case retains full results.
+
+## Batch retrieval
+
+Copy two existing `reference.retrieve_response` objects directly into `items` in
+one `artifact_retrieve_many` call. For example (synthetic reference values):
+
+```json
+{
+  "items": [
+    {"store_root":"/srv/artifacts","artifact_id":"00000000-0000-4000-8000-000000000001","relative_path":"tool-calls/001/protocol.stdout","offset":0,"max_bytes":4096},
+    {"store_root":"/srv/artifacts","artifact_id":"00000000-0000-4000-8000-000000000002","relative_path":"tool-calls/002/protocol.stdout","offset":0,"max_bytes":4096}
+  ]
+}
+```
+
+The result has `complete`, `requested_items` and an ordered `items` array. Each
+item identifies `position` (zero-based), `artifact_id`, `offset`, `bytes_read`,
+`eof`, `truncated`, `encoding`, `data` and `read_error`. UTF-8 is returned directly
+as a JSON string; otherwise decode the exact `base64`. An empty successful file
+has `data: ""`, `bytes_read: 0`, `eof: true` and `read_error: null`.
+
+When a file is missing or unreadable, `complete` is false and that item's
+`read_error` contains `code`, `message` and native `facts`; unread ranges use null
+`data`, `encoding` and `eof`. Successful siblings remain available. A partial read
+can include bytes together with an error. For a bounded page, `truncated: true`
+and `eof: false` mean more data remains; continue from `offset + bytes_read`.
+Neither the `complete` flag nor a successful empty string is proof of complete
+file retention. Transport failures, malformed products and cancellation follow
+the existing operation-level failure rules, not a successful empty `items` list.
+
+Limits are 1–16 ranges with the existing 4,096-byte per-range maximum (64 KiB raw
+payload); existing framed response limits also include JSON escaping and metadata.
+Duplicates and order are preserved. The exact requested object is returned, whether
+it is a protocol response or an explicitly referenced content file. The original
+single-read operation remains base64-only and unchanged.
 
 Error reporting and retention: [common architecture](../../../docs/error-architecture.md).

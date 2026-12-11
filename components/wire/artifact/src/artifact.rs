@@ -6,6 +6,7 @@ use std::path::PathBuf;
 pub use path::{PathValue,Encoded,validate_relative};
 #[path="artifact_rules.rs"] mod rules;
 pub use rules::{normalize_request,validate_artifact_id,validate_store_root,validate_socket,request_rule,retrieval_arguments,Rule,relative_path,offset,read_size,preview,store_root,artifact_id,nullable,empty,request_id};
+pub use rules::{retrieval_many_arguments, TOOL_MAX_BATCH_ITEMS, TOOL_MAX_READ_BYTES, MAX_OFFSET, BATCH_TOOL_DESCRIPTION};
 #[derive(Debug,Serialize,Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config { pub store_root:String }
@@ -15,6 +16,29 @@ pub struct Preview { pub exclude_paths:Vec<PathValue> }
 #[derive(Debug,Serialize,Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Retrieval {pub store_root:String,pub artifact_id:String,pub relative_path:PathValue,pub offset:u64,pub max_bytes:usize}
+#[derive(Debug,Serialize,Deserialize,schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetrievalMany {pub items:Vec<Retrieval>}
+#[derive(Debug,Serialize,Deserialize,schemars::JsonSchema)]
+#[serde(rename_all="snake_case")]
+pub enum RangeEncoding {Utf8,Base64}
+#[derive(Debug,Serialize,Deserialize,schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RangeReadError {pub code:crate::error_code::ErrorCode,pub message:String,pub facts:serde_json::Map<String,Value>}
+#[derive(Debug,Serialize,Deserialize,schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RangeResult {
+ pub position:usize, #[schemars(schema_with="artifact_id_schema")] pub artifact_id:String,
+ pub offset:u64,pub bytes_read:usize,
+ #[serde(deserialize_with="Option::deserialize")] #[schemars(required,schema_with="range_nullable_schema::<bool>")] pub eof:Option<bool>,pub truncated:bool,
+ #[serde(deserialize_with="Option::deserialize")] #[schemars(required,schema_with="range_nullable_schema::<RangeEncoding>")] pub encoding:Option<RangeEncoding>,
+ #[serde(deserialize_with="Option::deserialize")] #[schemars(required,schema_with="range_nullable_schema::<String>")] pub data:Option<String>,
+ #[serde(deserialize_with="Option::deserialize")] #[schemars(required,schema_with="range_nullable_schema::<RangeReadError>")] pub read_error:Option<RangeReadError>,
+}
+fn range_nullable_schema<T:schemars::JsonSchema>(g:&mut schemars::SchemaGenerator)->schemars::Schema {g.subschema_for::<Option<T>>()}
+#[derive(Debug,Serialize,Deserialize,schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetrievalManyResult {pub complete:bool,pub requested_items:usize,pub items:Vec<RangeResult>}
 /// Admitted Artifact input, with path/socket bytes and defaults already normalized.
 /// This is an input-boundary value, not a serializable wire request.
 #[derive(Debug)]
@@ -68,6 +92,7 @@ pub fn validate_result(operation:&str,value:Value)->Result<(),crate::validation:
   "append"=>{let r:AppendResult=serde_json::from_value(value).map_err(|_|Invalid("invalid append result"))?;validate_artifact_id(&r.artifact_id)?;if r.offset.checked_add(r.bytes_written)!=Some(r.next_offset){return Err(Invalid("invalid append offset"));}},
   "allocate"=> {let result:Allocation=serde_json::from_value(value).map_err(|_|Invalid("invalid allocation result"))?;validate_artifact_id(&result.artifact_id)?;validate_store_root(&result.directory)?;},
   "retrieve"|"artifact_retrieve"=> {let result:RetrievalResult=serde_json::from_value(value).map_err(|_|Invalid("invalid retrieval result"))?;validate_artifact_id(&result.artifact_id)?;if result.encoding!=RETRIEVAL_ENCODING {return Err(Invalid("invalid retrieval encoding"));}},
+  "artifact_retrieve_many"=>validate_many_result(value)?,
   "index"|"refresh"=> {let result:IndexResult=serde_json::from_value(value).map_err(|_|Invalid("invalid index result"))?;validate_artifact_id(&result.artifact_id)?;},
   "describe_tools"=>{let descriptions:Vec<crate::tools::Description>=serde_json::from_value(value["tools"].clone()).map_err(|_|Invalid("invalid artifact tool descriptions"))?;for d in descriptions {crate::validation::Validate::validate(&d)?;}},
   _=>return Err(Invalid("unknown artifact result operation")),
@@ -79,6 +104,28 @@ pub fn validate_result(operation:&str,value:Value)->Result<(),crate::validation:
 pub use schema::response_schema;
 
 const RETRIEVAL_ENCODING: &str = "base64";
+fn validate_many_result(value:Value)->Result<(),crate::validation::Invalid> {
+ use crate::validation::Invalid;
+ use base64::Engine;
+ let invalid=||Invalid("invalid batch retrieval result");
+ let r:RetrievalManyResult=serde_json::from_value(value).map_err(|_|invalid())?;
+ if !(1..=TOOL_MAX_BATCH_ITEMS).contains(&r.requested_items) || r.items.len()!=r.requested_items
+     || r.complete!=r.items.iter().all(|i|i.read_error.is_none()) {return Err(invalid());}
+ for (position,item) in r.items.iter().enumerate() {
+  validate_artifact_id(&item.artifact_id)?;
+  if item.position!=position || item.offset>MAX_OFFSET || item.bytes_read>TOOL_MAX_READ_BYTES {return Err(invalid());}
+  let bytes=match (&item.encoding,&item.data) {
+   (Some(RangeEncoding::Utf8),Some(text))=>Some(text.as_bytes().to_vec()),
+   (Some(RangeEncoding::Base64),Some(data))=>Some(base64::engine::general_purpose::STANDARD.decode(data).map_err(|_|invalid())?),
+   (None,None) if item.read_error.is_some() && item.eof.is_none() && !item.truncated=>None,
+   _=>return Err(invalid()),
+  };
+  if bytes.as_ref().map_or(0,Vec::len)!=item.bytes_read {return Err(invalid());}
+  if item.read_error.is_none() && (bytes.is_none() || item.eof.is_none() || item.eof==Some(item.truncated)) {return Err(invalid());}
+  if item.read_error.is_some() && item.eof.is_some() {return Err(invalid());}
+ }
+ Ok(())
+}
 fn artifact_id_schema(_: &mut schemars::SchemaGenerator)->schemars::Schema {
  artifact_id().schema().try_into().expect("artifact ID schema")
 }

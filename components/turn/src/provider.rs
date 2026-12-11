@@ -224,7 +224,7 @@ fn stream_rejection<'a>(failure: &Failure, events: &'a [Value]) -> Option<Reject
     if failure.code != "provider_stream_error" { return None; }
     let (last, prefix) = events.split_last()?;
     for event in prefix {
-        if !matches!(evidence::classify(event), evidence::EventClass::EmptyLifecycle | evidence::EventClass::Metadata) {
+        if !matches!(evidence::classify(event), evidence::EventClass::EmptyLifecycle | evidence::EventClass::Metadata | evidence::EventClass::Keepalive) {
             return None;
         }
     }

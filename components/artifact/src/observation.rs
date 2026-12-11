@@ -1,7 +1,7 @@
 use mrc_discovery_protocol::output::{Target,Kind};
 #[derive(Clone,Copy,serde::Serialize)]
 #[serde(rename_all="snake_case")]
-pub enum Operation {Append,Allocate,Index,Refresh,Retrieve}
+pub enum Operation {Append,Allocate,Index,Refresh,Retrieve,RetrieveMany}
 pub struct Session(mrc_artifact::publication::Publisher);
 impl Session {
  pub fn new(targets:&[Target],instance:&str,trace:mrc_discovery_protocol::TraceId)->Self{Self(mrc_artifact::publication::Publisher::new(targets,trace,"mrc-artifact",instance))}

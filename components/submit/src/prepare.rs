@@ -51,25 +51,45 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
   api::Selection::Scoped{scope_id:id,instructions:p,paths:locations}=>{scope_id=Some(id);instructions=p;paths=locations;None},
   api::Selection::Standalone{}=>None,
  };
+ // Resolve the destination's Auth before account selection. Both CLI and tool
+ // submissions use this path; the caller's Auth configuration is not consulted.
+ let mut selected_runtime=input.runtime;
+ let binding=match &mut selected_runtime {
+  api::Runtime::Snapshot{..}=>None,
+  api::Runtime::Profile{directory,name,expected_revision}=>{
+   let selected=match (name.as_ref(),goal.as_ref()) {
+    (Some(name),Some(goal)) if name!=&goal.definition.runtime_ref=>return Err(Failure::new("conflict")),
+    (Some(name),_)=>name.clone(),(None,Some(goal))=>goal.definition.runtime_ref.clone(),
+    _=>return Err(Failure::invalid("runtime_selection","input.runtime.name","A standalone profile submission requires an explicit runtime profile name")),
+   };
+   let result:setup::ProfileAuth=call(&config.setup_endpoint,"mrc-setup",envelope(&request.output_targets,trace,id,"profile_auth_get",setup::ResolveInput{directory:directory.clone(),name:selected.clone(),account:None},&config.setup_config),setup::MAX_RESPONSE,30,None,cancel,&retention).await?;
+   if result.name!=selected{return Err(Failure::new("dependency_error"));}
+   if expected_revision.as_ref().is_some_and(|r|r!=&result.revision){return Err(Failure::new("conflict"));}
+   *name=Some(selected);*expected_revision=Some(result.revision.clone());
+   Some(result)
+  },
+ };
+ let (auth_endpoint,auth_directory)=match (&binding,&selected_runtime) {
+  (Some(binding),_)=>(binding.endpoint.clone(),Some(binding.directory.clone())),
+  (_,api::Runtime::Snapshot{definition})=>(definition.auth_endpoint.clone(),definition.auth_directory.clone()),
+  _=>unreachable!(),
+ };
  let selected_account=input.overrides.account.as_ref().or_else(||goal.as_ref().and_then(|g|g.definition.account.as_ref()));
  let account=match selected_account {
   Some(account)=>account.clone(),
-  None=>match &input.runtime {
+  None=>match &selected_runtime {
    api::Runtime::Snapshot{definition} if goal.is_none()=>definition.account.clone(),
    _=>{
-    let result:auth::DefaultResult=call(&config.auth_endpoint,"mrc-auth",envelope(&request.output_targets,trace,id,"default_get",json!({}),auth::Config{directory:config.auth_directory.clone().ok_or_else(||Failure::invalid("account_selection","config.auth_directory","Auth default selection requires a directory"))?}),auth::MAX_RESPONSE_BYTES,30,None,cancel,&retention).await?;
-    result.default_account.ok_or_else(||Failure::invalid("account_selection","account","No account override, Goal account, or default authentication account is selected"))?
+    let result:auth::DefaultResult=call(&auth_endpoint,"mrc-auth",envelope(&request.output_targets,trace,id,"default_get",json!({}),auth::Config{directory:auth_directory.clone().ok_or_else(||Failure::invalid("account_selection","runtime.auth_directory","Destination Auth default selection requires a resolved binding"))?}),auth::MAX_RESPONSE_BYTES,30,None,cancel,&retention).await?;
+    result.default_account.ok_or_else(||Failure::invalid("account_selection","account","No account override, Goal account, or destination Auth default is selected"))?
    },
   },
  };
  let mut provenance=api::ResolvedRuntime::Snapshot{};
- let mut runtime=match input.runtime {
+ let mut runtime=match selected_runtime {
   api::Runtime::Snapshot{mut definition}=>{definition.account=account.clone();definition},
   api::Runtime::Profile{directory,name,expected_revision}=>{
-   let name=match (name,goal.as_ref()) {
-    (Some(name),Some(goal)) if name!=goal.definition.runtime_ref=>return Err(Failure::new("conflict")),
-    (Some(name),_)=>name,(None,Some(goal))=>goal.definition.runtime_ref.clone(),_=>return Err(Failure::invalid("runtime_selection","input.runtime.name","A standalone profile submission requires an explicit runtime profile name")),
-   };
+   let name=name.expect("selected runtime name");
    let result:setup::Profile=call(&config.setup_endpoint,"mrc-setup",envelope(&request.output_targets,trace,id,"profile_get",setup::ResolveInput{directory,name:name.clone(),account:Some(account.clone())},&config.setup_config),setup::MAX_RESPONSE,30,None,cancel,&retention).await?;
    result.validate().map_err(|_|Failure::new("dependency_error"))?;
    if result.name!=name{return Err(Failure::new("dependency_error"));}
@@ -78,6 +98,8 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
    result.runtime
   },
  };
+ runtime.auth_endpoint=auth_endpoint;
+ runtime.auth_directory=auth_directory;
  if request.operation!="recover" && matches!(&input.submission.path,run::SubmissionPath::Queue) && !runtime.queue {
   return Err(Failure::invalid("queue_selection","runtime.queue","Selected runtime does not configure Queue"));
  }
@@ -94,6 +116,7 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
  crate::output_routes::prepare(&mut request.output_targets,&runtime.output_locations,config.output_broker.as_deref(),cancel).await?;
  let tool_targets=runtime.execution.tool_targets().map_err(|error|Failure::invalid("tool_selection","runtime.execution","Invalid Gate tool-family declarations").native(&error))?;
  let mut tools=crate::tools::resolve(&runtime.tool_directory,&runtime.tool_profiles,&inline,&config.setup_endpoint,&config.setup_config,&request.output_targets,trace,id,cancel,&retention).await?;
+ crate::tools::bind_submission_setup(&mut tools,&config.setup_endpoint,&config.setup_config)?;
  let uses_goal_scratch=goal.is_some() && tools.tool_config.values().any(|config|
      matches!(config.pointer("/scratch/kind").and_then(Value::as_str),Some("goal"|"compare")));
  crate::gate_routes::prepare_for_goal(&mut runtime.execution,uses_goal_scratch,cancel).await?;
@@ -136,10 +159,7 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
  publisher.emit_surface(protocol::output::Kind::Data,"selection.resolved",&api::ResolvedSelection{
   runtime:provenance,workdir:runtime.execution.workdir.clone(),max_model_invocations:runtime.execution.max_turns,
  });
- let credentials=run::CredentialSelection::Auth{source:run::CredentialSource{directory:runtime.auth_directory.clone().or_else(||{
-  // Local installation paths have no meaning on a remote execution host.
-  (runtime.auth_endpoint.ssh.is_none() && runtime.run_endpoint.ssh.is_none()).then(||config.auth_directory.clone()).flatten()
- }),endpoint:runtime.auth_endpoint.clone(),account_id:runtime.account.clone()}};
+ let credentials=run::CredentialSelection::Auth{source:run::CredentialSource{directory:runtime.auth_directory.clone(),endpoint:runtime.auth_endpoint.clone(),account_id:runtime.account.clone()}};
  if request.operation=="consolidate" {
   let scope_id=scope_id.ok_or_else(||Failure::invalid("consolidation","input.selection","Consolidation requires a history scope"))?;
   let consolidation_config=consolidate::Config{context:runtime.context.ok_or_else(||Failure::invalid("consolidation","runtime.context","Consolidation requires Context configuration"))?,run_endpoint:runtime.run_endpoint,credentials,execution:runtime.execution.with_tools(tools),cwd:runtime.launch_cwd.clone()};

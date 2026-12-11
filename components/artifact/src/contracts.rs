@@ -12,7 +12,7 @@ pub const MAX_REQUEST_BYTES: usize = 65_536;
 pub const MAX_RESPONSE_BYTES: usize = 16_777_216;
 pub const MAX_REQUEST_ID_BYTES: usize = 256;
 pub const MAX_READ_BYTES: usize = 1_048_576;
-pub const TOOL_MAX_READ_BYTES: usize = 4096;
+pub use mrc_wire_artifact::artifact::{TOOL_MAX_READ_BYTES, TOOL_MAX_BATCH_ITEMS, BATCH_TOOL_DESCRIPTION};
 pub const PREVIEW_SAMPLE_BYTES: usize = 4096;
 pub const PREVIEW_CHAR_LIMIT: usize = 100;
 pub const MAX_OFFSET: u64 = i64::MAX as u64;
@@ -20,7 +20,7 @@ pub const TOOL_DESCRIPTION: &str = "Read retained artifact bytes, including prio
 
 pub use mrc_wire_artifact::artifact::{Rule, relative_path, offset, read_size, preview, store_root, retrieval_arguments};
 use mrc_wire_artifact::artifact::{artifact_id, empty};
-const OPS: [&str; 7] = ["append","allocate", "index", "refresh", "retrieve", "artifact_retrieve", "describe_tools"];
+const OPS: [&str; 8] = ["append","allocate", "index", "refresh", "retrieve", "artifact_retrieve", "artifact_retrieve_many", "describe_tools"];
 pub fn request_rule(op: &str) -> Result<Rule> {
     Ok(mrc_wire_artifact::artifact::request_rule(op)?)
 }
@@ -53,7 +53,7 @@ pub fn discovery() -> Discovery {
         request["x-mrc-filesystem-limits"] = filesystem_limits();
         contracts.push(Contract {
             owner: Some("artifact".into()),
-            id: if op == "artifact_retrieve" { "artifact.tool-retrieve".into() } else { format!("artifact.{op}") },
+            id: match op {"artifact_retrieve"=>"artifact.tool-retrieve".into(),"artifact_retrieve_many"=>"artifact.tool-retrieve-many".into(),_=>format!("artifact.{op}")},
             version: 1, invocation: vec!["invoke".into()], transport: "stdin-json-lines-one-shot".into(),
             max_input_bytes: MAX_REQUEST_BYTES as u64, max_output_bytes: Some(MAX_RESPONSE_BYTES as u64), response: Some(response_schema(Some(op))),
             configuration, request, execution: Some(execution()), configuration_location: "request".into(),

@@ -11,3 +11,11 @@ pub fn describe() -> Description {
         parameters: contracts::retrieval_arguments(true).schema(),
     }
 }
+pub fn describe_many() -> Description {
+    Description {
+        name: "artifact_retrieve_many".into(),
+        description: contracts::BATCH_TOOL_DESCRIPTION.into(),
+        parameters: mrc_wire_artifact::artifact::retrieval_many_arguments().schema(),
+        ..describe()
+    }
+}

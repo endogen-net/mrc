@@ -20,6 +20,12 @@ fn operate_bound(operation:&str,input:api::Input,config:&api::Config)->Result<ap
   api::Input::Resolve(input)=>{
    let directory=directory(input.directory)?;
    if operation=="profile_delete" {return remove(&directory,&input.name,true);}
+   if operation=="profile_auth_get" {
+    let bytes=bytes(&directory.join(format!("{}.json",input.name)))?;
+    let document=protocol::codec::decode_value(&bytes,api::MAX_REQUEST).map_err(|e|Failure::new("input_invalid",false).native(&e))?;
+    let (endpoint,directory)=crate::runtime::auth_binding(document,&input.name,config)?;
+    return Ok(api::ResultData::ProfileAuth(api::ProfileAuth{name:input.name,revision:revision(&bytes),endpoint,directory}));
+   }
    let profile=read(&directory,&input.name,input.account.as_deref(),config)?;
    if operation=="resolve" {Ok(api::ResultData::Runtime(profile.runtime))}else{Ok(api::ResultData::Profile(profile))}
   },

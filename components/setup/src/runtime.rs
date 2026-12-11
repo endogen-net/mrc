@@ -98,3 +98,42 @@ mod metadata_tests {
   }
  }
 }
+
+/// Resolve only Auth; the built-in preset needs no account until final construction.
+/// A local Auth executable can use this Setup environment's Auth resource. An SSH
+/// endpoint must carry its own explicit owner path, never a caller-local fallback.
+pub fn auth_binding(document:serde_json::Value,name:&str,config:&mrc_wire_session::setup::Config)->Result<(protocol::interfaces::invocation::Endpoint,String),Failure>{
+ let value=crate::resources::materialize(document,config,name,false)?;
+ let endpoint=if value.get("builtin").is_some(){
+  let r:BuiltinReference=serde_json::from_value(value.clone()).map_err(|e|Failure::new("input_invalid",false).native(&e))?;
+  if name!="default" || r.builtin!="default" || r.runtime_settings!="compiled-in"{return Err(Failure::new("input_invalid",false));}
+  serde_json::from_value(serde_json::json!({"command":executable("mrc-auth")?,"args":["invoke"]})).expect("owned endpoint")
+ }else{
+  serde_json::from_value(value.get("auth_endpoint").cloned().ok_or_else(||Failure::new("input_invalid",false).context("missing","runtime.auth_endpoint"))?).map_err(|e|Failure::new("input_invalid",false).native(&e))?
+ };
+ protocol::interfaces::invocation::endpoint(&endpoint).map_err(|e|Failure::new("input_invalid",false).native(&e))?;
+ let directory=value.get("auth_directory").and_then(serde_json::Value::as_str).or_else(||{
+  if endpoint.ssh.is_none(){config.resources.get("auth").and_then(|v|v.get("directory")).and_then(serde_json::Value::as_str)}else{None}
+ }).ok_or_else(||Failure::new("input_invalid",false).context("missing","runtime Auth resource binding"))?.to_owned();
+ protocol::interfaces::invocation::absolute(&directory).map_err(|e|Failure::new("input_invalid",false).native(&e))?;
+ Ok((endpoint,directory))
+}
+
+#[cfg(test)] mod auth_binding_tests {
+ use super::*;use serde_json::json;
+ #[test] fn destination_reference_and_explicit_directory_override_environment(){
+  let config=mrc_wire_session::setup::Config{resources:json!({"auth":{"directory":"/environment/auth"}}).as_object().unwrap().clone(),..Default::default()};
+  let mut doc=json!({"auth_endpoint":{"command":"/auth","args":[]},"auth_directory":{"resource":"auth.directory"}});
+  assert_eq!(auth_binding(doc.clone(),"target",&config).unwrap().1,"/environment/auth");
+  doc["auth_directory"]=json!("/other/auth");assert_eq!(auth_binding(doc.clone(),"target",&config).unwrap().1,"/other/auth");
+  doc.as_object_mut().unwrap().remove("auth_directory");assert_eq!(auth_binding(doc.clone(),"target",&config).unwrap().1,"/environment/auth");
+  doc["auth_endpoint"]["ssh"]=json!({"ssh_binary":"/usr/bin/ssh","config_file":"/ssh.conf","destination":"remote"});
+  assert!(auth_binding(doc.clone(),"target",&config).is_err());
+  doc["auth_directory"]=json!("/remote/auth");assert_eq!(auth_binding(doc,"target",&config).unwrap().1,"/remote/auth");
+ }
+ #[test] fn absent_resource_and_invalid_reference_fail_before_account_lookup(){
+  let config=Default::default();
+  assert!(auth_binding(json!({"auth_endpoint":{"command":"/auth","args":[]}}),"target",&config).is_err());
+  assert!(auth_binding(json!({"auth_endpoint":{"command":"/auth","args":[]},"auth_directory":{"resource":"missing.directory"}}),"target",&config).is_err());
+ }
+}

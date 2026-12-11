@@ -9,6 +9,8 @@ use std::path::Path;
 pub const MAX_REQUEST_ID_BYTES: usize = 256;
 pub const MAX_READ_BYTES: usize = 1_048_576;
 pub const TOOL_MAX_READ_BYTES: usize = 4096;
+pub const TOOL_MAX_BATCH_ITEMS: usize = 16;
+pub const BATCH_TOOL_DESCRIPTION: &str = "Read one or several retained Artifact ranges together. For older tool results, put their reference.retrieve_response objects directly in items. Returns results in order, with readable UTF-8 text where possible, exact base64 otherwise, and per-item paging or error information. Paths belong to the Artifact host.";
 pub const MAX_OFFSET: u64 = i64::MAX as u64;
 pub const TOOL_DESCRIPTION: &str = "Read retained artifact bytes, including prior tool protocol responses. Returns base64 bytes with bytes_read, offset, eof, truncated and read_error. Page by adding bytes_read to offset. Files may change. Errors are explicit observations, not empty successful reads.";
 
@@ -27,6 +29,7 @@ enum Kind {
     Const(Value),
     Object(Vec<Field>),
     Array(Box<Rule>),
+    BoundedArray { item: Box<Rule>, min: usize, max: usize },
     Nullable(Box<Rule>),
 }
 #[derive(Clone)]
@@ -134,6 +137,7 @@ impl Rule {
                 json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
             }
             Kind::Array(item) => json!({"type":"array","items":item.schema()}),
+            Kind::BoundedArray { item, min, max } => json!({"type":"array","items":item.schema(),"minItems":min,"maxItems":max}),
             Kind::Nullable(inner) => json!({"anyOf":[inner.schema(),{"type":"null"}]}),
         };
         out["description"] = json!(self.description);
@@ -193,6 +197,11 @@ impl Rule {
                 for value in value.as_array_mut().ok_or_else(invalid)? {
                     item.normalize(value)?;
                 }
+            }
+            Kind::BoundedArray { item, min, max } => {
+                let values = value.as_array_mut().ok_or_else(invalid)?;
+                if values.len() < *min || values.len() > *max { return Err(invalid()); }
+                for value in values { item.normalize(value)?; }
             }
             Kind::Nullable(inner) => {
                 if !value.is_null() {
@@ -297,17 +306,23 @@ pub fn retrieval_arguments(tool: bool) -> Rule {
         TOOL_DESCRIPTION,
     )
 }
+pub fn retrieval_many_arguments() -> Rule {
+    object(vec![required("items", rule(Kind::BoundedArray {
+        item: Box::new(retrieval_arguments(true)), min: 1, max: TOOL_MAX_BATCH_ITEMS,
+    }, "One to sixteen explicit retained ranges, in requested order; duplicates are preserved.", false))], BATCH_TOOL_DESCRIPTION)
+}
 pub fn request_rule(op: &str) -> Result<Rule> {
     let description = match op {
         "append" => "Create-only chunked file ingestion. Offset must equal acknowledged length; no overwrite/retry. EOF publishes only after durable completion; interrupted partial files remain unpublished.",
         "allocate" => "Allocate a writable directory in the explicitly selected store.",
         "index" | "refresh" => "Observe the directory tree and replace index metadata. Partial effects remain explicit; not a snapshot.",
         "retrieve" | "artifact_retrieve" => TOOL_DESCRIPTION,
+        "artifact_retrieve_many" => BATCH_TOOL_DESCRIPTION,
         "describe_tools" => "Return model-facing tool definitions without storage access.",
         _ => return Err(Invalid("unsupported artifact operation")),
     };
     let (input, config) = match op {
-        "artifact_retrieve" => (retrieval_arguments(true), object(vec![optional(
+        "artifact_retrieve" | "artifact_retrieve_many" => (if op == "artifact_retrieve" { retrieval_arguments(true) } else { retrieval_many_arguments() }, object(vec![optional(
             "capture_directory", nullable(rule(Kind::AbsolutePath,
                 "Optional absolute NUL-free host capture selection; retrieval writes no capture files.", true),
                 "Omission/null disables capture."), Some(Value::Null))], "Host tool configuration.")),

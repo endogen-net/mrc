@@ -57,8 +57,8 @@ fn full_advertisement_and_distinct_tool_projection() {
         .map(|c| c.request["properties"]["operation"]["const"].as_str().unwrap())
         .collect();
     operations.sort_unstable();
-    assert_eq!(operations, ["allocate", "append", "artifact_retrieve", "describe_tools", "index", "refresh", "retrieve"]);
-    assert_eq!(d.contracts.len(), 10);
+    assert_eq!(operations, ["allocate", "append", "artifact_retrieve", "artifact_retrieve_many", "describe_tools", "index", "refresh", "retrieve"]);
+    assert_eq!(d.contracts.len(), 11);
     for entry in &d.contracts {
         if entry.invocation != ["invoke"] {
             assert!(entry.execution.is_none(), "{}", entry.id);
@@ -92,6 +92,15 @@ fn full_advertisement_and_distinct_tool_projection() {
     let ad: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(ad["result"]["tools"][0]["name"], "artifact_retrieve");
     assert_eq!(ad["result"]["tools"][0]["parameters"], tool.request["properties"]["input"]);
+    let batch = contract(&d, "artifact.tool-retrieve-many");
+    assert_eq!(ad["result"]["tools"].as_array().unwrap().len(), 2);
+    assert_eq!(ad["result"]["tools"][1]["name"], "artifact_retrieve_many");
+    assert_eq!(ad["result"]["tools"][1]["parameters"], batch.request["properties"]["input"]);
+    let items = &batch.request["properties"]["input"]["properties"]["items"];
+    assert_eq!(items["minItems"],1);
+    assert_eq!(items["maxItems"],contracts::TOOL_MAX_BATCH_ITEMS);
+    assert_eq!(items["items"],tool.request["properties"]["input"]);
+    sensitive_properties(&batch.request);
     assert_eq!(contract(&d, "artifact.discovery").invocation, ["describe", "--json"]);
 
 }

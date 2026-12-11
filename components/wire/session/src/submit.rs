@@ -294,7 +294,9 @@ pub struct Config {
  #[serde(default,skip_serializing_if="Option::is_none")] pub auth_directory:Option<String>,
  #[serde(default)] pub setup_config:super::setup::Config,
  pub setup_endpoint:super::invocation::Endpoint,
- pub auth_endpoint:super::invocation::Endpoint,
+ /// Legacy caller Auth transport, ignored: destination runtime owns Auth.
+ #[serde(default,skip_serializing_if="Option::is_none")]
+ pub auth_endpoint:Option<super::invocation::Endpoint>,
  pub consolidate_endpoint:super::invocation::Endpoint,
  #[serde(default)] pub output_mode:super::turn::OutputMode,
 
@@ -335,7 +337,8 @@ impl Validate for Request {fn validate(&self)->Result<(),Invalid>{
 
  for value in [&input.overrides.account,&input.overrides.model].into_iter().flatten(){identifier(value)?;}
  if let Some(carry)=&input.carry_forward{carry.validate()?;}
- for e in [&self.0.config.setup_endpoint,&self.0.config.auth_endpoint,&self.0.config.consolidate_endpoint]{endpoint(e)?;}
+ for e in [&self.0.config.setup_endpoint,&self.0.config.consolidate_endpoint]{endpoint(e)?;}
+ if let Some(e)=&self.0.config.auth_endpoint{endpoint(e)?;}
  
  Ok(())
 }}

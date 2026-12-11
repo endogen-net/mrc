@@ -2,6 +2,8 @@
 use crate::{contract::*, output};
 use serde_json::{Value, json};
 pub struct Call {
+    operation: &'static str,
+    ranges: Vec<(String,u64,usize)>,
     pub gate_id:String,
     pub trace_id: protocol::TraceId,
     pub binary: AbsolutePath,
@@ -17,10 +19,15 @@ impl Call {
     ) -> Result<Self, Value> {
         let _=correlation;let correlation=Some(mrc_reporting::fresh_id());
         let gate_id=mrc_reporting::fresh_id();
-        let Operation::Retrieve(input, cfg) = op else {
-            unreachable!()
+        let (operation,input,cfg,ranges) = match op {
+            Operation::Retrieve(input,cfg)=>("artifact_retrieve",json!(input),cfg,vec![]),
+            Operation::RetrieveMany(input,cfg)=>{
+                let ranges=input.items.iter().map(|i|(i.artifact_id.clone(),i.offset,i.max_bytes)).collect();
+                ("artifact_retrieve_many",json!(input),cfg,ranges)
+            },
+            Operation::Describe=>unreachable!(),
         };
-        let mut request = json!({"protocol":"mrc-component","version":1,"trace_id":trace_id,"operation":"artifact_retrieve",
+        let mut request = json!({"protocol":"mrc-component","version":1,"trace_id":trace_id,"operation":operation,
    "input":input,"config":{},"output_targets":targets});
         if let Some(id) = &correlation {
             request["request_id"] = json!(id);
@@ -42,7 +49,7 @@ impl Call {
             return Err(output::failure("limit", "request_limit", false));
         }
         bytes.push(b'\n');
-        Ok(Self { gate_id,
+        Ok(Self { operation, ranges, gate_id,
             trace_id,
             binary: AbsolutePath(
                 cfg.runtime_gate
@@ -68,10 +75,16 @@ impl Call {
             return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("artifact product does not match required framing, correlation, operation or receipt")));
         }
         mrc_wire_artifact::artifact::validate_result(
-            "artifact_retrieve",
+            self.operation,
             product.result.clone(),
         )
         .map_err(protocol::codec::DecodeError::Validation)?;
+        if self.operation=="artifact_retrieve_many" {
+            let result:mrc_wire_artifact::artifact::RetrievalManyResult=serde_json::from_value(product.result.clone()).expect("validated batch product");
+            if result.items.len()!=self.ranges.len() || result.items.iter().zip(&self.ranges).any(|(i,(id,offset,max))| i.artifact_id!=*id || i.offset!=*offset || i.bytes_read>*max) {
+                return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("artifact batch product does not match requested ranges")));
+            }
+        }
         Ok(output::completed(product.result))
     }
     pub fn failure(&self,reports:Option<&protocol::observation::ObservedReports>,exit:Option<i32>)->Result<Option<Value>,()> {
@@ -82,5 +95,40 @@ impl Call {
             let mut failure=output::failure(match t.outcome{ErrorOutcome::Limit=>"limit",ErrorOutcome::Cancelled=>"cancelled",_=>"failed"},&t.code,t.settlement.is_some()||t.outcome==ErrorOutcome::DeliveryFailed);
             failure["causes"]=json!([t.report_id]);failure["dependencies"]=json!([reports.observation_ref]);failure
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn call() -> Call {
+        let value=json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc",
+            "operation":"artifact_retrieve_many","input":{"items":[{"store_root":"/tmp/store","artifact_id":"00000000-0000-4000-8000-000000000001","relative_path":"response","offset":7,"max_bytes":10}]},
+            "config":{"runtime_gate":{"adapter_binary":"/bin/false","socket_path":"/tmp/unavailable.sock"}}});
+        let r=Request::parse(value).unwrap();
+        Call::prepare(r.trace_id,r.operation,r.request_id,&r.output_targets).unwrap()
+    }
+    fn product(call:&Call,result:Value)->Vec<u8> {
+        let mut bytes=serde_json::to_vec(&json!({"protocol":"mrc-component","version":1,"trace_id":call.trace_id,"request_id":call.correlation,"result":result})).unwrap();bytes.push(b'\n');bytes
+    }
+    fn valid()->Value {json!({"complete":true,"requested_items":1,"items":[{"position":0,"artifact_id":"00000000-0000-4000-8000-000000000001","offset":7,"bytes_read":2,"eof":true,"truncated":false,"encoding":"utf8","data":"ok","read_error":null}]})}
+    #[test]
+    fn selected_operation_is_one_gate_request_and_read_only() {
+        let c=call();let request:Value=serde_json::from_slice(&c.request).unwrap();
+        assert_eq!(request["call"]["target"],"artifact");
+        assert_eq!(request["call"]["request"]["operation"],"artifact_retrieve_many");
+        assert_eq!(request["call"]["request"]["input"]["items"].as_array().unwrap().len(),1);
+        assert!(!c.may_write());assert!(c.validate(&product(&c,valid())).is_ok());
+    }
+    #[test]
+    fn failures_and_malformed_or_mismatched_products_never_become_empty_success() {
+        let c=call();
+        assert!(c.validate(b"").is_err());assert!(c.validate(b"{}\n").is_err());
+        assert!(c.validate(&product(&c,json!({"complete":true,"requested_items":1,"items":[]}))).is_err());
+        assert!(c.validate(&product(&c,json!({"complete":false,"requested_items":1,"items":[],"result_complete":false}))).is_err());
+        for (field,value) in [("artifact_id",json!("00000000-0000-4000-8000-000000000002")),("offset",json!(0)),("bytes_read",json!(1)),("position",json!(1)),("encoding",json!("lossy"))] {
+            let mut r=valid();r["items"][0][field]=value;assert!(c.validate(&product(&c,r)).is_err(),"{field}");
+        }
+        assert!(c.failure(None,Some(1)).is_err());
     }
 }

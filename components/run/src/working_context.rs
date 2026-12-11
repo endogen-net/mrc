@@ -71,7 +71,7 @@ pub(crate) fn apply(
                 *output = json!({
                     "output_omitted": true,
                     "reference": {"retrieve_response": retrieval},
-                    "note": "Older tool result retained in Artifact. Use artifact_retrieve with reference.retrieve_response to read the complete protocol response."
+                    "note": "Older tool result retained in Artifact. Pass reference.retrieve_response to artifact_retrieve for one result. If artifact_retrieve_many is available, pass several reference.retrieve_response objects in its items array."
                 });
                 referenced = true;
                 window.referenced_indices.push(index);

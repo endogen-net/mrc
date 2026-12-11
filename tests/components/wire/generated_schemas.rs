@@ -290,6 +290,50 @@ fn active_storage_products_project_required_nullable_records() {
 }
 
 #[test]
+fn artifact_batch_request_schema_matches_normalization() {
+    use mrc_wire_artifact::artifact;
+    let item=json!({"store_root":"/store","artifact_id":"00000000-0000-4000-8000-000000000001","relative_path":"response","offset":0,"max_bytes":4096});
+    let request=json!({"protocol":"mrc-component","version":1,"trace_id":"550e8400-e29b-41d4-a716-446655440000","operation":"artifact_retrieve_many","input":{"items":[item]},"config":{}});
+    let validator=jsonschema::validator_for(&artifact::request_rule("artifact_retrieve_many").unwrap().schema()).unwrap();
+    for count in [0,1,12,16,17] {
+        let mut r=request.clone();r["input"]["items"]=json!(vec![item.clone();count]);
+        assert_eq!(validator.is_valid(&r),(1..=16).contains(&count));
+        assert_eq!(artifact::parse(r).is_ok(),(1..=16).contains(&count));
+    }
+    for (field,value) in [("max_bytes",json!(0)),("max_bytes",json!(4097)),("relative_path",json!("../x")),("artifact_id",json!("bad")),("offset",json!(-1))] {
+        let mut r=request.clone();r["input"]["items"][0][field]=value;
+        // Byte-path traversal is checked by normalization, as for the single reader.
+        if field!="relative_path" {assert!(!validator.is_valid(&r),"{field}");}
+        assert!(artifact::parse(r).is_err(),"{field}");
+    }
+}
+#[test]
+fn artifact_batch_product_schemas_cover_nullable_errors_and_cancelled_prefixes() {
+    use mrc_wire_artifact::artifact;
+    let row=json!({"position":0,"artifact_id":"00000000-0000-4000-8000-000000000001","offset":0,"bytes_read":2,"encoding":"utf8","data":"ok","eof":true,"truncated":false,"read_error":null});
+    let mut result=json!({"complete":true,"requested_items":1,"items":[row]});
+    let schema=artifact::response_schema(Some("artifact_retrieve_many"));
+    let validator=jsonschema::validator_for(&schema).unwrap();
+    let product=|r:Value|json!({"protocol":"mrc-component","version":1,"trace_id":"550e8400-e29b-41d4-a716-446655440000","result":r});
+    assert!(validator.is_valid(&product(result.clone())),"{:?}",validator.iter_errors(&product(result.clone())).collect::<Vec<_>>());
+    assert!(artifact::validate_result("artifact_retrieve_many",result.clone()).is_ok());
+    for field in ["encoding","data","eof","read_error"] {
+        let mut r=result.clone();r["items"][0].as_object_mut().unwrap().remove(field);
+        assert!(!validator.is_valid(&product(r.clone())),"{field}");
+        assert!(artifact::validate_result("artifact_retrieve_many",r).is_err(),"{field}");
+    }
+    result["complete"]=json!(false);
+    for field in ["encoding","data","eof"] {result["items"][0][field]=Value::Null;}
+    result["items"][0]["bytes_read"]=json!(0);
+    result["items"][0]["read_error"]=json!({"code":"not_found","message":"not found","facts":{}});
+    assert!(validator.is_valid(&product(result.clone())));
+    assert!(artifact::validate_result("artifact_retrieve_many",result).is_ok());
+    for items in [json!([]),json!([row])] {
+        let r=json!({"result_complete":false,"complete":false,"requested_items":2,"items":items});
+        assert!(validator.is_valid(&product(r)));
+    }
+}
+#[test]
 fn artifact_result_id_and_encoding_constraints_match_validation() {
     use mrc_wire_artifact::artifact;
     let id = "00000000-0000-4000-8000-000000000001";

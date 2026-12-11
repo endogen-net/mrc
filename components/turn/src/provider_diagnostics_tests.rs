@@ -68,6 +68,79 @@ fn overload()->Value{json!({"type":"error","sequence_number":3,"error":{"code":"
 fn moderation_metadata()->Value{json!({"type":"response.metadata","sequence_number":2,"response_id":"response-1",
     "metadata":{"openai_chatgpt_moderation_metadata":{"generation":{},"prompt":{},"tool_call":{},"tool_response":{}}}})}
 
+// Exact shape from report b51ac699-86bf-4ab0-8d34-74813f242d7b.
+fn keepalive()->Value{json!({"type":"keepalive","sequence_number":2})}
+
+#[tokio::test]
+async fn keepalives_then_overload_retry_identical_request(){
+    let body=sse(json!({"type":"response.created","sequence_number":0,"response":{"id":"response-1","status":"in_progress","output":[]}}))
+        +&sse(keepalive())+&sse(json!({"type":"keepalive","sequence_number":3}))
+        +&sse(json!({"type":"keepalive","sequence_number":4}))+&sse(overload());
+    let(url,task)=fixture(vec![(body,"",false),(complete(vec![message("done")]),"",false)]).await;
+    let(context,capture)=reporting();let mut p=recorded_provider(url,context);p.timeout=Duration::from_secs(10);
+    assert_eq!(p.turn(&request(),&CancellationToken::new(),&mut Ignore).await.unwrap().text,"done");
+    let wire=task.await.unwrap();assert_eq!(wire.len(),2);assert_eq!(wire[0],wire[1]);
+    let(_directory,mut store)=retain(&capture);let retained=reports(&mut store);
+    assert_eq!(retained.len(),3); // scheduled, dispatched, completed; no heartbeat warning
+    let facts=&retained[0]["header"]["facts"];
+    assert_eq!(facts["retry_decision"]["action"],"retry_scheduled");
+    assert_eq!(facts["retry_decision"]["blockers"],json!([]));
+    assert_eq!(facts["attempt_evidence"]["keepalive_events"],3);
+    assert!(facts["attempt_evidence"]["first_retry_blocking_event"].is_null());
+    assert_eq!(retained[1]["header"]["facts"]["stage"],"retry_dispatched");
+    assert_eq!(retained[2]["header"]["facts"]["stage"],"retry_completed");
+}
+
+#[test]
+fn malformed_or_extended_keepalives_block_retry(){
+    for event in [
+        json!({"type":"keepalive"}),
+        json!({"type":"keepalive","sequence_number":null}),
+        json!({"type":"keepalive","sequence_number":"2"}),
+        json!({"type":"keepalive","sequence_number":-1}),
+        json!({"type":"keepalive","sequence_number":2.5}),
+        json!({"type":"keepalive","sequence_number":2,"delta":"output"}),
+        json!({"type":"keepalive","sequence_number":2,"extension":{}}),
+    ]{
+        assert!(matches!(evidence::classify(&event),evidence::EventClass::ReplayBarrier("unrecognized_event")));
+        let mut attempt=AttemptEvidence::default();attempt.observe(&event);attempt.observe(&keepalive());attempt.observe(&overload());
+        let decision=RetryDecision::response(&Failure::new("provider_stream_error"),&attempt,true,None,false,false,1);
+        assert!(decision.delay.is_none());assert_eq!(decision.facts["blockers"],json!(["unrecognized_event"]));
+    }
+}
+
+#[tokio::test]
+async fn keepalives_never_clear_output_tool_or_unknown_barriers(){
+    for(prefix,reason)in [
+        (json!({"type":"response.output_text.delta","delta":"provisional"}),"output_event_observed"),
+        (json!({"type":"response.function_call_arguments.delta","delta":"{}"}),"output_event_observed"),
+        (json!({"type":"future.progress","state":"unknown"}),"unrecognized_event"),
+    ]{
+        let body=sse(prefix)+&sse(keepalive())+&sse(keepalive())+&sse(overload());
+        let(url,task)=fixture(vec![(body,"",false)]).await;let(context,capture)=reporting();
+        let failure=recorded_provider(url,context).turn(&request(),&CancellationToken::new(),&mut Ignore).await.unwrap_err();
+        assert_eq!(task.await.unwrap().len(),1);assert_eq!(failure.code,"provider_stream_error");
+        let(_directory,mut store)=retain(&capture);let retained=report(&mut store,failure.report_id.as_deref().unwrap());
+        assert_eq!(retained["header"]["facts"]["retry_decision"]["blockers"],json!([reason]));
+        assert_eq!(retained["header"]["facts"]["attempt_evidence"]["keepalive_events"],2);
+    }
+}
+
+#[tokio::test]
+async fn keepalive_overload_honors_344_seconds_and_cancellation(){
+    struct CancelOnRetry(CancellationToken);
+    impl Observer for CancelOnRetry {fn emit(&mut self,event:Event<'_>){if let Event::Retry{delay_seconds,provider_delay_seconds,..}=event{
+        assert!(delay_seconds>=344);assert_eq!(provider_delay_seconds,Some(344));self.0.cancel();
+    }}}
+    let mut error=overload();error["error"]["headers"]["retry-after"]=json!("344");
+    let(url,task)=fixture(vec![(sse(keepalive())+&sse(error),"",false)]).await;
+    let(context,capture)=reporting();let cancel=CancellationToken::new();
+    let failure=recorded_provider(url,context).turn(&request(),&cancel,&mut CancelOnRetry(cancel.clone())).await.unwrap_err();
+    assert_eq!(failure.code,"cancelled");assert!(!failure.uncertain);assert_eq!(task.await.unwrap().len(),1);
+    let(_directory,mut store)=retain(&capture);let retained=report(&mut store,failure.report_id.as_deref().unwrap());
+    assert_eq!(retained["header"]["facts"]["provider_phase"],"retry_wait");
+}
+
 #[tokio::test]
 async fn metadata_and_unknown_events_are_retained_even_when_the_response_succeeds(){
     let mut metadata=moderation_metadata();

@@ -55,7 +55,7 @@ impl Validate for Request {
   self.0.validate()?;
   match (&*self.0.operation, &self.0.input) {
    ("resolve", Input::Resolve(input)) => input.validate()?,
-   ("profile_get"|"tool_profile_get", Input::Resolve(input)) => input.validate()?,
+   ("profile_get"|"profile_auth_get"|"tool_profile_get", Input::Resolve(input)) => input.validate()?,
    ("profile_list"|"tool_profile_list", Input::List { directory }) => directory_valid(directory)?,
    ("profile_create"|"tool_profile_create", Input::Create { directory,name,document }) => {
     directory_valid(directory)?; super::submit::runtime_reference(name)?;
@@ -76,7 +76,7 @@ impl Validate for Request {
 pub fn request_schema()->serde_json::Value {
  let mut variants=Vec::new();
  for (operations, shape) in [
-    (&["resolve","profile_get","profile_delete","tool_profile_get","tool_profile_delete"][..], "resolve"),
+    (&["resolve","profile_get","profile_auth_get","profile_delete","tool_profile_get","tool_profile_delete"][..], "resolve"),
     (&["profile_list","tool_profile_list"][..], "list"),
     (&["profile_create","tool_profile_create"][..], "create"),
     (&["profile_replace","tool_profile_replace"][..], "replace"),
@@ -121,11 +121,23 @@ pub enum Input {
 #[derive(Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {pub name:String,pub revision:String,pub writable:bool,pub document:serde_json::Value,pub runtime:super::submit::RuntimeDefinition,pub metadata:ProfileMetadata}
+/// Account-independent destination Auth selection, pinned to the saved profile bytes.
+#[derive(Serialize,Deserialize,schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileAuth {
+ pub name:String, pub revision:String,
+ pub endpoint:super::invocation::Endpoint, pub directory:String,
+}
+impl Validate for ProfileAuth {fn validate(&self)->Result<(),Invalid>{
+ super::submit::runtime_reference(&self.name)?;
+ if self.revision.len()!=64 || !self.revision.bytes().all(|b|b.is_ascii_hexdigit()){return Err(Invalid("invalid profile revision"));}
+ super::invocation::endpoint(&self.endpoint)?;super::invocation::absolute(&self.directory)
+}}
 #[derive(Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(untagged)]
-pub enum ResultData { Profile(Profile), ToolProfile(ToolProfile), Removed(RemovedProfile), List { profiles:Vec<String> }, Runtime(super::submit::RuntimeDefinition) }
+pub enum ResultData { ProfileAuth(ProfileAuth), Profile(Profile), ToolProfile(ToolProfile), Removed(RemovedProfile), List { profiles:Vec<String> }, Runtime(super::submit::RuntimeDefinition) }
 impl Validate for Profile {fn validate(&self)->Result<(),Invalid>{super::submit::runtime_reference(&self.name)?;if self.revision.len()!=64 || !self.document.is_object(){return Err(Invalid("invalid profile product"));}self.runtime.validate()}}
-impl Validate for ResultData {fn validate(&self)->Result<(),Invalid>{match self {Self::Profile(p)=>p.validate(),Self::ToolProfile(p)=>p.validate(),Self::Runtime(r)=>r.validate(),Self::Removed(r)=>r.validate(),Self::List{profiles}=>{for p in profiles{super::submit::runtime_reference(p)?;}Ok(())}}}}
+impl Validate for ResultData {fn validate(&self)->Result<(),Invalid>{match self {Self::ProfileAuth(p)=>p.validate(),Self::Profile(p)=>p.validate(),Self::ToolProfile(p)=>p.validate(),Self::Runtime(r)=>r.validate(),Self::Removed(r)=>r.validate(),Self::List{profiles}=>{for p in profiles{super::submit::runtime_reference(p)?;}Ok(())}}}}
 /// Setup-owned profile metadata; never included in component requests.
 #[derive(Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]

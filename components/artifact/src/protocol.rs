@@ -49,6 +49,7 @@ pub struct Invocation {
 pub enum InvocationOperation {
     Storage(Request),
     RetrievalTool(Request),
+    RetrievalMany(Vec<Request>),
     DescribeTools,
 }
 impl Invocation {
@@ -72,6 +73,9 @@ impl Invocation {
             "describe_tools" => InvocationOperation::DescribeTools,
             "artifact_retrieve" => InvocationOperation::RetrievalTool(
                 Request::from_retrieval_arguments(envelope.input)?),
+            "artifact_retrieve_many" => InvocationOperation::RetrievalMany(
+                envelope.input["items"].as_array().expect("normalized items").iter().cloned()
+                    .map(Request::from_retrieval_arguments).collect::<Result<Vec<_>>>()?),
             _ => {
                 // Input has established disjoint work/config fields. Convert to the
                 // private storage shape without reparsing or validating it again.
@@ -205,12 +209,15 @@ pub fn execute(request: Request, cancel: &std::sync::atomic::AtomicBool) -> Resu
     }
     Ok(Outcome::completed(result))
 }
+#[path="retrieval_many.rs"] mod retrieval_many;
+pub use retrieval_many::execute_many;
 pub fn handle(line: &[u8]) -> Outcome {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     match Invocation::parse(line).and_then(|invocation| {
         let mut response = match invocation.operation {
             InvocationOperation::Storage(request) | InvocationOperation::RetrievalTool(request) =>
                 execute(request, &cancel).unwrap_or_else(Outcome::error),
+            InvocationOperation::RetrievalMany(requests) => execute_many(requests, &cancel),
             InvocationOperation::DescribeTools => return Err(Error::invalid("tool discovery belongs to Entry")),
         };
         response.trace_id = Some(invocation.trace_id); response.request_id = invocation.request_id; Ok(response)

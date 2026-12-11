@@ -5,7 +5,7 @@ mod support;
 
 const PROVIDER: &str = r#"
 import base64,json,pathlib,sys
-r=json.load(sys.stdin); directory=pathlib.Path(sys.argv[1]); enabled=sys.argv[2]=='on'
+r=json.load(sys.stdin); directory=pathlib.Path(sys.argv[1]); enabled=sys.argv[2]!='off'; many=sys.argv[2] in ['many','fail']; failed=sys.argv[2]=='fail'
 def failure(kind,value,tb):
  import traceback
  (directory/'provider-error').write_text(''.join(traceback.format_exception(kind,value,tb)))
@@ -13,6 +13,7 @@ def failure(kind,value,tb):
 sys.excepthook=failure
 context=r['input']['context']; results=[e for e in context if e['type']=='tool_result']
 assert ('artifact_retrieve' in [t['name'] for t in r['input']['tools']])==enabled
+assert ('artifact_retrieve_many' in [t['name'] for t in r['input']['tools']])==enabled
 originals_path=directory/'originals.json'
 originals=json.loads(originals_path.read_text()) if originals_path.exists() else {}
 for i,e in enumerate(results):
@@ -38,15 +39,34 @@ if len(results)<34:
  for i in range(len(results),end):
   calls.append(dict(id='result-'+str(i),name='exec',arguments=dict(command="printf 'result %s 界\\n' "+str(i),cwd=str(directory),max_output_bytes=1024,timeout_seconds=5)))
 elif enabled and len(results)==34:
- calls=[dict(id='retrieve-old',name='artifact_retrieve',arguments=results[0]['output']['reference']['retrieve_response'])]
+ if many:
+  calls=[dict(id='retrieve-old',name='artifact_retrieve_many',arguments=dict(items=[results[i]['output']['reference']['retrieve_response'] for i in [1,0]]))]
+ else:
+  calls=[dict(id='retrieve-old',name='artifact_retrieve',arguments=results[0]['output']['reference']['retrieve_response'])]
 else:
  if enabled:
-  read=results[-1]['output']['output']; assert read['encoding']=='base64' and read['eof'] and read['read_error'] is None
-  original=json.loads(base64.b64decode(read['data'],validate=True))
-  assert original['trace_id']==r['trace_id']
-  assert str(__import__('uuid').UUID(original['request_id']))==original['request_id']
-  assert original['result']==originals['result-0']['output']['output']
-  assert original['result']['stdout']['excerpt']==dict(encoding='utf-8',data='result 0 界\n',truncated=False)
+  read=results[-1]['output']['output']
+  if failed:
+   assert read==dict(result_complete=False),read
+   assert read.get('complete') is not True and read.get('items')!=[],read
+   reads=[]; order=[]
+  elif many:
+   assert read.get('complete') and read.get('requested_items')==2 and len(read.get('items',[]))==2,read
+   reads=read['items']; order=[1,0]
+  else:
+   reads=[read]; order=[0]
+  for position,(item,i) in enumerate(zip(reads,order)):
+   assert item.get('encoding')==('utf8' if many else 'base64') and item.get('eof') and item['read_error'] is None,item
+   raw=item['data'].encode() if many else base64.b64decode(item['data'],validate=True)
+   if many:
+    reference=originals['result-'+str(i)]['output']['reference']['retrieve_response']
+    assert item['position']==position and item['artifact_id']==reference['artifact_id'] and item['offset']==reference['offset']
+    assert item['bytes_read']==len(raw)
+   original=json.loads(raw)
+   assert original['trace_id']==r['trace_id']
+   assert str(__import__('uuid').UUID(original['request_id']))==original['request_id']
+   assert original['result']==originals['result-'+str(i)]['output']['output']
+   assert original['result']['stdout']['excerpt']==dict(encoding='utf-8',data='result '+str(i)+' 界\n',truncated=False)
  text='Verified original retrieval' if enabled else 'Verified full-result preservation'
 output=[dict(type='function_call',id='wire-'+c['id'],call_id=c['id'],namespace='mrc',name=c['name'],arguments=json.dumps(c['arguments']),status='completed') for c in calls]
 if not calls: output=[dict(type='message',id='answer',status='completed',role='assistant',content=[dict(type='output_text',text=text,annotations=[])])]
@@ -56,12 +76,13 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
 const CHECK: &str = r#"
 import json,pathlib,subprocess,sys,time
 run,execute,tool,artifact,gate,adapter,directory,mode=sys.argv[1:]
-directory=pathlib.Path(directory); enabled=mode=='on'; process=None
+directory=pathlib.Path(directory); enabled=mode!='off'; process=None
 config=dict(include_evidence=True,credentials=dict(type='snapshot',access_token='fixture-only',expires_at=9999999999),settings=dict(model='fixture',instructions='',reasoning_effort='none',reasoning_summary='none',reasoning_context='current_turn'),turn_endpoint=dict(command='python3',args=[str(directory/'provider.py'),str(directory),mode]),execute_endpoint=dict(command=execute,args=['invoke']),tool_binaries=[tool],artifact=dict(binary=artifact,store_root=str(directory/'store')),max_turns=5)
 # Intentionally do not set tool_result_window: prove the default of 32.
 if enabled:
  socket=directory/'gate.sock'; path=directory/'gate.json'
- path.write_text(json.dumps(dict(socket_path=str(socket),targets=dict(artifact=dict(command=artifact,args=['invoke'],cwd=None)),max_connections=8,max_timeout_seconds=120,exports=[])))
+ # Deliberately reject the failure case without changing the production budget.
+ path.write_text(json.dumps(dict(socket_path=str(socket),targets=dict(artifact=dict(command=artifact,args=['invoke'],cwd=None)),max_connections=8,max_timeout_seconds=120 if mode=='fail' else None,exports=[])))
  process=subprocess.Popen([gate,'serve','--config',str(path)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
  config['tool_binaries'].append(adapter);config['runtime']=dict(gate_sockets=dict(artifact=str(socket)))
 try:
@@ -118,4 +139,14 @@ fn default_window_references_are_model_retrievable_through_gate() {
 #[test]
 fn recorded_results_without_retrieval_tool_remain_complete() {
     check("off");
+}
+
+#[test]
+fn two_projected_references_form_one_batch_result_through_gate() {
+    check("many");
+}
+
+#[test]
+fn failed_gate_batch_is_not_successful_empty_items() {
+    check("fail");
 }

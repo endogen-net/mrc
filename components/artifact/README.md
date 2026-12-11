@@ -17,7 +17,7 @@ Artifact IDs and directories, observed indexes/previews, and bounded exact conte
 ### Aligned contract
 
 Discovery lists each operation once with its own request and response schemas.
-The seven contracts share the `invoke` transport. Filesystem limits appear on each
+The eight contracts share the `invoke` transport. Filesystem limits appear on each
 operation request. The aggregate request schema remains available as a library helper.
 
 The executable uses stdout products, structured stderr errors, and generic exits 0–3.
@@ -94,13 +94,13 @@ Example allocation (terminate with newline):
 
 ### Execute tool boundary
 
-`artifact_retrieve` preserves its model-facing arguments in `input`; host options
+`artifact_retrieve` and `artifact_retrieve_many` preserve their model-facing arguments in `input`; host options
 are in `config`. `store_root` is an explicit retrieval-tool argument, not inferred
 or overridden by config. Optional `config.capture_directory` is accepted but does
 not cause Artifact to write capture files; Execute records the exchange.
 
 `describe_tools` with empty `input` and `config` returns `result.tools` without
-storage access. Both operations use the same one-request `invoke` transport. Old tool requests
+storage access. All three operations use the same one-request `invoke` transport. Old tool requests
 are rejected. Successful retrieval is a product; failed retrieval emits a stderr
 error and any declared incomplete effect evidence, never a stdout failure envelope.
 
@@ -112,6 +112,22 @@ Execute distinguishes required retained exchange evidence from optional rebuilda
 index/preview observations. A failed optional observation cannot erase delivered
 tool work. A caller explicitly requesting Artifact indexing still requires its
 index product and must handle failure as that operation's failure.
+
+`artifact_retrieve_many` accepts `input.items`: 1–16 unchanged single-tool retrieval
+objects, each capped at 4,096 bytes. Artifact validates the entire request, then
+reads sequentially using the same no-follow store/range reader. Results preserve
+order and duplicates, identifying each by zero-based `position` and `artifact_id`.
+Readable ranges are JSON strings (`encoding: "utf8"`); all other ranges, including
+split UTF-8 characters, use exact `base64`. No protocol JSON is unwrapped and no
+sibling file is inferred. `complete: false` identifies per-item read failures;
+successful siblings remain present. A bounded successful range can still have
+`truncated: true` and `eof: false`; page from `offset + bytes_read`.
+
+The batch lives in Artifact rather than the executor so remote executors need no
+shared store mount. One ordinary tool call uses one Gate request and one Artifact
+invocation; no cache, scheduler or additional configuration is involved. Cancellation
+remains an operation-level failure with any observed prefix explicitly incomplete.
+Transport failures are not successful empty batches. See the [tool example](../tools/artifact/README.md#batch-retrieval).
 
 ## Streamed ingestion
 

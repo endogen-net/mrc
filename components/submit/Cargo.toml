@@ -30,3 +30,7 @@ tempfile = "3"
 [[test]]
 name = "transfer"
 path = "../../tests/components/submit/transfer.rs"
+
+[[test]]
+name = "auth"
+path = "../../tests/components/submit/auth.rs"

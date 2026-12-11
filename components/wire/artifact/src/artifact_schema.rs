@@ -3,7 +3,7 @@ use serde_json::{Value,json};
 use super::{Allocation,IndexResult,RetrievalResult,artifact_id,offset,retrieval_arguments};
 use super::rules::{MAX_READ_BYTES,TOOL_MAX_READ_BYTES,TOOL_DESCRIPTION};
 const MAX_RESPONSE_BYTES:usize=16_777_216;
-const OPS:[&str;7]=["append","allocate","index","refresh","retrieve","artifact_retrieve","describe_tools"];
+const OPS:[&str;8]=["append","allocate","index","refresh","retrieve","artifact_retrieve","artifact_retrieve_many","describe_tools"];
 // Output definitions live beside the request definitions. They describe owned
 // wire payloads, including partial effects; they do not validate Core again.
 pub fn response_schema(operation: Option<&str>) -> Value {
@@ -18,8 +18,21 @@ pub fn response_schema(operation: Option<&str>) -> Value {
     let description = json!({"type":"object","additionalProperties":false,"required":["version","name","description","parameters"],
         "properties":{"version":{"const":1},"name":{"const":"artifact_retrieve"},"description":{"const":TOOL_DESCRIPTION},
             "parameters":{"const":retrieval_arguments(true).schema()}}});
+    let batch_description = json!({"type":"object","additionalProperties":false,"required":["version","name","description","parameters"],
+        "properties":{"version":{"const":1},"name":{"const":"artifact_retrieve_many"},"description":{"const":super::BATCH_TOOL_DESCRIPTION},
+            "parameters":{"const":super::retrieval_many_arguments().schema()}}});
     let tools = json!({"type":"object","additionalProperties":false,"required":["tools"],"properties":{
-        "tools":{"type":"array","minItems":1,"maxItems":1,"items":description}}});
+        "tools":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[description,batch_description],"items":false}}});
+    let mut batch = crate::schemas::generated::<super::RetrievalManyResult>();
+    batch["properties"]["requested_items"]["minimum"] = json!(1);
+    batch["properties"]["requested_items"]["maximum"] = json!(super::TOOL_MAX_BATCH_ITEMS);
+    batch["properties"]["items"]["minItems"] = json!(0);
+    batch["properties"]["items"]["maxItems"] = json!(super::TOOL_MAX_BATCH_ITEMS);
+    batch["properties"]["items"]["items"]["properties"]["bytes_read"]["maximum"] = json!(TOOL_MAX_READ_BYTES);
+    batch["properties"]["items"]["items"]["properties"]["position"]["maximum"] = json!(super::TOOL_MAX_BATCH_ITEMS-1);
+    batch["properties"]["items"]["items"]["properties"]["offset"] = offset().schema();
+    let mut completed_batch = batch.clone();
+    completed_batch["properties"]["items"]["minItems"] = json!(1);
     let mut effect_properties = json!({"artifact_id":artifact_id().schema(),"cleanup_error":{"$ref":"#/$defs/error"},
         "metadata_name":{"enum":["index.json","symlinks.json"]}});
     for name in ["root_creation_attempted","root_created","allocation_initialized","allocation_removed",
@@ -55,9 +68,10 @@ pub fn response_schema(operation: Option<&str>) -> Value {
         Some("allocate") => (allocation.clone(), allocation),
         Some("index" | "refresh") => (index_result, completed_index),
         Some("retrieve" | "artifact_retrieve") => (retrieval, completed_read),
+        Some("artifact_retrieve_many") => (batch, completed_batch),
         Some("describe_tools") => (tools.clone(), tools),
-        None => (json!({"anyOf":[crate::schemas::generated::<super::AppendResult>(),allocation,index_result,retrieval,tools]}),
-            json!({"anyOf":[crate::schemas::generated::<super::AppendResult>(),allocation,completed_index,completed_read,tools]})),
+        None => (json!({"anyOf":[crate::schemas::generated::<super::AppendResult>(),allocation,index_result,retrieval,batch,tools]}),
+            json!({"anyOf":[crate::schemas::generated::<super::AppendResult>(),allocation,completed_index,completed_read,completed_batch,tools]})),
         _ => panic!("response schema requires a declared operation"),
     };
     let mut partials = [normal, effects, overflow];

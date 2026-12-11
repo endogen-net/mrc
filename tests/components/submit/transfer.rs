@@ -209,21 +209,23 @@ fn exec_failure_is_submit_owned_and_has_no_stdout(){
  let record:Value=error_test::terminal(&output.stderr).unwrap();assert_eq!(record["component"],"mrc-submit");assert_eq!(record["code"],"endpoint_spawn_failed");assert_eq!(record["request_id"],"transfer-test");assert_eq!(record["facts"]["native"]["errno"],2);assert_eq!(record["facts"]["phase"],"exec");assert_eq!(record["trace_id"],TRACE);
 }
 #[test]
-fn profile_is_resolved_once_and_expected_revision_rejects_before_transfer(){
+fn profile_auth_and_runtime_are_revision_pinned_before_transfer(){
  let d=tempfile::tempdir().unwrap();let mut request=request(d.path());let mut runtime=request["input"]["runtime"]["definition"].clone();
  runtime["execution"]["response_url"]=json!("http://127.0.0.1:8089/v1/responses");
  let target=d.path().join("run.py");let script=std::fs::read_to_string(&target).unwrap();
  std::fs::write(&target,script.replace("assert r['config']['credentials']['type']=='auth'","assert r['config']['response_url']=='http://127.0.0.1:8089/v1/responses'\nassert r['config']['credentials']['type']=='auth'")).unwrap();
  std::fs::write(d.path().join("runtime.json"),runtime.to_string()).unwrap();
  let setup=d.path().join("setup.py");std::fs::write(&setup,r#"import json,sys,pathlib
-p=pathlib.Path(__file__).parent;r=json.loads(sys.stdin.readline());assert r['operation']=='profile_get'
+p=pathlib.Path(__file__).parent;r=json.loads(sys.stdin.readline());assert r['operation'] in ('profile_auth_get','profile_get')
 with (p/'reads').open('a') as f:f.write('read\n')
 runtime=json.loads((p/'runtime.json').read_text())
+if r['operation']=='profile_auth_get':
+ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='personal',revision='a'*64,endpoint=runtime['auth_endpoint'],directory='/test/auth'))));sys.exit(0)
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='personal',revision='a'*64,writable=True,document=runtime,runtime=runtime,metadata=dict(description='synthetic')))))
 "#).unwrap();
  request["input"]["runtime"]=json!({"type":"profile","directory":d.path(),"name":"personal","expected_revision":"b".repeat(64)});request["input"]["overrides"]=json!({"account":"synthetic-account"});request["config"]["setup_endpoint"]=endpoint(&setup);
  let rejected=spawn(&request).wait_with_output().unwrap();assert_eq!(rejected.status.code(),Some(1));assert!(rejected.stdout.is_empty());let error:Value=error_test::terminal(&rejected.stderr).unwrap();assert_eq!(error["code"],"conflict");
- request["input"]["runtime"]["expected_revision"]=json!("a".repeat(64));let accepted=spawn(&request).wait_with_output().unwrap();assert_eq!(accepted.status.code(),Some(7),"{}",String::from_utf8_lossy(&accepted.stderr));assert_eq!(std::fs::read_to_string(d.path().join("reads")).unwrap(),"read\nread\n");
+ request["input"]["runtime"]["expected_revision"]=json!("a".repeat(64));let accepted=spawn(&request).wait_with_output().unwrap();assert_eq!(accepted.status.code(),Some(7),"{}",String::from_utf8_lossy(&accepted.stderr));assert_eq!(std::fs::read_to_string(d.path().join("reads")).unwrap(),"read\nread\nread\n");
 }
 #[test]
 fn cancellation_during_preparation_reaps_the_owned_child(){
@@ -309,6 +311,8 @@ fn resolved_selection_emits_raw_provenance_and_effective_workdir_without_credent
    std::fs::write(&setup,format!(r#"import json,sys
 r=json.loads(sys.stdin.readline())
 runtime=json.loads({:?})
+if r['operation']=='profile_auth_get':
+ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='personal',revision='a'*64,endpoint=runtime['auth_endpoint'],directory='/test/auth'))));sys.exit(0)
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='personal',revision='a'*64,writable=True,document=runtime,runtime=runtime,metadata=dict(description='synthetic')))))
 "#,runtime.to_string())).unwrap();
    request["input"]["runtime"]=json!({"type":"profile","directory":d.path(),"name":"personal"});
@@ -387,7 +391,9 @@ fn runtime_tool_references_are_resolved_once_and_frozen_for_run(){
  let setup=d.path().join("setup.py");std::fs::write(&setup,r#"import json,sys,pathlib
 p=pathlib.Path(__file__).parent;r=json.loads(sys.stdin.readline());op=r['operation']
 with (p/'reads').open('a') as f:f.write(op+'\n')
-if op=='profile_get':
+if op=='profile_auth_get':
+ runtime=json.loads((p/'runtime.json').read_text());result=dict(name='shared',revision='a'*64,endpoint=runtime['auth_endpoint'],directory='/test/auth')
+elif op=='profile_get':
  runtime=json.loads((p/'runtime.json').read_text());result=dict(name='shared',revision='a'*64,writable=True,document=runtime,runtime=runtime,metadata=dict(description='shared infrastructure'))
 else:
  assert op=='tool_profile_get';assert r['input']['account'] is None
@@ -411,7 +417,7 @@ print(json.dumps(r['config']))
   assert_eq!(actual["tool_binaries"],json!([format!("/executor/{name}")]));assert_eq!(actual["tool_config"],json!({format!("/executor/{name}"):{"setting":name}}));
   assert_eq!(actual["turn_endpoint"],runtime["execution"]["turn_endpoint"]);
  }
- assert_eq!(std::fs::read_to_string(d.path().join("reads")).unwrap(),"profile_get\ntool_profile_get\nprofile_get\ntool_profile_get\n");
+ assert_eq!(std::fs::read_to_string(d.path().join("reads")).unwrap(),"profile_auth_get\nprofile_get\ntool_profile_get\nprofile_auth_get\nprofile_get\ntool_profile_get\n");
  runtime["tool_profiles"][0]["expected_revision"]=json!("c".repeat(64));
  std::fs::write(d.path().join("runtime.json"),runtime.to_string()).unwrap();
  let out=spawn(&request).wait_with_output().unwrap();assert!(!out.status.success());assert!(out.stdout.is_empty());assert_eq!(error_test::terminal(&out.stderr).unwrap()["code"],"conflict");
@@ -646,8 +652,10 @@ fn state_placement_rejects_unproven_callers_before_recovery_or_context() {
     std::fs::write(dir.path().join("runtime.json"),input["input"]["runtime"]["definition"].to_string()).unwrap();
     let setup=dir.path().join("setup.py");
     std::fs::write(&setup,r#"import json,pathlib,sys
-r=json.loads(sys.stdin.readline());assert r['operation']=='profile_get'
+r=json.loads(sys.stdin.readline());assert r['operation'] in ('profile_auth_get','profile_get')
 runtime=json.loads(pathlib.Path(__file__).with_name('runtime.json').read_text())
+if r['operation']=='profile_auth_get':
+ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='personal',revision='a'*64,endpoint=runtime['auth_endpoint'],directory='/test/auth'))));sys.exit(0)
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='personal',revision='a'*64,writable=True,document=runtime,runtime=runtime,metadata=dict(description='synthetic')))))
 "#).unwrap();
     input["input"]["runtime"]=json!({"type":"profile","directory":dir.path(),"name":"personal"});
@@ -844,8 +852,10 @@ fn goal_model_and_effort_use_override_then_goal_then_runtime() {
        std::fs::write(dir.path().join("runtime.json"),input["input"]["runtime"]["definition"].to_string()).unwrap();
        let setup=dir.path().join("setup.py");
        std::fs::write(&setup,r#"import json,sys,pathlib
-r=json.loads(sys.stdin.readline());assert r['operation']=='profile_get'
+r=json.loads(sys.stdin.readline());assert r['operation'] in ('profile_auth_get','profile_get')
 runtime=json.loads(pathlib.Path(__file__).with_name('runtime.json').read_text())
+if r['operation']=='profile_auth_get':
+ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='personal',revision='a'*64,endpoint=runtime['auth_endpoint'],directory='/test/auth'))));sys.exit(0)
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='default',revision='a'*64,writable=True,document=runtime,runtime=runtime,metadata=dict(description='synthetic')))))
 "#).unwrap();
        input["config"]["setup_endpoint"]=endpoint(&setup);

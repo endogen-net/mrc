@@ -193,3 +193,16 @@ Goal in a particular entry.
 `init-profiles` is an explicit convenience command using the selected environment.
 See [environment paths](../../docs/instance-paths.md) and the
 [migration guide](../../docs/environment-config-migration.md).
+
+
+### Account-independent destination Auth resolution
+
+`profile_auth_get` takes the same selection as `profile_get`, without requiring an
+account. It returns `name`, byte `revision`, Auth `endpoint`, and owner `directory`.
+Submit uses this binding before asking Auth for its default account, then pins
+`profile_get` to that revision. The built-in runtime's account-dependent execution
+construction remains separate. Custom runtime `auth_directory` may be a symbolic
+`auth.directory` resource reference. For compatibility, omission uses Setup's
+explicit environment Auth resource only for local Auth endpoints. SSH Auth must
+select its owner directory explicitly; local Run/Execute placement does not change
+where Auth owns its data. This operation never reads credentials.

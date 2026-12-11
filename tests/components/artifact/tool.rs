@@ -147,3 +147,103 @@ fn tool_and_storage_retrieve_the_same_nonutf8_path_bytes() {
     use base64::{Engine, engine::general_purpose::STANDARD};
     assert_eq!(STANDARD.decode(tool["result"]["data"].as_str().unwrap()).unwrap(), [255, 1]);
 }
+
+fn batch(items: Value) -> Value {
+    invoke(json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc",
+        "request_id":"batch","operation":"artifact_retrieve_many","input":{"items":items},"config":{}}))
+}
+fn fixture() -> (tempfile::TempDir, Value, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let a = invoke(json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc",
+        "operation":"allocate","input":{},"config":{"store_root":dir.path()}}));
+    let content = std::path::PathBuf::from(a["result"]["directory"].as_str().unwrap());
+    let args = json!({"store_root":dir.path(),"artifact_id":a["result"]["artifact_id"],"relative_path":"text","offset":0,"max_bytes":4096});
+    (dir,args,content)
+}
+#[test]
+fn batch_one_twelve_order_duplicates_and_exact_objects() {
+    let (_dir,args,content) = fixture();
+    let text = "Readable 界\n\"quote\"";
+    std::fs::write(content.join("text"),text).unwrap();
+    std::fs::write(content.join("protocol.stdout"),"{\"result\":{\"stdout\":\"not the sibling file\"}}\n").unwrap();
+    std::fs::write(content.join("stdout.bin"),"wrong object").unwrap();
+    let one = batch(json!([args]));
+    assert_eq!(one["request_id"],"batch");
+    assert_eq!(one["result"]["complete"],true);
+    assert_eq!(one["result"]["items"][0]["data"],text);
+    for i in 0..12 {std::fs::write(content.join(format!("range-{i}")),format!("value {i}")).unwrap();}
+    let order = [11,3,3,0,9,1,7,5,8,2,10,4];
+    let items:Vec<_> = order.iter().map(|i| {let mut r=args.clone();r["relative_path"]=json!(format!("range-{i}"));r}).collect();
+    let response = batch(json!(items));
+    let rows = response["result"]["items"].as_array().unwrap();
+    assert_eq!(rows.len(),12);
+    for (position,(row,i)) in rows.iter().zip(order).enumerate() {
+        assert_eq!(row["position"],position);assert_eq!(row["artifact_id"],args["artifact_id"]);
+        assert_eq!(row["offset"],0);assert_eq!(row["data"],format!("value {i}"));
+        assert_eq!(row["bytes_read"],format!("value {i}").len());
+        assert_eq!(row["encoding"],"utf8");assert_eq!(row["read_error"],Value::Null);
+        assert_eq!(row["eof"],true);assert_eq!(row["truncated"],false);
+    }
+    let mut exact = args;exact["relative_path"]=json!("protocol.stdout");
+    assert_eq!(batch(json!([exact]))["result"]["items"][0]["data"],std::fs::read_to_string(content.join("protocol.stdout")).unwrap());
+}
+#[test]
+fn batch_mixed_failures_empty_and_nonutf8_paths() {
+    use base64::{Engine,engine::general_purpose::STANDARD};
+    use std::os::unix::ffi::OsStrExt;
+    let (_dir,args,content) = fixture();
+    std::fs::write(content.join("text"),"").unwrap();
+    std::fs::write(content.join(std::ffi::OsStr::from_bytes(b"nonutf-\xff")),[0xff,0,1]).unwrap();
+    std::os::unix::fs::symlink("text",content.join("link")).unwrap();
+    std::fs::create_dir(content.join("directory")).unwrap();
+    let mut items=vec![args.clone()];
+    for path in [json!("missing"),json!("link"),json!("directory"),json!({"base64":STANDARD.encode(b"nonutf-\xff")})] {
+        let mut r=args.clone();r["relative_path"]=path;items.push(r);
+    }
+    let response=batch(json!(items));let r=&response["result"];
+    assert_eq!(r["complete"],false);assert_eq!(r["requested_items"],5);
+    assert_eq!(r["items"][0]["data"],"");assert_eq!(r["items"][0]["eof"],true);
+    for i in 1..4 {
+        assert!(r["items"][i]["read_error"]["code"].is_string());
+        assert_eq!(r["items"][i]["data"],Value::Null);assert_eq!(r["items"][i]["eof"],Value::Null);
+    }
+    assert_eq!(r["items"][4]["encoding"],"base64");
+    assert_eq!(STANDARD.decode(r["items"][4]["data"].as_str().unwrap()).unwrap(),[255,0,1]);
+}
+#[test]
+fn batch_split_character_binary_and_paging() {
+    use base64::{Engine,engine::general_purpose::STANDARD};
+    let (_dir,args,content)=fixture();std::fs::write(content.join("text"),"界x").unwrap();
+    let mut split=args.clone();split["max_bytes"]=json!(1);
+    let first=batch(json!([split]))["result"]["items"][0].clone();
+    assert_eq!(first["encoding"],"base64");assert_eq!(first["eof"],false);assert_eq!(first["truncated"],true);
+    let mut next=args.clone();next["offset"]=json!(first["offset"].as_u64().unwrap()+first["bytes_read"].as_u64().unwrap());
+    let last=batch(json!([next]))["result"]["items"][0].clone();
+    let mut bytes=STANDARD.decode(first["data"].as_str().unwrap()).unwrap();bytes.extend(STANDARD.decode(last["data"].as_str().unwrap()).unwrap());
+    assert_eq!(bytes,"界x".as_bytes());assert_eq!(last["eof"],true);
+    std::fs::write(content.join("text"),vec![0;4097]).unwrap();
+    let first=batch(json!([args.clone()]))["result"]["items"][0].clone();assert_eq!(first["bytes_read"],4096);
+    let mut next=args;next["offset"]=json!(4096);
+    let last=batch(json!([next]))["result"]["items"][0].clone();assert_eq!(last["bytes_read"],1);assert_eq!(last["eof"],true);
+}
+#[test]
+fn batch_complete_validation_and_bounds_precede_reads() {
+    let (_dir,args,content)=fixture();std::fs::write(content.join("text"),"unchanged").unwrap();
+    for items in [json!([]),json!(vec![args.clone();17]),json!({"not":"array"})] {assert_eq!(batch(items)["outcome"],"rejected");}
+    assert_eq!(batch(json!(vec![args.clone();16]))["result"]["items"].as_array().unwrap().len(),16);
+    for (field,value) in [("relative_path",json!("../outside")),("relative_path",json!({"base64":"Li4vYQ=="})),("max_bytes",json!(0)),("max_bytes",json!(4097)),("offset",json!(i64::MAX as u64+1)),("artifact_id",json!("bad")),("store_root",json!("relative"))] {
+        let mut bad=args.clone();bad[field]=value;
+        let rejected=batch(json!([args,bad]));assert_eq!(rejected["outcome"],"rejected");assert!(rejected.get("result").is_none());
+    }
+    assert_eq!(std::fs::read_to_string(content.join("text")).unwrap(),"unchanged");
+}
+#[test]
+fn cancelled_batch_is_an_operation_failure_not_empty_success() {
+    use mrc_artifact::protocol::{Invocation,InvocationOperation,Status,execute_many};
+    let (_dir,args,_)=fixture();
+    let r=json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc","operation":"artifact_retrieve_many","input":{"items":[args]},"config":{}});
+    let InvocationOperation::RetrievalMany(items)=Invocation::parse(&serde_json::to_vec(&r).unwrap()).unwrap().operation else {panic!()};
+    let outcome=execute_many(items,&std::sync::atomic::AtomicBool::new(true));
+    assert_eq!(outcome.status,Status::Cancelled);let r=outcome.result.unwrap();
+    assert_eq!(r["complete"],false);assert_eq!(r["requested_items"],1);assert_eq!(r["items"],json!([]));
+}

@@ -12,16 +12,32 @@ unless the immediate caller explicitly requests the retention handoff below.
 or explicit standalone work. Runtime selection is a Setup profile reference with
 optional expected revision, or a complete explicit snapshot. It also contains a
 prompt, explicit account/model/effort/summary overrides and optional Run-owned
-carry-forward. `config` selects Setup, nonsecret Auth-default lookup, Consolidate,
+carry-forward. `config` selects Setup, Consolidate,
 output mode and optional control mailbox. The common envelope supplies output targets.
 The [standalone contract-test fixture](../../tests/components/submit/fixtures/standalone.json)
 contains placeholder absolute paths and an account, not installation defaults.
 
-Each selected runtime/tool profile is read once through Setup. A stale captured revision rejects with
+Runtime preparation first calls Setup `profile_auth_get` to resolve the destination
+Auth endpoint and owner configuration without an account. It then selects the account
+and calls `profile_get`, requiring the same byte revision. Tool profiles are read
+once through Setup. A stale captured revision rejects with
 `conflict` before transfer. Model and reasoning effort are selected independently: explicit submission override,
 then Goal setting, then the selected runtime profile/snapshot value. The account is selected once:
 explicit override, Goal account, or Auth's saved nonsecret default. A standalone
 runtime snapshot can supply its account. Submit never acquires access credentials.
+
+The destination runtime's Auth binding governs both default-account lookup and Run
+credentials. Legacy submission `auth_endpoint`/`auth_directory` fields are accepted
+for compatibility but do not override it. Snapshots must carry their resolved Auth
+directory to look up a default account; explicit snapshot accounts need no lookup. Saved profiles can use `auth_directory: {"resource":"auth.directory"}`.
+For local Auth only, Setup can resolve an omitted directory from its explicit
+environment resources; an SSH Auth endpoint requires an explicit owner path.
+No caller-local directory is substituted for a remote Auth endpoint.
+
+Runtime, Queue and Flow submission tools inherit the same Setup environment
+context when their Setup endpoint matches and they have no explicit Setup config.
+This propagates destination-profile resolution, not the calling runtime's Auth
+account or credentials. Explicit other Setup bindings remain independent.
 
 For `run`, selected Context builds once using the fixed scope, Goal instructions, runtime instructions
 and prompt. Submit separates the returned current prompt exactly once, captures

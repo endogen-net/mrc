@@ -10,7 +10,7 @@ request['history']=request.pop('context')
 with open(sys.argv[1], 'a') as log: log.write(json.dumps(request)+'\n')
 results=[e for e in request['history'] if e['type']=='tool_result']
 recording=any(t['name']=='artifact_retrieve' for t in request['tools'])
-assert sorted(t['name'] for t in request['tools'])==(['artifact_retrieve','exec'] if recording else ['exec'])
+assert sorted(t['name'] for t in request['tools'])==(['artifact_retrieve','artifact_retrieve_many','exec'] if recording else ['exec'])
 expected=bytes(range(256))*8192
 for i,e in enumerate(results[:2]):
  assert e['id']=='large-'+str(i)
@@ -54,7 +54,7 @@ request=dict(version=1,include_evidence=True,credentials=dict(type='snapshot',ac
 if recording:
  directory.chmod(0o700)
  config=directory/'gate.json'; sock=directory/'gate.sock'
- config.write_text(json.dumps(dict(socket_path=str(sock),targets=dict(artifact=dict(command=artifact,args=['invoke'],cwd=None)),max_connections=8,max_timeout_seconds=120,exports=[])))
+ config.write_text(json.dumps(dict(socket_path=str(sock),targets=dict(artifact=dict(command=artifact,args=['invoke'],cwd=None)),max_connections=8,max_timeout_seconds=None,exports=[])))
  process=subprocess.Popen([gate,'serve','--config',str(config)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
  def cleanup():
   process.terminate(); process.communicate(timeout=10)
@@ -106,15 +106,17 @@ for i,e in enumerate(results[:2]):
  # Retrieve canonical full request/response through the actual Artifact binary,
  # not sibling internals or direct file reads, using the acknowledged references.
  response=json.loads(retrieve(reference['exchange']['stdout']))
- assert response['version']==1 and response['request_id']==e['id'] and 'status' not in response
+ source=json.loads(retrieve(reference['exchange']['request']))
+ assert response['version']==1 and response['request_id']==source['request_id'] and 'status' not in response
+ assert response['trace_id']==source['trace_id']=='12345678-1234-4234-8234-123456789abc'
+ assert str(__import__('uuid').UUID(source['request_id']))==source['request_id']
  full=response['result']; retained=full['stdout']['retained']
  assert retained['encoding']=='raw' and retained['complete'] is True
  assert retained['bytes_written']==len(expected) and retained['write_error'] is None
  assert retrieve(reference['exchange']['directory']+'/output/stdout.bin')==expected
  assert len(full['stdout']['excerpt']['data'])==87384
  assert full==e['output']['output']
- source=json.loads(retrieve(reference['exchange']['request']))
- assert source['request_id']==e['id'] and source['operation']=='exec'
+ assert source['operation']=='exec'
  continuation=next(x['continuation'] for x in outcome['result']['evidence']['history'] if x['type']=='continuation' and any(y.get('call_id')==e['id'] for y in x['continuation']['output']))
  assert source['input']==json.loads(continuation['output'][1]['arguments'])
  c,response=invoke(artifact,dict(trace_id='12345678-1234-4234-8234-123456789abc',protocol='mrc-component',version=1,operation='retrieve',input=dict(artifact_id=workspace['artifact_id'],relative_path='missing-evidence',offset=0,max_bytes=1024),config=dict(store_root=workspace['store_root'])))

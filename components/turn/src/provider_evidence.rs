@@ -28,10 +28,19 @@ fn moderation_metadata(event: &Value) -> bool {
         matches!(key.as_str(), "generation" | "prompt" | "tool_call" | "tool_response") && value.is_object())
 }
 
+/// Exact heartbeat envelope retained from the provider. Extensions are not
+/// assumed harmless: output-bearing or unfamiliar shapes still block replay.
+fn keepalive(event: &Value) -> bool {
+    event.as_object().is_some_and(|envelope| envelope.len() == 2)
+        && event["type"] == "keepalive"
+        && event["sequence_number"].is_u64()
+}
+
 pub(super) enum EventClass {
     Rejection,
     EmptyLifecycle,
     Metadata,
+    Keepalive,
     ReplayBarrier(&'static str),
 }
 
@@ -39,6 +48,7 @@ pub(super) fn classify(event: &Value) -> EventClass {
     if event["type"] == "error" { EventClass::Rejection }
     else if lifecycle(event) { EventClass::EmptyLifecycle }
     else if moderation_metadata(event) { EventClass::Metadata }
+    else if keepalive(event) { EventClass::Keepalive }
     else { EventClass::ReplayBarrier(blocker(event)) }
 }
 
@@ -94,6 +104,7 @@ pub(super) struct AttemptEvidence {
     events: u64,
     empty_lifecycle_events: u64,
     metadata_events: u64,
+    keepalive_events: u64,
     last_lifecycle: Option<Value>,
     first_blocker: Option<Value>,
     pub response_bytes: u64,
@@ -115,6 +126,7 @@ impl AttemptEvidence {
                     "status":event["response"]["status"],"output":event["response"]["output"]}));
             }
             EventClass::Metadata => self.metadata_events = self.metadata_events.saturating_add(1),
+            EventClass::Keepalive => self.keepalive_events = self.keepalive_events.saturating_add(1),
             EventClass::ReplayBarrier(reason) if self.first_blocker.is_none() => {
                 self.first_blocker = Some(json!({"ordinal":self.events,"reason":reason,"event":blocking_event_fact(event)}));
             }
@@ -127,6 +139,7 @@ impl AttemptEvidence {
             "elapsed_ms":self.started.map(|start|start.elapsed().as_millis().to_string()),
             "events_observed":self.events,"empty_lifecycle_events":self.empty_lifecycle_events,
             "non_consequential_metadata_events":self.metadata_events,
+            "keepalive_events":self.keepalive_events,
             "last_empty_lifecycle":self.last_lifecycle,"first_retry_blocking_event":self.first_blocker,
             "decoder":self.stream.progress(),
             "coverage":{"stream":"counts, last empty lifecycle and first blocking event; metadata and unknown events separately reported; not a full transcript",

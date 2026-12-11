@@ -17,7 +17,7 @@ pub struct Input {
     pub store_root:String,pub artifact_id:String,pub relative_path:super::artifact::PathValue,
     #[serde(default)] pub offset:u64,#[serde(default="default_max")] pub max_bytes:u64,
 }
-pub enum Operation {Describe,Retrieve(Input,Config)}
+pub enum Operation {Describe,Retrieve(Input,Config),RetrieveMany(super::artifact::RetrievalMany,Config)}
 pub struct Request {pub trace_id:crate::TraceId,pub operation:Operation,pub request_id:Option<String>,pub output_targets:Vec<crate::output::Target>,pub result_delivery:crate::output::ResultDelivery}
 impl Request {
     pub fn parse(value:Value)->Result<Self,crate::validation::Invalid> {
@@ -25,10 +25,11 @@ impl Request {
         let e:crate::tools::Request=serde_json::from_value(value).map_err(|_|Invalid("invalid Artifact tool request"))?;e.validate()?;
         let operation=match e.operation.as_str() {
             "describe_tools" if e.input==json!({})&&e.config==json!({})=>Operation::Describe,
-            "artifact_retrieve"=>{
-                super::artifact::parse(json!({"protocol":"mrc-component","version":1,"trace_id":e.trace_id,"operation":"artifact_retrieve","input":e.input,"config":{}}))?;
+            "artifact_retrieve"|"artifact_retrieve_many"=>{
+                super::artifact::parse(json!({"protocol":"mrc-component","version":1,"trace_id":e.trace_id,"operation":e.operation,"input":e.input,"config":{}}))?;
                 let cfg:Config=serde_json::from_value(e.config).map_err(|_|Invalid("invalid Artifact tool configuration"))?;cfg.runtime_gate.validate()?;
-                Operation::Retrieve(serde_json::from_value(e.input).map_err(|_|Invalid("invalid Artifact retrieval input"))?,cfg)
+                if e.operation=="artifact_retrieve" {Operation::Retrieve(serde_json::from_value(e.input).map_err(|_|Invalid("invalid Artifact retrieval input"))?,cfg)}
+                else {Operation::RetrieveMany(serde_json::from_value(e.input).map_err(|_|Invalid("invalid Artifact batch retrieval input"))?,cfg)}
             },
             _=>return Err(Invalid("unknown Artifact tool operation")),
         };
@@ -38,7 +39,8 @@ impl Request {
 impl Operation {
     pub fn schema_definitions()->Vec<(&'static str,Value,Value,&'static str)> {
         vec![("describe_tools",json!({"type":"object","additionalProperties":false}),json!({"type":"object","additionalProperties":false}),"Describe the read-only Artifact tool."),
-            ("artifact_retrieve",super::artifact::retrieval_arguments(true).schema(),crate::schemas::generated::<Config>(),"Read retained artifact bytes through Runtime Gate. Store paths belong to the Artifact host; returns bounded base64 bytes and explicit completeness/read errors.")]
+            ("artifact_retrieve",super::artifact::retrieval_arguments(true).schema(),crate::schemas::generated::<Config>(),"Read retained artifact bytes through Runtime Gate. Store paths belong to the Artifact host; returns bounded base64 bytes and explicit completeness/read errors."),
+            ("artifact_retrieve_many",super::artifact::retrieval_many_arguments().schema(),crate::schemas::generated::<Config>(),super::artifact::BATCH_TOOL_DESCRIPTION)]
     }
 }
 pub fn response_schema()->Value {super::artifact::response_schema(None)}

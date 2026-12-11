@@ -104,6 +104,7 @@ fn run() -> i32 {
     let (name, observed) = match &invocation.operation {
         InvocationOperation::DescribeTools => ("describe_tools", None),
         InvocationOperation::RetrievalTool(_) => ("artifact_retrieve", Some(observation::Operation::Retrieve)),
+        InvocationOperation::RetrievalMany(_) => ("artifact_retrieve_many", Some(observation::Operation::RetrieveMany)),
         InvocationOperation::Storage(request) => match request.operation {
             protocol::Operation::Append {..} => ("append", Some(observation::Operation::Append)),
             protocol::Operation::Allocate {} => ("allocate", Some(observation::Operation::Allocate)),
@@ -115,7 +116,8 @@ fn run() -> i32 {
     if let Some(operation) = observed { observer.started(operation); }
     let mut outcome = match invocation.operation {
         InvocationOperation::DescribeTools => if cancelled() { protocol::Outcome::error(Error::new("cancelled", "Cancelled")) }
-            else { protocol::Outcome::completed(json!({"tools":[tool::describe()]})) },
+            else { protocol::Outcome::completed(json!({"tools":[tool::describe(),tool::describe_many()]})) },
+        InvocationOperation::RetrievalMany(requests) => protocol::execute_many(requests, &STOP),
         InvocationOperation::RetrievalTool(request) | InvocationOperation::Storage(request) =>
             protocol::execute(request, &STOP).unwrap_or_else(protocol::Outcome::error),
     };

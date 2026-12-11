@@ -26,7 +26,7 @@ pub fn definitions(component: &str) -> Vec<Value> {
     let use_case = if goal {
         "Leave a finding for later Runs on this Goal. Give it a searchable title and a one- or two-sentence summary. Put deeper evidence or Artifact references in the optional body. Use for self-initiated handoffs."
     } else {
-        "Keep a working value, finding, or open question that you expect to use again in this Run. This is especially useful when you would otherwise need to reconstruct it from several tool results. The current entry appears in each subsequent Turn."
+        "Keep a finding, working value, or open question you expect to need again in this Run. The current note stays visible on later Turns even after the supporting tool results leave the window. A short conclusion with the decisive values or evidence references can save repeating an investigation. Revise it when new evidence changes it."
     };
     let mut fields = json!({"title":title,"body":body});
     let required = if goal { fields["summary"]=summary; vec!["title","summary"] } else {vec!["title","body"]};

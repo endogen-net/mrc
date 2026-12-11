@@ -60,11 +60,11 @@ impl Validate for ClientConfig {
         if let Some(id) = &self.current_session_id { super::state::identifier(id)?; }
         for e in [
             &self.submission.setup_endpoint,
-            &self.submission.auth_endpoint,
             &self.submission.consolidate_endpoint,
         ] {
             invocation::endpoint(e)?;
         }
+        if let Some(e)=&self.submission.auth_endpoint {invocation::endpoint(e)?;}
         // Per-activity Mailbox bindings are composed by Host at dispatch.
         if let Some(path) = &self.submission.output_broker {
             super::runtime_gate::socket(path)?;
