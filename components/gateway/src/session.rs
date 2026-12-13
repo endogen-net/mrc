@@ -110,7 +110,7 @@ pub enum Operation {
 }
 fn recoverable_call(route: &str, frame: &Value) -> bool {
     route == "invoke" && matches!(frame["request"]["operation"].as_str(),
-        Some("runtime_submit_goal" | "runtime_consolidate_goal"))
+        Some("runtime_submit_goal"))
 }
 
 pub async fn emit(events: &Events, value: Value) -> Result<(), Error> {

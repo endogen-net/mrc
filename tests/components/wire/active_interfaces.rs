@@ -2,7 +2,6 @@ use mrc_wire_artifact::artifact;
 use mrc_wire_context::context;
 use mrc_wire_knowledge::policy;
 use mrc_wire_session::{state, run};
-use mrc_wire_knowledge::understanding;
 use mrc_wire_shell::tool_exec;
 use mrc_discovery_protocol::validation::Validate;
 use serde_json::{json,Value};
@@ -20,10 +19,6 @@ fn storage_owners_and_callers_reject_the_same_invalid_requests() {
  assert!(state::Request::parse(envelope("interaction_record",json!({"input":null,"execution":null}))).is_ok());
  assert!(state::Request::parse(envelope("interaction_record",json!({"input":null}))).is_err());
  assert!(state::Request::parse(envelope("history_read",json!({"scope_id":"scope","after_ordinal":3,"through_ordinal":2,"limit":100}))).is_err());
- let mut v=envelope("current",json!({"scope_id":"scope","understanding_type":"consolidation"}));
- assert!(understanding::Request::parse(v.clone()).is_ok());v["error_socket"]=Value::Null;
- assert!(understanding::Request::parse(v).is_err());
- assert!(understanding::Request::parse(envelope("publish",json!({"scope_id":"scope","understanding_type":"consolidation","expected_revision":0,"content":"opaque text","coverage":{"through_ordinal":1}}))).is_err());
 }
 #[test]
 fn historical_evidence_is_preserved_without_current_conversation_interpretation() {
@@ -49,7 +44,7 @@ fn tool_shape_validation_does_not_probe_working_directory() {
 #[test]
 fn context_shared_defaults_do_not_assemble_or_access_sources() {
  let source=json!({"endpoint":{"command":"chosen","args":["invoke"]},"config":{"database_path":"/not-present"}});
- let value=json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"build","input":{"scope_id":"scope","prompt":"hello","policies":[]},"config":{"state":source,"policy":source,"understanding":source,"replay_format":"openai_responses_v1","budget_bytes":4096}});
+ let value=json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"build","input":{"scope_id":"scope","prompt":"hello","policies":[]},"config":{"state":source,"policy":source,"replay_format":"openai_responses_v1","budget_bytes":4096}});
  let parsed=context::parse(value.clone()).unwrap().into_inner();assert_eq!(parsed.config.history_page_size,100);assert_eq!(parsed.input.prompt,"hello");
  let mut bad=value;bad["input"]["policies"]=json!([{"document_id":"doc","revision":0}]);assert!(context::parse(bad).is_err());
 }

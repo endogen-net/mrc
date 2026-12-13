@@ -24,6 +24,12 @@ pub struct Recording {
     output_targets:Vec<protocol::output::Target>,
     pub status:Option<Status>,
     history_count:usize,
+    steering_after:Option<usize>,
+    pub workdir:Option<String>,
+    reported:std::collections::BTreeSet<String>,
+    // These are indices in the append-only live history. A pending recall
+    // must not delay persistence of unrelated tool results or steering.
+    pending_recalls:Vec<usize>,
     model_count:usize,
     execution_count:usize,
     artifacts:Value,
@@ -34,7 +40,7 @@ pub struct Recording {
 impl Recording {
     pub fn new(config:Option<Config>, supplied_history_count:usize, trace_id: ::protocol::correlation::TraceId, output_targets:Vec<protocol::output::Target>) -> Self {
         let status=config.as_ref().map(|_|Status {interaction_id:None,conversation_count:0,evidence_count:0,settlement_confirmed:false,failed:false,unrecorded_conversation_count:0,unrecorded_evidence_count:0,failure_stage:None});
-        Self { trace_id,output_targets,config,status,history_count:supplied_history_count,model_count:0,execution_count:0,artifacts:json!([]),sequence:0,write_uncertain:false }
+        Self { trace_id,output_targets,config,status,pending_recalls:Vec::new(),history_count:supplied_history_count,steering_after:None,workdir:None,reported:Default::default(),model_count:0,execution_count:0,artifacts:json!([]),sequence:0,write_uncertain:false }
     }
     fn scope_id(&self)->Option<&str> {
         match &self.config.as_ref().expect("selected recording").scope { Scope::Scoped {scope_id,..}=>Some(scope_id),Scope::Standalone=>None }
@@ -141,7 +147,7 @@ impl Recording {
         }
         result
     }
-    pub async fn settle(&mut self,run_id:&str,summary:&core::Outcome,note:Option<&str>)->Result<(),Failure> {
+    pub async fn settle(&mut self,run_id:&str,summary:&core::Outcome,note:Option<&str>,refusal:bool)->Result<(),Failure> {
         if self.config.is_none() {return Ok(());}
         let status=self.status.as_ref().unwrap();
         // Never guess an admission ID or retry an unacknowledged write.
@@ -149,6 +155,11 @@ impl Recording {
         let outcome=if summary.effects_uncertain {"unknown"}else if status.failed {"failed"}else {match summary.status {"final"=>"completed","cancelled"=>"cancelled","limit"=>"limit",_=>"failed"}};
         let response = ::mrc_wire_session::run::RecordedResponse {
             run_id: run_id.into(), summary: serde_json::from_value(serde_json::to_value(summary).map_err(|_|Failure::new("recording_encode_failed"))?).map_err(|_|Failure::new("recording_encode_failed"))?,
+            facts:Some(mrc_wire_session::run::RecordingFacts {
+                trace_id:self.trace_id, workdir:self.workdir.clone(), incomplete:status.failed,
+                reported_file_paths:(!self.reported.is_empty()).then_some(self.reported.len()),
+            }),
+            refusal: refusal.then_some(true),
             output_delivery: "not_attempted".into(),
         };
         ::protocol::validation::Validate::validate(&response).map_err(|_|Failure::new("recording_encode_failed"))?;
@@ -187,14 +198,23 @@ fn validate_result(result:&Value,expected:&Value)->Result<(),Value> {
     if mismatches.is_empty(){Ok(())}else{Err(json!({"mismatches":mismatches}))}
 }
 impl Recorder<Value> for Recording {
+    fn steering(&mut self,completed:usize) { self.steering_after=Some(completed); }
     async fn checkpoint(&mut self,history:&[Entry<Value>],model:&[Value],execution:&[Value],artifacts:&[TurnArtifact])->Result<(),Failure> {
         if self.config.is_none() {return Ok(());}
         let mut conversation=vec![];
-        for entry in &history[self.history_count..] {
-            match entry {
-                Entry::Message(message)=>conversation.push(json!({"kind":"message","role":message.role,"content":message.content})),
+        let mut pending = Vec::new();
+        let steering=self.steering_after.take();
+        for index in self.pending_recalls.iter().copied().chain(self.history_count..history.len()) {
+            match &history[index] {
+                Entry::PendingRecall {..} => pending.push(index),
+                Entry::Message(message)=>{
+                    let mut row=json!({"kind":"message","role":message.role,"content":message.content});
+                    if let Some(n)=steering {row["steering_after_calls"]=json!(n);}
+                    conversation.push(row);
+                },
                 Entry::ToolResult {id,output}=>{
-                    if !id.is_empty()&&!id.contains('\0') {conversation.push(json!({"kind":"tool_result","call_id":id,"result":output}));}
+                    if !id.is_empty()&&!id.contains('\0') {let at=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d|d.as_millis() as u64);
+                        conversation.push(json!({"kind":"tool_result","call_id":id,"result":output,"recorded_at_ms":at}));}
                 },
                 Entry::Turn(data)=>{
                     // Retain the readable projection. Only the live Run needs the native ciphertext.
@@ -208,8 +228,18 @@ impl Recorder<Value> for Recording {
         evidence.extend(execution[self.execution_count..].iter().map(|data|json!({"source":"execute","data":retained_execution(data)})));
         let artifact_value=serde_json::to_value(artifacts).expect("artifact projection");
         evidence.extend(artifact_changes(&self.artifacts,&artifact_value).into_iter().map(|data|json!({"source":"artifact","data":data})));
-        if conversation.is_empty()&&evidence.is_empty() {return Ok(());}
-        self.append(conversation,evidence,None).await?;
+        if !conversation.is_empty() || !evidence.is_empty() {
+            self.append(conversation,evidence,None).await?;
+            // Count only producer-confirmed paths in acknowledged receipts.
+            for product in &execution[self.execution_count..] {
+                for call in product.pointer("/product/result/batch/results").and_then(Value::as_array).into_iter().flatten() {
+                    if let Some(name)=call["name"].as_str() {
+                        mrc_file_review::collect_paths(name,&call["delivery"]["output"],&mut self.reported);
+                    }
+                }
+            }
+        }
+        self.pending_recalls=pending;
         self.history_count=history.len();self.model_count=model.len();self.execution_count=execution.len();self.artifacts=artifact_value;
         Ok(())
     }

@@ -41,7 +41,7 @@ pub struct Discovery {
 /// Public responsibility, independent of the selected executable's identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum ComponentRole { Submit, Consolidate, Setup, Auth, Run, Turn, Execute, Tool, Adapter, Artifact, Context, State, Policy, Understanding, Goal, Queue, Flow }
+pub enum ComponentRole { Submit, Setup, Auth, Run, Turn, Execute, Tool, Adapter, Artifact, Context, State, Policy, Goal, Queue }
 
 #[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]

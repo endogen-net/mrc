@@ -56,7 +56,7 @@ def run(bins):
         host=d/'host.sock';gate=d/'gate.sock';cron=d/'cron.sock'
         ep=dict(command='/bin/false',args=['invoke'])
         runtime=dict(host_socket_path=str(host),broker_socket_path=str(d/'unused-broker.sock'),submit_endpoint=ep,
-            submission=dict(setup_endpoint=ep,auth_endpoint=ep,consolidate_endpoint=ep),runtime_directory=str(d),
+            submission=dict(setup_endpoint=ep,auth_endpoint=ep),runtime_directory=str(d),
             actor_id='cron-original-model',timeout_seconds=1)
         config=dict(socket_path=str(cron),database_path=str(d/'cron.sqlite'),runtime=runtime)
         configfile=d/'cron.json';configfile.write_text(json.dumps(config))

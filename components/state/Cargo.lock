@@ -274,6 +274,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mrc-file-review"
+version = "0.1.0"
+dependencies = [
+ "mrc-wire-files",
+ "serde_json",
+]
+
+[[package]]
 name = "mrc-output"
 version = "0.1.0"
 dependencies = [
@@ -305,6 +313,7 @@ dependencies = [
  "libc",
  "mrc-discovery-protocol",
  "mrc-entry-config",
+ "mrc-file-review",
  "mrc-output",
  "mrc-reporting",
  "mrc-wire-host",
@@ -337,6 +346,16 @@ version = "0.1.0"
 dependencies = [
  "mrc-discovery-protocol",
  "mrc-wire-knowledge",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mrc-wire-files"
+version = "0.1.0"
+dependencies = [
+ "mrc-discovery-protocol",
  "schemars",
  "serde",
  "serde_json",
@@ -392,7 +411,6 @@ dependencies = [
  "mrc-wire-artifact",
  "mrc-wire-context",
  "mrc-wire-host",
- "mrc-wire-knowledge",
  "mrc-wire-provider",
  "mrc-wire-scratch",
  "schemars",

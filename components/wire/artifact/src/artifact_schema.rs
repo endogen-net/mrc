@@ -7,6 +7,9 @@ const OPS:[&str;8]=["append","allocate","index","refresh","retrieve","artifact_r
 // Output definitions live beside the request definitions. They describe owned
 // wire payloads, including partial effects; they do not validate Core again.
 pub fn response_schema(operation: Option<&str>) -> Value {
+    schema_for(operation, false)
+}
+pub(crate) fn schema_for(operation: Option<&str>, model: bool) -> Value {
     let error = json!({"type":"object","additionalProperties":false,"required":["code","message"],
         "properties":{"code":crate::schemas::generated::<crate::error_code::ErrorCode>(),
             "message":{"type":"string"}}});
@@ -14,6 +17,9 @@ pub fn response_schema(operation: Option<&str>) -> Value {
     let allocation = crate::schemas::generated::<Allocation>();
     let index_result = crate::schemas::generated::<IndexResult>();
     let mut retrieval = crate::schemas::generated::<RetrievalResult>();
+    if model {
+        retrieval["properties"]["encoding"] = json!({"enum":["base64","utf8"]});
+    }
     retrieval["properties"]["bytes_read"]["maximum"] = json!(if operation == Some("artifact_retrieve") { TOOL_MAX_READ_BYTES } else { MAX_READ_BYTES });
     let description = json!({"type":"object","additionalProperties":false,"required":["version","name","description","parameters"],
         "properties":{"version":{"const":1},"name":{"const":"artifact_retrieve"},"description":{"const":TOOL_DESCRIPTION},

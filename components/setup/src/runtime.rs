@@ -51,8 +51,12 @@ pub(crate) fn builtin_with(account:&str,cwd:&Path,auth:&Path,resolve:impl Fn(&st
   "auth_endpoint":{"command":auth,"args":["invoke"]},"account":account,"run_endpoint":endpoint("mrc-run")?,"launch_cwd":cwd,"context":context,
   "execution":{"settings":{"model":"gpt-6.1-sol","instructions":"","reasoning_effort":"low","reasoning_summary":"detailed","reasoning_context":"current_turn"},
    "turn_endpoint":endpoint("mrc-turn")?,"execute_endpoint":endpoint("mrc-execute")?,"runtime":{"gate_sockets":{}},
-   "provider_continuation_window":mrc_wire_session::run::DEFAULT_CONTINUATION_WINDOW,
-   "provider_continuation_bytes":mrc_wire_session::run::DEFAULT_CONTINUATION_BYTES,
+   "tool_call_bytes": 65536,
+   "tool_interaction_window": 128,
+   "tool_result_bytes": 98304,
+    "assistant_message_window": 32,
+    "reasoning_summary_window": 32,
+    "encrypted_reasoning_window": 32,
    "request_timeout_seconds":0,"tool_timeout_seconds":0}
  })).map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?;
  runtime.validate().map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?;Ok(runtime)

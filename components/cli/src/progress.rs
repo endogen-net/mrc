@@ -5,8 +5,6 @@ mod sizes;
 mod settlement;
 mod tools;
 mod shell_output;
-mod flow;
-pub use flow::flow_progress;
 pub use fields::Fields;
 pub use settlement::settlement;
 pub use sizes::{SectionSize, Sizes};
@@ -35,16 +33,6 @@ pub fn diagnostic_component(record: &Record) -> String {
         Some(number) => format!("{} {number}", record.component),
         None => record.component.clone(),
     }
-}
-
-pub fn consolidation(revision: i64, through: i64) -> Fields {
-    Fields::from("Published consolidation")
-        .separator(" · ")
-        .description("revision ")
-        .value(revision)
-        .separator(" · ")
-        .description("history through interaction ")
-        .value(through)
 }
 
 /// Concise socket-error hint, not a trace/evidence dump. Detailed records stay
@@ -84,13 +72,11 @@ pub struct Progress {
     started: bool,
     prompt_shown: bool,
     // Run-scoped observations, reset with the existing Progress lifecycle.
-    request_settings: Option<(String, Option<String>, Option<String>)>,
     tool_catalog: Option<(u64, Option<u64>)>,
     usage_requests: std::collections::HashSet<String>,
 }
 #[derive(Debug, PartialEq)]
 pub enum Entry {
-    Flow {marker:String,purpose:presentation::model::Purpose,details:Fields},
     ProviderWait(String),
     Status(Fields),
     Confirmation(Fields),
@@ -148,25 +134,6 @@ impl Progress {
                         .value(limit);
                 }
                 line
-            }
-            ("mrc-consolidate", Kind::Data, "consolidation.synthesis") => {
-                let (Some(revision),Some(through),Some(invocations),Some(tools)) = (
-                    value["expected_revision"].as_i64(),value["coverage"]["through_ordinal"].as_u64(),
-                    value["max_model_invocations"].as_u64(),value["max_tool_calls"].as_u64()
-                ) else {return vec![];};
-                Fields::from("Synthesis from revision ").value(revision)
-                    .separator(" · ").description("history through interaction ").value(through)
-                    .separator(" · ").value(invocations).description(" model invocation limit")
-                    .separator(" · ").value(tools).description(" tool calls allowed")
-            }
-            ("mrc-consolidate", Kind::Data, "consolidation.publication") => {
-                let (Some(revision),Some(through),Some(bytes)) = (
-                    value["expected_revision"].as_i64(),value["through_ordinal"].as_u64(),
-                    value["content_bytes"].as_u64()
-                ) else {return vec![];};
-                Fields::from("Guarded publication ").bytes(bytes)
-                    .separator(" · ").description("expected revision ").value(revision)
-                    .separator(" · ").description("history through interaction ").value(through)
             }
             ("mrc-context", Kind::Data, "context.prepared") => return input::context(value),
             ("mrc-run", Kind::Lifecycle, "interaction.admitted") => {
@@ -278,25 +245,30 @@ impl Progress {
                 let Ok(dispatch) = serde_json::from_value::<turn::Dispatch>(value.clone()) else {
                     return vec![];
                 };
-                let settings = (
-                    dispatch.model.clone(),
-                    dispatch.reasoning_effort.clone(),
-                    dispatch.output_format.clone(),
-                );
-                let changed = self.request_settings.as_ref() != Some(&settings);
-                self.request_settings = Some(settings);
-                let mut sizes = if let Some(parts) = &dispatch.body_parts {
-                    if parts.initial_bytes.checked_add(parts.run_bytes)
-                        .and_then(|n| n.checked_add(parts.settings_framing_bytes)) != Some(dispatch.request_bytes) {
+                let mut sizes = if let Some(turn::RequestBodyParts::Fields { fields, object_syntax_bytes }) = &dispatch.body_parts {
+                    // Preserve Turn's field measurements. Group only for display and
+                    // include future settings without maintaining an option list.
+                    if fields.values().try_fold(*object_syntax_bytes, |n, v| n.checked_add(*v))
+                        != Some(dispatch.request_bytes) { return vec![]; }
+                    let mut remaining = dispatch.request_bytes;
+                    let mut rows = Vec::new();
+                    for (key, label) in [("instructions", "request.instructions"),
+                                         ("input", "request.input"), ("tools", "request.tools")] {
+                        if let Some(&n) = fields.get(key) {
+                            rows.push((label, n as i128));
+                            remaining -= n;
+                        }
+                    }
+                    rows.push(("Request settings and framing", remaining as i128));
+                    Sizes::breakdown("Request body", dispatch.request_bytes as u64, rows)
+                } else if let Some(turn::RequestBodyParts::Legacy{initial_bytes,run_bytes,settings_framing_bytes,..}) = &dispatch.body_parts {
+                    if initial_bytes.checked_add(*run_bytes)
+                        .and_then(|n| n.checked_add(*settings_framing_bytes)) != Some(dispatch.request_bytes) {
                         return vec![];
                     }
-                    let prepared = parts.prepared_run_bytes.unwrap_or(parts.run_bytes);
-                    let mut rows = vec![("Initial",parts.initial_bytes as i128),
-                        ("Run",prepared as i128)];
-                    if parts.prepared_run_bytes.is_some() {
-                        rows.push(("Provider conversion", parts.run_bytes as i128 - prepared as i128));
-                    }
-                    rows.push(("Settings/framing",parts.settings_framing_bytes as i128));
+                    let mut rows = vec![("Initial",*initial_bytes as i128),
+                        ("Run",*run_bytes as i128)];
+                    rows.push(("Settings/framing",*settings_framing_bytes as i128));
                     Sizes::breakdown("Request body",dispatch.request_bytes as u64,rows)
                 } else {
                     let mut sizes = Sizes::breakdown("Request body",dispatch.request_bytes as u64,
@@ -304,9 +276,7 @@ impl Progress {
                     sizes.stat("+ Breakdown",Fields::default().metadata("unavailable"));
                     sizes
                 };
-                if changed {
-                    sizes.stat("Format",Fields::default().value(dispatch.output_format.as_deref().unwrap_or("provider default")));
-                }
+                sizes.stat("Format", Fields::default().value(dispatch.output_format.as_deref().unwrap_or("provider default")));
                 if dispatch.attempt > 1 {
                     sizes.stat("+ Retry attempt",Fields::default().value(dispatch.attempt));
                 }
@@ -437,6 +407,37 @@ mod tests {
         assert_eq!(fallback.matches("provider_failed").count(), 1);
     }
     #[test]
+    fn native_turn_groups_only_settings_and_outer_syntax_on_every_dispatch() {
+        let mut p = Progress::default();
+        let mut value = json!({
+            "invocation":5,"attempt":1,"model":"fixture","output_format":"json_schema",
+            "reasoning_effort":"low","request_bytes":700,
+            "body_parts":{"fields":{
+                "input":240,"tools":200,"instructions":100,"model":9,"text":40,
+                "include":10,"stream":4,"store":5,"parallel_tool_calls":4,
+                "reasoning":20,"future_option":8
+            },"object_syntax_bytes":60}
+        });
+        let dispatch = |v:&Value| record("mrc-turn", Kind::Data, "provider.dispatch", v.clone());
+        for _ in 0..2 {
+            let [Entry::Sizes(sizes)] = &p.record(&dispatch(&value))[..] else { panic!("dispatch") };
+            assert_eq!(sizes.lines(), [
+                "Request body 700 B", "request.instructions 100 B", "request.input 240 B",
+                "request.tools 200 B", "Request settings and framing 160 B",
+                "Format json_schema", "fixture · reasoning low",
+            ]);
+        }
+        value["body_parts"]["fields"].as_object_mut().unwrap().remove("tools");
+        value["request_bytes"] = json!(500);
+        value["attempt"] = json!(2);
+        let [Entry::Sizes(sizes)] = &p.record(&dispatch(&value))[..] else { panic!("retry") };
+        let text = sizes.fields().plain();
+        assert!(!text.contains("request.tools"));
+        assert!(text.contains("Request settings and framing 160 B\nFormat json_schema\n+ Retry attempt 2"));
+        value["request_bytes"] = json!(499);
+        assert!(p.record(&dispatch(&value)).is_empty());
+    }
+    #[test]
     fn final_request_accounting_and_labels_use_explicit_invocation() {
         let r = record("mrc-turn", Kind::Data, "provider.dispatch", json!({
             "invocation":44,"attempt":1,"model":"fixture","request_bytes":1536,
@@ -525,7 +526,6 @@ mod tests {
             "mrc-goal",
             "mrc-setup",
             "mrc-policy",
-            "mrc-understanding",
             "mrc-state",
             "mrc-artifact",
             "mrc-auth",
@@ -575,7 +575,7 @@ mod tests {
         let [Entry::Sizes(next)] = &p.record(&repeated)[..] else {
             panic!("next request")
         };
-        assert_eq!(next.fields().plain(), "Request body 1.0 KiB\nUnattributed 1.0 KiB\n+ Breakdown unavailable\nmodel-a · reasoning medium");
+        assert_eq!(next.fields().plain(), "Request body 1.0 KiB\nUnattributed 1.0 KiB\n+ Breakdown unavailable\nFormat json_schema\nmodel-a · reasoning medium");
         p.record(&record("mrc-run",Kind::Data,"run.control.applied",json!({"submission_id":"00000000-0000-4000-8000-000000000001","invocation":2,"change":{"type":"reasoning_effort","previous":"medium","effort":"high"}})));
         let mut changed = r.clone();
         changed.values.get_mut("").unwrap()["reasoning_effort"] = json!("high");
@@ -828,7 +828,7 @@ mod tests {
     #[test]
     fn context_measurements_are_bytes_with_history_boundaries() {
         let mut p = Progress::default();
-        let entries=p.record(&record("mrc-context",Kind::Data,"context.prepared",json!({"unit":"serialized_utf8_bytes","total_bytes":123,"budget_bytes":456,"history":{"after_ordinal":5,"through_ordinal":8,"excluded_interactions":2},"consolidation":{"items":1}})));
+        let entries=p.record(&record("mrc-context",Kind::Data,"context.prepared",json!({"unit":"serialized_utf8_bytes","total_bytes":123,"budget_bytes":456,"history":{"after_ordinal":5,"through_ordinal":8,"excluded_interactions":2}})));
         let [Entry::Status(line)] = &entries[..] else {
             panic!("history coverage without the initial-context total")
         };

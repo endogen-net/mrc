@@ -123,7 +123,7 @@ fn invalid_client_routes_cannot_silently_turn_into_execution_defaults() {
 fn state_describes_all_public_operations_without_a_ui_allowlist() {
     let contract=contract(state::request_schema());
     let commands=contract.commands().unwrap();
-    assert_eq!(commands.len(),19);
+    assert_eq!(commands.len(),20);
     for name in ["scope_create","database_migrate","interaction_record","history_index","history_read"] {
         assert!(commands.iter().any(|command|command.operation==name));
     }

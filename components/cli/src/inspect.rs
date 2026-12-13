@@ -84,6 +84,34 @@ async fn field(endpoint:&Commands,config:&Value,record:&state::InteractionSummar
     serde_json::from_slice(&bytes).map_err(|_|inconsistent())
 }
 
+// The same read as state_interaction_calls. The original detailed /inspect
+// selectors retain access to dispatch evidence and the live cursor.
+fn recorded(mode:&str,mut words:std::iter::Peekable<std::str::SplitWhitespace<'_>>)
+    ->Result<state::CallQuery,Failure>{
+    let mut q=state::CallQuery{view:match mode {
+        "changes"=>state::CallView::Changes, "coverage"=>state::CallView::Coverage,
+        "arguments"=>state::CallView::Arguments, "result"=>state::CallView::Result,
+        _=>state::CallView::Summary
+    },..Default::default()};
+    let usage=||invalid("Use from N, through N, prefix N, tool NAME, then contains TEXT or path PATH");
+    while let Some(key)=words.next(){
+        match key {
+            "from"=>q.from=Some(words.next().and_then(|v|v.parse().ok()).ok_or_else(usage)?),
+            "through"=>q.through=Some(words.next().and_then(|v|v.parse().ok()).ok_or_else(usage)?),
+            "prefix"=>q.through_items=Some(words.next().and_then(|v|v.parse().ok()).ok_or_else(usage)?),
+            "tool"=>q.tool=Some(words.next().ok_or_else(usage)?.into()),
+            "contains"|"path"=>{
+                let text=words.collect::<Vec<_>>().join(" ");
+                if key=="contains"{q.contains=Some(text);}else{q.path=Some(text);}
+                break;
+            }
+            _=>return Err(usage()),
+        }
+    }
+    q.validate().map_err(|_|usage())?;
+    Ok(q)
+}
+
 pub async fn read(recording:Option<RecordingSelection>,scope:&str,active:Option<TraceId>,live:Value,query:&str)->Result<Value,Failure>{
     let mut words=query.split_whitespace().peekable();
     // An explicit ordinal selects a recorded interaction even with a newer Run active.
@@ -94,12 +122,15 @@ pub async fn read(recording:Option<RecordingSelection>,scope:&str,active:Option<
     let mode=words.next().unwrap_or("general");
     let general=mode=="general";
     let runs=mode=="runs";
+    let selection=if matches!(mode,"calls"|"arguments"|"result"|"changes"|"coverage"){
+        Some(recorded(mode,words.clone())?)
+    }else{None};
     let mut result_mode=false;
     let selector=if mode=="tool"{
         if matches!(words.peek(),Some(&"call")|Some(&"result")){result_mode=words.next()==Some("result");}
         words.next().unwrap_or("-3")
     }else{mode};
-    if words.next().is_some(){return Err(invalid("Unexpected /inspect arguments"));}
+    if selection.is_none() && words.next().is_some(){return Err(invalid("Unexpected /inspect arguments"));}
     let live=if ordinal.is_some(){Value::Null}else{live};
     let Some(source)=recording else{
         return Ok(json!({"notice":"Run recording is disabled for this runtime.","live":live}));
@@ -132,6 +163,12 @@ pub async fn read(recording:Option<RecordingSelection>,scope:&str,active:Option<
         }
     };
     let Some(record)=record else{return Ok(json!({"recorded_interactions":index.count,"notice":"No matching recorded run.","live":live}));};
+    if let Some(mut query)=selection {
+        query.interaction_id=Some(record.id.clone());
+        query.scope_id=Some(scope.to_owned());
+        let v=checked(&endpoint,&config,state::Operation::InteractionCalls{query}).await?;
+        return Ok(json!({"call_page":v}));
+    }
     if general {
         let settled=matches!(record.lifecycle,state::Lifecycle::Settled);
         let response=if settled{field(&endpoint,&config,&record,state::InteractionField::Response).await?}else{Value::Null};
@@ -144,7 +181,7 @@ pub async fn read(recording:Option<RecordingSelection>,scope:&str,active:Option<
     // Prefer a single snapshot for ordinary interactions. Large runs use State's
     // version-guarded field reader, avoiding the full-product transfer limit.
     let (evidence,conversation)=if record.fields.iter().map(|f|f.total_bytes).sum::<u64>()<48*1024*1024 {
-        let v=state_call(&endpoint,&config,state::Operation::InteractionGet{interaction_id:record.id.clone(),scope_id:Some(scope.into()),include_evidence:true}).await?;
+        let v=state_call(&endpoint,&config,state::Operation::InteractionGet{projection:state::HistoryProjection::Full,interaction_id:record.id.clone(),scope_id:Some(scope.into()),include_evidence:true}).await?;
         let r=state::interaction_result(v).map_err(|_|inconsistent())?.interaction;
         if r.id!=record.id || r.scope_id.as_deref()!=Some(scope){return Err(inconsistent());}
         (json!(r.evidence),r.conversation)
@@ -223,6 +260,23 @@ pub fn render(view:&Value)->String{
             if excerpt["truncated"]==true{text.push_str("[excerpt truncated]\n");}
         }
         if !view["failure"].is_null() || output["exit_code"].is_null(){let _=writeln!(text,"{}",view);}
+    }else if let Some(page)=view.get("call_page"){
+        let _=writeln!(text,"Interaction {} · {} · {} proposals",page["ordinal"],page["view"].as_str().unwrap_or("calls"),page["proposals"]);
+        if page["view"]=="changes"{text.push_str("Changes reported by tools. Other writers can be absent.\n");}
+        if page["incomplete"]==true{text.push_str("Recording or selection incomplete.\n");}
+        if let Some(rows)=page["entries"].as_array(){
+            if rows.is_empty(){text.push_str("No matching receipts.\n");}
+            for row in rows {
+                let _=writeln!(text,"#{} · Turn {} · {} · {} · {}",row["number"],row["turn"],
+                    row["name"].as_str().unwrap_or("?"),row["delivery"].as_str().unwrap_or("?"),row["detail"]);
+            }
+        }
+        if let Some(ranges)=page["direct_reads_this_page"].as_array(){
+            for span in ranges{let _=writeln!(text,"Read lines · {span}");}
+        }
+        if let Some(next)=page["next_from"].as_u64(){
+            let _=writeln!(text,"More · repeat the selection with from {next} prefix {}",page["through_items"]);
+        }
     }else if let Some(rows)=view["tools"].as_array(){
         if rows.is_empty(){text.push_str("No tool calls in this selection.\n");}
         for row in rows {
@@ -251,6 +305,17 @@ pub fn render(view:&Value)->String{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test] fn recorded_views_keep_positions_and_filter_literal_text(){
+        let q=recorded("calls","from 87 through 95 prefix 140 tool exec contains cargo check".split_whitespace().peekable()).unwrap();
+        assert_eq!((q.from,q.through,q.through_items),(Some(87),Some(95),Some(140)));
+        assert_eq!(q.contains.as_deref(),Some("cargo check"));
+        assert!(recorded("calls","from 10 through 4".split_whitespace().peekable()).is_err());
+        assert!(recorded("calls","path /tmp".split_whitespace().peekable()).is_err());
+        let shown=render(&json!({"call_page":{"ordinal":7,"view":"changes","proposals":27,
+            "entries":[{"number":24,"name":"edit","turn":14,"delivery":"recorded","detail":{}}],
+            "through_items":63,"next_from":25}}));
+        assert!(shown.contains("#24 · Turn 14") && shown.contains("from 25 prefix 63"));
+    }
     #[test] fn selectors_are_one_based_and_keep_explicit_order(){
         assert_eq!(select("11-14,12,2",14,3).unwrap(),[11,12,13,14,2]);
         assert_eq!(select("-3",5,4).unwrap(),[2,3,4]);

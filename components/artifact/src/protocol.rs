@@ -164,7 +164,13 @@ pub fn execute(request: Request, cancel: &std::sync::atomic::AtomicBool) -> Resu
             use base64::Engine;
             let bytes=base64::engine::general_purpose::STANDARD.decode(data).expect("normalized chunk");
             store.artifact(&artifact_id)?.append(&relative_path,offset,&bytes,eof,cancel)?;
-            json!({"artifact_id":artifact_id,"relative_path":relative_path,"offset":offset,"bytes_written":bytes.len(),"next_offset":offset+bytes.len() as u64,"eof":eof})
+            let mut receipt=json!({"artifact_id":artifact_id,"relative_path":relative_path,"offset":offset,
+                "bytes_written":bytes.len(),"next_offset":offset+bytes.len() as u64,"eof":eof});
+            if eof {
+                receipt["retrieve_response"]=json!({"artifact_id":artifact_id,"store_root":request.store_root,
+                    "relative_path":relative_path,"offset":0,"max_bytes":4096});
+            }
+            receipt
         },
         Operation::Allocate {} => store.allocate(cancel).map(|allocation| {
             let mut result = serde_json::to_value(allocation).expect("allocation serialization");

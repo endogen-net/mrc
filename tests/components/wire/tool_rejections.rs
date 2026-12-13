@@ -1,7 +1,6 @@
 use mrc_wire_shell::tool_exec;
 use mrc_wire_files::tool_files;
 use mrc_wire_routing::tool_runtime;
-use mrc_wire_knowledge::tool_understanding;
 use serde_json::{Value, json};
 
 fn product(result: Value) -> Value {
@@ -22,11 +21,6 @@ fn accepts(schema: Value, result: Value) {
 fn runtime_declares_pre_dispatch_rejection_products() {
     accepts(tool_runtime::response_schema(), json!({"result_complete":false,
         "error":{"code":"invalid_request","message":"Goal endpoint is not configured"}}));
-}
-#[test]
-fn understanding_declares_pre_dispatch_rejection_products() {
-    accepts(tool_understanding::response_schema(), json!({"result_complete":false,
-        "error":{"code":"invalid_request","message":"invalid config"}}));
 }
 #[test]
 fn exec_declares_no_capture_pre_dispatch_rejection_products() {

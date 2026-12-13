@@ -23,7 +23,7 @@ class Remote:
         for p in ['run/sshd','etc','root','dev','tmp','usr/local/bin']:(self.root/p).mkdir(parents=True,exist_ok=True)
         for binary in ['/usr/sbin/sshd','/bin/sh','/usr/bin/true']:
             copy_binary(self.root,binary)
-        for binary in ['mrc-execute','mrc-runtime-invoke','mrc-tool-queue','mrc-tool-understanding']:
+        for binary in ['mrc-execute','mrc-runtime-invoke','mrc-tool-queue']:
             src=bins/binary;dst=self.root/'usr/local/bin'/binary;shutil.copy2(src,dst)
             for lib in re.findall(r'(?:=>\s+)?(/[^\s()]+)',run(['ldd',src]).stdout.decode()):
                 dst=self.root/lib.lstrip('/');dst.parent.mkdir(parents=True,exist_ok=True)

@@ -60,7 +60,6 @@ impl Validate for ClientConfig {
         if let Some(id) = &self.current_session_id { super::state::identifier(id)?; }
         for e in [
             &self.submission.setup_endpoint,
-            &self.submission.consolidate_endpoint,
         ] {
             invocation::endpoint(e)?;
         }
@@ -117,16 +116,6 @@ impl Validate for GoalSubmitInput {
         self.goal.validate()?;
         if self.prompt.trim().is_empty() || self.prompt.len()>submit::MAX_PROMPT {return Err(Invalid("invalid prompt"));}
         Ok(())
-    }
-}
-#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct GoalConsolidateInput {
-    pub goal: super::goal::Selector,
-}
-impl Validate for GoalConsolidateInput {
-    fn validate(&self) -> Result<(), Invalid> {
-        self.goal.validate()
     }
 }
 #[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -201,7 +190,6 @@ pub enum Operation {
     Describe,
     Submit(SubmitInput, Binding),
     SubmitGoal(GoalSubmitInput, Binding),
-    ConsolidateGoal(GoalConsolidateInput, Binding),
     Read(ReadInput, Binding),
     Release(HandleInput, Binding),
     Queue(super::tool_queue::Action, Binding),
@@ -216,8 +204,7 @@ impl Operation {
         vec![
             ("describe_tools",crate::schemas::generated::<Empty>(),crate::schemas::generated::<Empty>(),"Describe runtime submission tools without contacting services."),
             ("runtime_submit",crate::schemas::generated::<SubmitInput>(),config.clone(),"Submit a prompt through Host using ordinary runtime preparation. Uses configured model identity, never user. Returns an activity/collection handle; work continues after this call. Do not retry an uncertain admission."),
-            ("runtime_submit_goal",crate::schemas::generated::<GoalSubmitInput>(),config.clone(),"Submit a prompt to an explicit Goal as a new independent mrcd unit in its associated Host session. Waits behind current work, including consolidation; never steering, cancellation or Queue add. Uses configured model attribution. Goal runtime, tools and context resolve at dispatch. Returns admission/collection facts, not task completion. Requires a configured Goal endpoint and existing session association. Never retry uncertain admission."),
-            ("runtime_consolidate_goal",crate::schemas::generated::<GoalConsolidateInput>(),config.clone(),"Request consolidation for an explicit Goal through ordinary Submit as an independent Host unit in its existing associated session. Uses configured model attribution and fresh Goal/runtime settings at dispatch; no conversational prompt, CLI instance, or Queue item. Returns admission and collected-output handles, not consolidation completion or Understanding publication. When targeting the invoking interaction's session, work waits behind it: return instead of awaiting completion in that session. Requires a configured Goal endpoint and existing session association. Never retry uncertain admission."),
+            ("runtime_submit_goal",crate::schemas::generated::<GoalSubmitInput>(),config.clone(),"Submit a prompt to an explicit Goal as a new independent mrcd unit in its associated Host session. Waits behind current work; never steering, cancellation or Queue add. Uses configured model attribution. Goal runtime, tools and context resolve at dispatch. Returns admission/collection facts, not task completion. Requires a configured Goal endpoint and existing session association. Never retry uncertain admission."),
             ("runtime_read",crate::schemas::generated::<ReadInput>(),config.clone(),"Read collected Output bytes since a cursor and inspect Host activity status. Optional bounded wait; no output evaluation. Bytes can split JSONL records; concatenate before parsing. Process exit is not application success or proof all final Output arrived."),
             ("runtime_release",crate::schemas::generated::<HandleInput>(),config,"Delete the dedicated collection and receiver after Host confirms process settlement. Does not cancel work; use activity_cancel for cancellation. Release discards collected bytes."),
         ].into_iter().chain(super::tool_queue::schema_definitions(client)).filter(|(n,_,_,_)|!client || *n!="describe_tools").collect()
@@ -263,12 +250,6 @@ impl Request {
                     i.validate()?;
                     if binding.config().goals.is_none(){return Err(Invalid("Goal endpoint not configured"));}
                     Operation::SubmitGoal(i,binding)
-                }
-                "runtime_consolidate_goal" => {
-                    let i:GoalConsolidateInput=serde_json::from_value(e.input).map_err(|_|Invalid("invalid Goal consolidation input"))?;
-                    i.validate()?;
-                    if binding.config().goals.is_none(){return Err(Invalid("Goal endpoint not configured"));}
-                    Operation::ConsolidateGoal(i,binding)
                 }
                 "runtime_submit" => {
                     let i: SubmitInput = serde_json::from_value(e.input)

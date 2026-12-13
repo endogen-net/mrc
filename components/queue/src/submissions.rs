@@ -478,7 +478,7 @@ mod reservation_tests {
     }
     #[test]
     fn reserved_steps_are_inspectable_editable_and_never_drained_or_settled_by_host(){
-        let path=std::env::temp_dir().join(format!("mrc-flow-queue-{}.sqlite",uuid::Uuid::new_v4()));
+        let path=std::env::temp_dir().join(format!("mrc-queue-{}.sqlite",uuid::Uuid::new_v4()));
         let mut s=Store::open(&path).unwrap();let queue_id=s.create_queue().unwrap();let other=s.create_queue().unwrap();for n in 1..=3{s.append(id(n),&package(id(n),&queue_id)).unwrap();}
         assert!(s.reserve(&queue_id,id(9),&[id(1),id(2)]).unwrap());
         assert!(!s.reserve(&queue_id,id(8),&[id(2)]).unwrap());
@@ -577,7 +577,7 @@ mod reservation_tests {
     }
     #[test]
     fn reservations_validate_order_and_roll_back_all_on_conflict(){
-        let path=std::env::temp_dir().join(format!("mrc-flow-order-{}.sqlite",uuid::Uuid::new_v4()));let mut s=Store::open(&path).unwrap();let queue_id=s.create_queue().unwrap();
+        let path=std::env::temp_dir().join(format!("mrc-order-{}.sqlite",uuid::Uuid::new_v4()));let mut s=Store::open(&path).unwrap();let queue_id=s.create_queue().unwrap();
         for n in 1..=2{s.append(id(n),&package(id(n),&queue_id)).unwrap();}
         assert!(!s.reserve(&queue_id,id(9),&[id(2),id(1)]).unwrap());
         assert!(s.snapshot(&queue_id).unwrap().items.iter().all(|i|i.state=="pending"));

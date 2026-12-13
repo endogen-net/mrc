@@ -454,7 +454,7 @@ impl Validate for DeltaData {
 /// Stream mode delivers zero or more deltas, followed by the unchanged terminal
 /// product when deliverable. Only that product AND exit status establish success.
 /// Deltas remain provisional on failure, cancellation, or missing final product.
-/// ReasoningSummary must never be projected into later conversation/consolidation.
+/// ReasoningSummary must never be projected into later conversation.
 #[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged, bound(deserialize = "R: Deserialize<'de>"))]
 pub enum StreamData<R = Value> { Delta(DeltaData), Final(Evidence<R>) }
@@ -485,18 +485,21 @@ pub struct Dispatch {
  pub request_bytes:usize,
 }
 
-/// Disjoint byte contributions in the actual provider JSON representation.
-/// Initial includes instructions; Run includes the provider-format tool catalog.
+/// Native request value sizes. Legacy records can still be displayed by the CLI.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RequestBodyParts {
-    pub initial_bytes: usize,
-    pub run_bytes: usize,
-    pub settings_framing_bytes: usize,
-    /// The same suffix/catalog before provider conversion, for reconciling Run's
-    /// prepared-body measurements. Not an additional provider byte contribution.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prepared_run_bytes: Option<usize>,
+#[serde(untagged, deny_unknown_fields)]
+pub enum RequestBodyParts {
+    Fields {
+        fields: std::collections::BTreeMap<String,usize>,
+        object_syntax_bytes: usize,
+    },
+    Legacy {
+        initial_bytes: usize,
+        run_bytes: usize,
+        settings_framing_bytes: usize,
+        #[serde(default,skip_serializing_if="Option::is_none")]
+        prepared_run_bytes: Option<usize>,
+    }
 }
 
 /// Strip provider-private ciphertext from observational copies. The native
@@ -551,6 +554,11 @@ pub fn historical_continuation(value: &Value) -> Value {
     result
 }
 
+/// Borrow the original ordered calls in a recorded, readable Turn. No replay.
+pub fn recorded_call_items(value:&Value)->Option<impl Iterator<Item=&Value>> {
+    Some(value.get("output")?.as_array()?.iter().filter(|item|item["type"]=="function_call"))
+}
+
 /// Native call provenance outlives the optional reasoning replay window. Keep
 /// only public function-call items, once, in their original order. Results stay
 /// separate tool results; never promote tool-controlled bytes to assistant text.
@@ -567,4 +575,52 @@ pub fn readable_product(product: &mut Value) {
         "/result/provider_events", "/result/provider_error"] {
         if let Some(value) = product.pointer_mut(pointer) { omit_replay_payloads(value); }
     }
+}
+
+
+/// Input-only historical call. Keep the native identity paired with its
+/// function_call_output. The marker is never a request to execute the tool.
+/// A Turn number addresses the original call in the current Run.
+pub fn call_reference(item: &Value, turn: usize) -> Value {
+    let mut fields = serde_json::Map::new();
+    for key in ["type", "id", "namespace", "call_id", "name", "status"] {
+        if let Some(value) = item.get(key) {
+            fields.insert(key.into(), value.clone());
+        }
+    }
+    let marker = serde_json::json!({"arguments_omitted":true,"reference":{"turn":turn}});
+    fields.insert("arguments".into(), Value::String(marker.to_string()));
+    Value::Object(fields)
+}
+
+/// The provider representation used for dispatch and byte accounting.
+pub fn provider_result(id: &str, output: &Value) -> Value {
+    serde_json::json!({"type":"function_call_output","call_id":id,"output":output.to_string()})
+}
+
+pub fn provider_tools(tools: &[ToolDefinition]) -> Value {
+    use schemars::{Schema, transform::{RecursiveTransform, Transform}};
+
+    let functions = tools.iter().map(|tool| {
+        let mut function = serde_json::json!({
+            "type": "function", "name": tool.name, "description": tool.description,
+            "parameters": tool.parameters, "strict": false
+        });
+        // Only edit the provider copy. Visit schemas, never property names,
+        // examples, defaults or literal values inside const/enum.
+        if let Ok(parameters) = <&mut Schema>::try_from(&mut function["parameters"]) {
+            if parameters.get("$schema").and_then(Value::as_str)
+                == Some("https://json-schema.org/draft/2020-12/schema")
+            {
+                parameters.remove("$schema");
+                parameters.remove("title");
+            }
+            RecursiveTransform(|node: &mut Schema| {
+                node.remove("x-mrc-sensitive");
+                node.remove("x-mrc-runtime-constraints");
+            }).transform(parameters);
+        }
+        function
+    }).collect::<Vec<_>>();
+    serde_json::json!([{"type":"namespace","name":"mrc","description":"Caller-supplied function tools.","tools":functions}])
 }

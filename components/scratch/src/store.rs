@@ -179,7 +179,11 @@ impl Store {
         if let Some(id)=a.id {
             let sql="SELECT * FROM scratch_revision WHERE pad=?1 AND id=?2 AND (?3 IS NULL OR revision=?3)
                 AND (?4 IS NULL OR seq<=?4) AND (?5 IS NULL OR turn<=?5) ORDER BY revision DESC LIMIT 1";
-            return self.db.query_row(sql,params![self.pad,id,a.revision,a.pad_revision,a.turn],entry).optional()?
+            return self.db.query_row(sql,params![self.pad,id,a.revision,a.pad_revision,a.turn],|row| {
+                let mut selected=entry(row)?;
+                selected["call_id"]=json!(row.get::<_,String>("call_id")?);
+                Ok(selected)
+            }).optional()?
                 .ok_or_else(||Fault::input("No such entry at this revision."));
         }
         let sql="WITH chosen AS (SELECT id,max(seq) AS seq FROM scratch_revision WHERE pad=?1
@@ -191,11 +195,11 @@ impl Store {
     }
     pub fn history(&self,a:&Args)->Result<Value>{
         let id=a.id.ok_or_else(||Fault::input("Missing entry ID."))?;
-        let mut s=self.db.prepare("SELECT revision,seq,origin_run,turn,retired FROM scratch_revision
+        let mut s=self.db.prepare("SELECT revision,seq,origin_run,turn,retired,call_id FROM scratch_revision
             WHERE pad=?1 AND id=?2 AND (?3 IS NULL OR revision<?3) ORDER BY revision DESC LIMIT 33")?;
         let mut rows=s.query_map(params![self.pad,id,a.before_revision],|r|Ok(json!({
             "revision":r.get::<_,i64>(0)?,"pad_revision":r.get::<_,i64>(1)?,"run":r.get::<_,String>(2)?,
-            "turn":r.get::<_,i64>(3)?,"retired":r.get::<_,bool>(4)?})))?.collect::<mrc_reporting::sqlite::Result<Vec<_>>>()?;
+            "turn":r.get::<_,i64>(3)?,"retired":r.get::<_,bool>(4)?,"call_id":r.get::<_,String>(5)?})))?.collect::<mrc_reporting::sqlite::Result<Vec<_>>>()?;
         let next=if rows.len()>32 {rows.pop();rows.last().map(|r|r["revision"].clone())}else{None};
         Ok(json!({"id":id,"revisions":rows,"next_cursor":next}))
     }
@@ -231,7 +235,6 @@ impl Store {
                     e=json!({"id":e["id"],"revision":e["revision"],"title":e["title"],"summary":e["summary"],"pad_revision":e["pad_revision"]});
                 }
                 entries.push(e);
-                if index && serde_json::to_vec(&entries).unwrap().len()>3950 {entries.pop();more=true;break;}
             }
         }
         let before=if more {entries.last().map(|e|e["pad_revision"].clone())}else{None};

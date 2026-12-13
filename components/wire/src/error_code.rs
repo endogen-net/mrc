@@ -73,7 +73,6 @@ codes! {
     ContinuationInvalid => ("continuation_invalid", "Provider continuation cannot be safely replayed."),
     ContinuationOutputInvalid => ("continuation_output_invalid", "Provider continuation output is invalid for replay."),
     ContinuationVersionOrProviderInvalid => ("continuation_version_or_provider_invalid", "Continuation version/provider is unsupported."),
-    CoverageInvalid => ("coverage_invalid", "Consolidation coverage does not match selected history."),
     CredentialsInvalid => ("credentials_invalid", "Supplied credentials are invalid or expired."),
     CredentialsExpired => ("credentials_expired", "Access credential expired locally before provider dispatch."),
     DatabaseCloseFailed => ("database_close_failed", "Required database close failed; prior effects are not undone."),

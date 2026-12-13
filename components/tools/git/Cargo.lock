@@ -485,6 +485,7 @@ dependencies = [
  "mrc-wire-files",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 

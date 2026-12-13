@@ -60,7 +60,6 @@ impl Stats {
         let (component, surface, section) = match view {
             Measurement::Context => ("mrc-context", "context.stats", None),
             Measurement::History => ("mrc-context", "context.stats", Some("history")),
-            Measurement::Consolidation => ("mrc-context", "context.stats", Some("consolidation")),
             Measurement::Run => ("mrc-run", "run.stats", None),
             Measurement::Turn => ("mrc-turn", "turn.stats", None),
         };
@@ -73,14 +72,14 @@ impl Stats {
     /// Local views of owner-produced snapshots; never a fresh State query.
     pub fn render_view(&self,view:mrc_wire_session::cli::Measurement,columns:usize)->Option<String>{
         use mrc_wire_session::cli::Measurement;
-        match view {Measurement::Context=>Some(self.render_width(columns)),Measurement::History=>Some(self.render_prepared("history",columns)),
-            Measurement::Consolidation=>Some(self.render_prepared("consolidation",columns)),_=>None}
+        match view {Measurement::Context=>Some(self.render_width(columns)),Measurement::History=>Some(self.render_prepared(columns)),
+            _=>None}
     }
 
-    fn render_prepared(&self, view: &str, columns: usize) -> String {
+    fn render_prepared(&self, columns: usize) -> String {
         let width = columns.saturating_sub(1).clamp(1, 80);
         let mut out = String::new();
-        paragraph(&mut out, &format!("Prepared {view} statistics"), width);
+        paragraph(&mut out, "Prepared history statistics", width);
         if let Some(id) = self.trace {
             paragraph(&mut out, &format!("Activity: {id}"), width);
         }
@@ -89,56 +88,28 @@ impl Stats {
             return out;
         };
         let mut rows = Vec::new();
-        if view == "history" {
-            section(&mut rows, "History", &value["history"], "items", "items");
-            row(
-                &mut rows,
-                "Source interactions",
-                count(&value["history"]["source_interactions"]),
-                "not the prepared item count",
-            );
-            line(
-                &mut rows,
-                "Excluded interactions",
-                count(&value["history"]["excluded_interactions"]),
-            );
-            row(
-                &mut rows,
-                "History ordinals",
-                format!(
-                    "{} / {}",
-                    count(&value["history"]["after_ordinal"]),
-                    count(&value["history"]["through_ordinal"])
-                ),
-                "after (exclusive) / through (inclusive)",
-            );
-        }
-        section(
+        section(&mut rows, "History", &value["history"], "items", "items");
+        row(
             &mut rows,
-            "Consolidation",
-            &value["consolidation"],
-            "items",
-            "items",
+            "Source interactions",
+            count(&value["history"]["source_interactions"]),
+            "not the prepared item count",
         );
-        if value["consolidation"]["items"].as_u64() == Some(0) {
-            row(
-                &mut rows,
-                "Included revision",
-                "none".into(),
-                "no consolidation in this preparation",
-            );
-        } else {
-            line(
-                &mut rows,
-                "Included revision",
-                count(&value["consolidation"]["revision"]),
-            );
-            line(
-                &mut rows,
-                "Covered through ordinal",
-                count(&value["consolidation"]["through_ordinal"]),
-            );
-        }
+        line(
+            &mut rows,
+            "Excluded interactions",
+            count(&value["history"]["excluded_interactions"]),
+        );
+        row(
+            &mut rows,
+            "History ordinals",
+            format!(
+                "{} / {}",
+                count(&value["history"]["after_ordinal"]),
+                count(&value["history"]["through_ordinal"])
+            ),
+            "after (exclusive) / through (inclusive)",
+        );
         table(&mut out, &rows, width);
         paragraph(
             &mut out,
@@ -147,12 +118,7 @@ impl Stats {
         );
         paragraph(
             &mut out,
-            "History excludes consolidation, the new prompt and messages added during this Run.",
-            width,
-        );
-        paragraph(
-            &mut out,
-            "Later consolidation publications apply to future preparations, not this snapshot.",
+            "History excludes the new prompt and messages added during this Run.",
             width,
         );
         out
@@ -395,13 +361,6 @@ fn summary(out: &mut Vec<Row>, component: &str, v: &Value) {
                 size(&v["instructions"]["policies_utf8_bytes"]),
                 &format!("{} documents", count(&v["instructions"]["policy_count"])),
             );
-            section(
-                out,
-                "Consolidation",
-                &v["consolidation"],
-                "items",
-                "messages",
-            );
             section(out, "History", &v["history"], "items", "messages");
             line(
                 out,
@@ -584,46 +543,33 @@ mod tests {
         assert!(!stats.render().contains("total_bytes"));
     }
     #[test]
-    fn prepared_views_use_context_facts_not_run_or_publication_totals() {
+    fn prepared_views_use_context_facts_not_run_totals() {
         let trace = "11111111-1111-4111-8111-111111111111".parse().unwrap();
         let mut stats = Stats::default();
         stats.select(trace);
         stats.record(&record(trace, "mrc-context", "context.stats", json!({
             "history":{"bytes":1536,"items":2,"source_interactions":3,
                 "excluded_interactions":2,"after_ordinal":41,"through_ordinal":44},
-            "consolidation":{"bytes":8192,"items":1,"revision":7,"through_ordinal":41},
             "content":"not for display"
         })));
         stats.record(&record(trace, "mrc-run", "run.stats", json!({
             "added_messages":{"bytes":999999,"items":999999}
         })));
-        stats.record(&record(trace, "mrc-consolidate", "consolidation.published", json!({
-            "revision":8,"through_ordinal":44
-        })));
         let history = stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap();
         let flat = history.split_whitespace().collect::<Vec<_>>().join(" ");
         for expected in ["Prepared history statistics", "1.5 KiB", "2 items",
-            "Source interactions", "Excluded interactions", "41 / 44", "8.0 KiB",
-            "Included revision", "not live State totals", "not tokens"] {
+            "Source interactions", "Excluded interactions", "41 / 44",
+            "not live State totals", "not tokens"] {
             assert!(flat.contains(expected), "{history}");
         }
-        let consolidation = stats.render_view(mrc_wire_session::cli::Measurement::Consolidation, 81).unwrap();
-        assert!(consolidation.contains("Prepared consolidation statistics"));
-        assert!(consolidation.contains("Included revision │ 7"), "{consolidation}");
-        assert!(consolidation.contains("Covered through ordinal │ 41"), "{consolidation}");
-        assert!(!consolidation.contains("Source interactions"));
-        for text in [&history, &consolidation] {
-            assert!(!text.contains("not for display"));
-            assert!(!text.contains("999999"));
-            assert!(text.contains(&trace.to_string()));
-        }
+        assert!(!history.contains("not for display"));
+        assert!(!history.contains("999999"));
+        assert!(history.contains(&trace.to_string()));
         assert_eq!(stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap(), history);
         assert_eq!(stats.render_view(mrc_wire_session::cli::Measurement::Context, 81).unwrap(), stats.render_width(81));
         for columns in [0usize, 1, 10, 25, 47, 81, 120] {
-            for command in [mrc_wire_session::cli::Measurement::History, mrc_wire_session::cli::Measurement::Consolidation] {
-                let text = stats.render_view(command, columns).unwrap();
-                assert!(text.lines().all(|line| UnicodeWidthStr::width(line) <= columns.saturating_sub(1).max(1)));
-            }
+            let text = stats.render_view(mrc_wire_session::cli::Measurement::History, columns).unwrap();
+            assert!(text.lines().all(|line| UnicodeWidthStr::width(line) <= columns.saturating_sub(1).max(1)));
         }
         stats.select("22222222-2222-4222-8222-222222222222".parse().unwrap());
         let text = stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap();
@@ -632,27 +578,19 @@ mod tests {
     }
 
     #[test]
-    fn prepared_views_distinguish_zero_absent_and_unobserved_metadata() {
+    fn prepared_history_distinguishes_empty_from_unobserved() {
         let trace = "11111111-1111-4111-8111-111111111111".parse().unwrap();
         let mut stats = Stats::default();
-        assert!(stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap().contains("no Context measurement"));
+        let view = mrc_wire_session::cli::Measurement::History;
+        assert!(stats.render_view(view, 81).unwrap().contains("no Context measurement"));
         stats.select(trace);
         stats.record(&record(trace, "mrc-context", "context.stats", json!({
-            "history":{"bytes":0,"items":0,"after_ordinal":0,"through_ordinal":0},
-            "consolidation":{"bytes":0,"items":0,"revision":null,"through_ordinal":null}
+            "history":{"bytes":0,"items":0,"after_ordinal":0,"through_ordinal":0}
         })));
         let text = stats.render_view(mrc_wire_session::cli::Measurement::History, 81).unwrap();
-        assert!(text.contains("0 B"));
-        assert!(text.contains("0 items"));
-        assert!(text.contains("no consolidation in this preparation"));
-        assert!(!text.contains("Included revision │ 0"));
-        stats.record(&record(trace, "mrc-context", "context.stats", json!({
-            "consolidation":{"bytes":10,"items":1}
-        })));
-        let text = stats.render_view(mrc_wire_session::cli::Measurement::Consolidation, 81).unwrap();
-        assert!(text.contains("Included revision │ unavailable"), "{text}");
-        assert!(!text.contains("no consolidation in this preparation"));
+        assert!(text.contains("0 B") && text.contains("0 items"));
     }
+
     #[test]
     fn details_are_below_values_without_outer_borders() {
         let mut rows = Vec::new();

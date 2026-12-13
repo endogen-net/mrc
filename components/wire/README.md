@@ -62,6 +62,12 @@ optional runtime_target in the trusted catalog; Run projects only model-visible
 name/description/parameters. Endpoint discovery metadata is explicit launcher
 configuration, never inferred from an executable name.
 
+Run measures and Turn sends the same catalogue through `turn::provider_tools`.
+The provider copy omits the generated Draft 2020-12 header and root title,
+plus internal sensitivity and runtime-constraint annotations. Tool owners
+describe any additional input requirements in their argument descriptions.
+Discovery retains the original metadata and tool owners still validate inputs.
+
 Goal's optional `runtime_workdir` is frozen into Run's `config.workdir`, then forwarded
 to Execute's `config.workdir`. These are absolute tool-execution-host paths, not local
 launch directories. Tool descriptions expose optional `working_directory_config` so
@@ -82,16 +88,16 @@ development dependencies.
 | Package suffix after `mrc-wire-` | Contracts |
 | --- | --- |
 | `context` | Context requests, history windows and defaults |
-| `knowledge` | Policy and Understanding |
+| `knowledge` | Policy |
 | `provider` | Auth, Turn and live control shared by Host and Run |
 | `host` | Host, Queue and queue handoff |
 | `broker` | Broker and its tool |
-| `session` | Interdependent State, Goal, Run, Submit, Setup, CLI and Consolidate types |
+| `session` | Interdependent State, Goal, Run, Submit, Setup, and CLI types |
 | `entry` | Wizard and client handoffs |
 | `execute`, `artifact`, `scratch` | Execution, artifact storage, Scratch and Inform |
 | `files`, `shell`, `error` | File, Git and code tools, shell tools, Error tool |
 | `management` | Goal, Host, Setup and State tools |
-| `routing`, `automation` | Runtime and Queue tools, queue preparation, Cron and Flow |
+| `routing`, `automation` | Runtime and Queue tools, queue preparation, Cron |
 
 Keep new domain definitions in the narrowest applicable package. Add a
 consumer dependency under `[dev-dependencies]` when only tests import it.

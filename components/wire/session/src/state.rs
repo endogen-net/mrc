@@ -1,5 +1,8 @@
 //! Shared executable shapes and structural checks; no storage access.
 use crate::validation::Invalid;
+#[path="recorded_calls.rs"] mod recorded_calls;
+pub use recorded_calls::*;
+pub use mrc_wire_provider::turn::recorded_call_items;
 type Result<T> = std::result::Result<T, Invalid>;
 use serde::Deserialize;
 pub const MAX_REQUEST:usize=128*1024*1024;
@@ -108,6 +111,7 @@ pub enum Operation {
     HistoryWindow { scope_id:String, after_ordinal:i64, recent:u64, notes:u64 },
     HistoryList { #[serde(default,skip_serializing_if="Option::is_none")] actor: Option<Actor>, scope_id: String, after_ordinal: i64, through_ordinal: Option<i64>, limit: usize },
     InteractionInspect { interaction_id: String, scope_id: Option<String> },
+    InteractionCalls { query:CallQuery },
     InteractionRead { interaction_id: String, scope_id: Option<String>, field: InteractionField,
         #[schemars(length(min=64,max=64),pattern("^[0-9a-f]{64}$"))] expected_version: String,
         #[schemars(range(max=9223372036854775806u64))] offset: u64,
@@ -116,7 +120,7 @@ pub enum Operation {
     InteractionRecord { #[serde(default)] actor: Actor, scope_id: Option<String>, expected_history_head: Option<i64>, #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] input: serde_json::Value, #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] execution: serde_json::Value, settlement: Option<Settlement> },
     InteractionAppend { interaction_id: String, scope_id: Option<String>, expected_conversation_count: usize, expected_evidence_count: usize, conversation: Vec<Content>, evidence: Vec<Evidence>, completion: Option<Completion> },
     /// Read retained fields without transferring execution receipts when explicitly omitted.
-    InteractionGet { interaction_id: String, scope_id: Option<String>, #[serde(default = "include_evidence_default")] include_evidence: bool },
+    InteractionGet { interaction_id: String, scope_id: Option<String>, #[serde(default,skip_serializing_if="HistoryProjection::is_full")] projection:HistoryProjection, #[serde(default = "include_evidence_default")] include_evidence: bool },
     InteractionRecover { trace_id: crate::TraceId, scope_id: String },
     InteractionSettle { interaction_id: String, scope_id: Option<String>, settlement: Settlement },
     /// Lightweight count and optional page reference within a pinned history interval.
@@ -148,10 +152,10 @@ pub struct Settlement { #[serde(default,skip_serializing_if="Option::is_none")] 
 #[derive(Deserialize, serde::Serialize, schemars::JsonSchema)]
 #[serde(tag="kind", rename_all="snake_case", deny_unknown_fields)]
 pub enum Content {
-    Message { role: Role, #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] content: serde_json::Value },
+    Message { #[serde(default,skip_serializing_if="Option::is_none")] steering_after_calls:Option<usize>, role: Role, #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] content: serde_json::Value },
     Reasoning { #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] content: serde_json::Value },
     ToolCall { call_id: String, name: String, #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] arguments: serde_json::Value },
-    ToolResult { call_id: String, #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] result: serde_json::Value },
+    ToolResult { #[serde(default,skip_serializing_if="Option::is_none")] recorded_at_ms:Option<u64>, call_id: String, #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] result: serde_json::Value },
     Continuation { provider: String, #[serde(deserialize_with="serde_json::Value::deserialize")] #[schemars(required)] data: serde_json::Value },
 }
 #[derive(Deserialize, serde::Serialize, schemars::JsonSchema)]
@@ -217,6 +221,7 @@ impl Operation {
                 let mut ids=std::collections::HashSet::new();let mut refs=std::collections::HashSet::new();
                 for r in runtime_references {identifier(&r.id)?;r.expected_definition.validate()?;super::submit::runtime_reference(&r.runtime_ref)?;if !ids.insert(&r.id)||!refs.insert(&r.runtime_ref){return Err(Invalid("duplicate migration mapping"));}}
             }
+            Self::InteractionCalls {query}=>query.validate()?,
             Self::InteractionRead { interaction_id, scope_id, expected_version, offset, max_bytes, .. } => {
                 identifier(interaction_id)?;
                 if let Some(scope)=scope_id { identifier(scope)?; }
@@ -277,7 +282,10 @@ pub struct Interaction {
 }
 #[derive(serde::Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct InteractionResult {pub interaction:Interaction}
+pub struct InteractionResult {
+ #[serde(default,skip_serializing_if="HistoryProjection::is_full")] pub projection:HistoryProjection,
+ pub interaction:Interaction,
+}
 #[derive(serde::Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HistoryIndexResult {
@@ -366,6 +374,7 @@ pub fn response_schema() -> serde_json::Value {
         "history_list":crate::schemas::generated::<HistoryListResult>(),
         "trace_list":crate::schemas::generated::<Page<InteractionSummary>>(),
         "interaction_inspect":crate::schemas::generated::<InteractionInspectResult>(),
+        "interaction_calls":crate::schemas::generated::<CallPage>(),
         "interaction_read":crate::schemas::generated::<InteractionChunk>(),
         "history_index":crate::schemas::generated::<HistoryIndexResult>(),
         "database_export_queues":crate::schemas::generated::<super::queue::ExportResult>(),
@@ -496,6 +505,10 @@ pub fn validate_bounded_read_result(op: &Operation, value: serde_json::Value) ->
             let r:InteractionInspectResult=serde_json::from_value(value).map_err(|_|invalid)?;
             r.interaction.validate()?;
             if r.interaction.id!=*interaction_id || scope_id.as_ref().is_some_and(|s|r.interaction.scope_id.as_ref()!=Some(s)) { return Err(invalid); }
+        },
+        Operation::InteractionCalls{query}=>{
+            let r:CallPage=serde_json::from_value(value).map_err(|_|invalid)?;
+            r.matches(query)?;
         },
         Operation::InteractionRead {interaction_id,scope_id,field,expected_version,offset,max_bytes} => {
             let r:InteractionChunk=serde_json::from_value(value).map_err(|_|invalid)?;

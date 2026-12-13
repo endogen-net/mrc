@@ -8,7 +8,7 @@ pub(super) fn call(value: &Value) -> Vec<Entry> {
     let operation=name.strip_prefix("wizard_").or_else(||name.strip_prefix("mrc_")).unwrap_or(name);
     let reference_key=match operation {
         "artifact_retrieve"=>Some("artifact_id"),
-        "state_interaction_get"|"state_interaction_inspect"|"state_interaction_read"=>Some("interaction_id"),
+        "state_interaction_calls"|"state_interaction_get"|"state_interaction_inspect"|"state_interaction_read"=>Some("interaction_id"),
         _=>None,
     };
     let line = match value["event"].as_str() {
@@ -18,6 +18,14 @@ pub(super) fn call(value: &Value) -> Vec<Entry> {
                 line=line.separator(" · ").value(&id.chars().take(128).collect::<String>());
             }
             // Only explicitly understood fields; never a generic argument dump.
+            if operation == "git_apply" {
+                if let Some(mode @ ("check" | "apply")) = value["arguments"]["mode"].as_str() {
+                    line = line.separator(" · ").value(mode);
+                }
+                if let Some(path) = value["arguments"]["patch_path"].as_str() {
+                    line = line.separator(" · ").path(path);
+                }
+            }
             if matches!(
                 name,
                 "read" | "read_tail" | "file_info" | "list_dir" | "search_text" | "find_files" | "edit" | "write"
@@ -254,6 +262,19 @@ mod tests {
             "arguments":{"prospect":"Next"}}));
         let [Entry::Status(line)] = &entries[..] else { panic!("dispatch") };
         assert_eq!(line.plain(),"Dispatch run_progress_update · prospect Next");
+    }
+    #[test]
+    fn git_patch_dispatch_identifies_the_requested_operation() {
+        for mode in ["check", "apply"] {
+            let entries = call(&json!({"event":"dispatched","name":"git_apply","arguments":{
+                "mode":mode,"patch_path":"/tmp/update.patch","expected_sha256":"hidden"}}));
+            let [Entry::Status(line)] = &entries[..] else { panic!("dispatch") };
+            assert_eq!(line.plain(),format!("Dispatch git_apply · {mode} · /tmp/update.patch"));
+        }
+        let entries = call(&json!({"event":"dispatched","name":"git_apply",
+            "arguments":{"mode":"invalid","secret":"hidden"}}));
+        let [Entry::Status(line)] = &entries[..] else { panic!("dispatch") };
+        assert_eq!(line.plain(),"Dispatch git_apply");
     }
     #[test]
     fn related_file_tools_identify_paths_consistently() {

@@ -226,7 +226,7 @@ print(json.dumps(p))
         runtime['execution'].update(turn_endpoint=endpoint(fixture_backend), execute_endpoint=endpoint(binary('execute')))
         (profiles/'demo.json').write_text(json.dumps(runtime))
         environment = dict(os.environ)
-        environment['PATH'] = os.pathsep.join([str(Path(binary(c)).parent) for c in ['submit','auth','consolidate','setup']])+os.pathsep+environment.get('PATH','')
+        environment['PATH'] = os.pathsep.join([str(Path(binary(c)).parent) for c in ['submit','auth','setup']])+os.pathsep+environment.get('PATH','')
         cli = [binary('cli'), '--host', str(host_socket), '--broker', str(broker_socket), '--runtime-directory', str(profiles), '--goal-binary', binary('goal'), '--goal-database', goal_config['database_path'], '--receiver', 'acceptance']
         asking = subprocess.Popen(cli+['ask','demo','--','first prompt'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
         processes.append(asking)

@@ -10,7 +10,7 @@ fn fixture(directory: &Directory, body: &str) -> Value {
     let path = directory.script("reply.py", &format!(r#"
 import json, sys, os, time, signal
 r = json.loads(sys.stdin.readline())
-reply = {{'trace_id':r['trace_id'],'protocol':r['protocol'],'version':1,'request_id':r['request_id'],'result':{{'understanding':None}}}}
+reply = {{'trace_id':r['trace_id'],'protocol':r['protocol'],'version':1,'request_id':r['request_id'],'result':{{'scope_id':'scope','entries':[],'through_ordinal':0,'next_after_ordinal':None,'projection':r['input'].get('projection','full')}}}}
 {body}
 "#));
     source("/usr/bin/python3", vec![path.to_str().unwrap().into()], &directory.0.join("not-opened.db"))
@@ -36,13 +36,13 @@ fn validates_delivery_envelope_and_current_payload_not_exit_alone() {
         "reply['extra']='private'; print(json.dumps(reply))",
         "reply['error']={'code':'database_error','message':'private'}; print(json.dumps(reply))",
         "reply['result']={}; print(json.dumps(reply))",
-        "reply['result']['understanding']={}; print(json.dumps(reply))",
+        "reply['result']['entries']={}; print(json.dumps(reply))",
         "reply['warnings']=[]; print(json.dumps(reply))",
         "print('{\"protocol\":\"mrc-component\",\"protocol\":\"mrc-component\"}')",
     ] { rejects(body, "source_protocol_invalid"); }
     rejects("print(json.dumps(reply)); sys.exit(1)", "source_protocol_invalid");
     for (outcome,code,expected,uncertain) in [("failed","not_found","source_failed",false), ("limit","response_limit","source_limit",false), ("failed","transaction_unconfirmed","source_failed",true)] {
-        let body = format!("record={{'trace_id':r['trace_id'],'timestamp_ms':int(time.time()*1000),'protocol':'mrc-message','version':2,'record':'report','report_id':str(__import__('uuid').uuid4()),'instance_id':str(__import__('uuid').uuid4()),'component_version':'test','facts_version':1,'facts':dict(),'disposition':'terminal','component':'mrc-understanding','level':'error','code':'{code}','message':'safe failure','outcome':'{outcome}','request_id':r['request_id']}}; " );
+        let body = format!("record={{'trace_id':r['trace_id'],'timestamp_ms':int(time.time()*1000),'protocol':'mrc-message','version':2,'record':'report','report_id':str(__import__('uuid').uuid4()),'instance_id':str(__import__('uuid').uuid4()),'component_version':'test','facts_version':1,'facts':dict(),'disposition':'terminal','component':'mrc-state','level':'error','code':'{code}','message':'safe failure','outcome':'{outcome}','request_id':r['request_id']}}; " );
         let body = format!("{body}{}print(json.dumps(record),file=sys.stderr); sys.exit(1)", if uncertain {"record['settlement']='uncertain'; "} else {""});
         rejects(&body, expected);
         if uncertain { let directory=Directory::new(); assert_eq!(context(&request(&fixture(&directory,&body)))["settlement"], "uncertain"); }
@@ -52,29 +52,25 @@ fn validates_delivery_envelope_and_current_payload_not_exit_alone() {
 
 #[test]
 fn functional_output_limits_and_unstructured_stderr_are_distinct() {
-    rejects("sys.stdout.write('x'*(16*1024*1024+2)); sys.stdout.flush()", "source_limit");
+    // Set an explicit bound for State. The old 16 MiB assumption was specific to a different source.
+    let large=Directory::new();
+    let mut excessive=request(&fixture(&large, "sys.stdout.write('x'*65538); sys.stdout.flush()"));
+    excessive["config"]["max_source_bytes"]=json!(65536);
+    assert_eq!(context(&excessive)["code"],"source_limit");
     rejects("sys.stderr.write('private' * 10000); sys.stderr.flush(); print(json.dumps(reply))", "source_protocol_invalid");
     let directory = Directory::new();
     let source = fixture(&directory, r#"
 if r['operation']=='history_read':
-    reply['result']={'scope_id':'scope','entries':[],'through_ordinal':0,'next_after_ordinal':None}
+    reply['result']={'scope_id':'scope','entries':[],'through_ordinal':0,'next_after_ordinal':None,'projection':r['input'].get('projection','full')}
 print(json.dumps(reply))
 "#);
     let mut r = request(&source);
-    r["config"]["max_source_bytes"] = json!(220); // first reply fits, total does not
+    r["config"]["max_source_bytes"] = json!(100); // The State page exceeds this limit.
     assert_eq!(context(&r)["code"], "source_limit");
     r["config"]["max_source_bytes"] = json!(2000);
     let response = context(&r);
     assert!(response.get("result").is_some());
     assert_eq!(response["result"]["sources"]["history"]["complete"], true);
-}
-
-#[test]
-fn wrong_scope_consolidation_is_not_current_for_selected_scope() {
-    rejects(r#"
-reply['result']['understanding']={'id':'u','scope_id':'wrong','understanding_type':'consolidation','revision':1,'content':'private','coverage':{'through_ordinal':0,'through_interaction_id':None},'created_at':'now'}
-print(json.dumps(reply))
-"#, "coverage_invalid");
 }
 
 #[test]
@@ -240,7 +236,7 @@ print(json.dumps(reply))
 
 #[test]
 fn common_source_error_shape_uses_wire_validation_and_keeps_uncertainty() {
-    let prefix = "record={'trace_id':r['trace_id'],'timestamp_ms':int(time.time()*1000),'protocol':'mrc-message','version':2,'record':'report','report_id':str(__import__('uuid').uuid4()),'instance_id':str(__import__('uuid').uuid4()),'component_version':'test','facts_version':1,'facts':dict(),'disposition':'terminal','component':'mrc-understanding','level':'error','code':'database_error','message':'safe','outcome':'failed','request_id':r['request_id']}; ";
+    let prefix = "record={'trace_id':r['trace_id'],'timestamp_ms':int(time.time()*1000),'protocol':'mrc-message','version':2,'record':'report','report_id':str(__import__('uuid').uuid4()),'instance_id':str(__import__('uuid').uuid4()),'component_version':'test','facts_version':1,'facts':dict(),'disposition':'terminal','component':'mrc-state','level':'error','code':'database_error','message':'safe','outcome':'failed','request_id':r['request_id']}; ";
     for mutation in [
         "record['version']=3; ",
         "record['code']='invalid code'; ",
@@ -266,7 +262,7 @@ fn common_source_error_shape_uses_wire_validation_and_keeps_uncertainty() {
 #[test]
 fn unlimited_and_omitted_deadlines_allow_slow_sources() {
     let directory = Directory::new();
-    let source = fixture(&directory, "time.sleep(1.2)\nif r['operation']=='history_read': reply['result']={'scope_id':'scope','entries':[],'through_ordinal':0,'next_after_ordinal':None}\nprint(json.dumps(reply))");
+    let source = fixture(&directory, "time.sleep(1.2)\nif r['operation']=='history_read': reply['result']={'scope_id':'scope','entries':[],'through_ordinal':0,'next_after_ordinal':None,'projection':r['input'].get('projection','full')}\nprint(json.dumps(reply))");
     for omitted in [false, true] {
         let mut request = request(&source);
         for field in ["source_timeout_seconds", "build_timeout_seconds"] {

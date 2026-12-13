@@ -204,8 +204,7 @@ os.execv({str(bins/'mrc-run')!r},['mrc-run','invoke'])
             request = dict(protocol="mrc-component", version=1, trace_id=trace, operation="run",
                            input=dict(selection=dict(type="standalone"), runtime=dict(type="snapshot", definition=selected),
                                       prompt="mailbox transport check"),
-                           config=dict(setup_endpoint=endpoint("mrc-setup"), auth_endpoint=selected["auth_endpoint"],
-                                       consolidate_endpoint=dict(command="/unused", args=["invoke"])))
+                           config=dict(setup_endpoint=endpoint("mrc-setup"), auth_endpoint=selected["auth_endpoint"]))
             assert host("submit", invocation=dict(endpoint=endpoint("mrc-submit"), payload=request), mailbox=True)["type"] == "submitted"
             steering, effort = str(uuid.uuid4()), str(uuid.uuid4())
             for submission_id, command in ((steering, dict(type="steering", text=f"steering-{trace}")),

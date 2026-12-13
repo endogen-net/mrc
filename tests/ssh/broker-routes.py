@@ -66,7 +66,7 @@ def main():
                                    operation='run', output_targets=[target],
                                    input=dict(selection=dict(type='standalone'), runtime=dict(type='snapshot', definition=runtime),
                                               prompt='test'),
-                                   config=dict(output_broker=str(directory/'control.sock'),setup_endpoint=unused,auth_endpoint=unused,consolidate_endpoint=unused))
+                                   config=dict(output_broker=str(directory/'control.sock'),setup_endpoint=unused,auth_endpoint=unused))
                     result = subprocess.run([str(args.submit.resolve()),'invoke'], input=(json.dumps(request)+'\n').encode(),capture_output=True,timeout=90)
                     assert result.returncode==0,result.stderr.decode()
                     prepared = json.loads(result.stdout)

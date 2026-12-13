@@ -63,14 +63,12 @@ fn operational_envelopes_require_trace_and_do_not_add_timestamps() {
 #[test]
 fn named_admission_retains_trace_and_rejects_missing_or_invalid_trace() {
     let cases = [
-        ("auth",request("credentials",json!({"account_id":"account"}),json!({}))),
+        ("auth",request("credentials",json!({"account_id":"account"}),json!({"directory":"/not-present"}))),
         ("execute",request("describe",json!({}),json!({"paths":[]}))),
         ("artifact",request("allocate",json!({}),json!({"store_root":"/not-present"}))),
         ("state",request("interaction_record",json!({"input":null,"execution":null}),json!({"database_path":"/not-present.sqlite"}))),
         ("policy",request("document_get",json!({"document_id":"doc","revision":1}),json!({"database_path":"/not-present.sqlite"}))),
-        ("understanding",request("current",json!({"scope_id":"scope","understanding_type":"consolidation"}),json!({"database_path":"/not-present.sqlite"}))),
         ("tool-exec",request("exec",json!({"command":"true","cwd":"/not-present","timeout_seconds":1,"max_output_bytes":1}),json!({}))),
-        ("tool-understanding",request("describe_tools",json!({}),json!({}))),
     ];
     for (name, value) in cases {
         let accepted = |v: Value| -> bool {
@@ -81,9 +79,7 @@ fn named_admission_retains_trace_and_rejects_missing_or_invalid_trace() {
                 "artifact"=>mrc_wire_artifact::artifact::parse(v).is_ok_and(|r|r.as_inner()["trace_id"]==TRACE),
                 "state"=>mrc_wire_session::state::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
                 "policy"=>mrc_wire_knowledge::policy::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
-                "understanding"=>mrc_wire_knowledge::understanding::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
                 "tool-exec"=>decode::<mrc_wire_shell::tool_exec::Request>(&v).is_ok_and(|r|r.as_inner().trace_id==trace),
-                "tool-understanding"=>mrc_wire_knowledge::tool_understanding::Request::parse(v).is_ok_and(|r|r.trace_id==trace),
                 _=>unreachable!(),
             }
         };

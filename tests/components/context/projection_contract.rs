@@ -19,7 +19,6 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
             let selected=source("/usr/bin/python3",vec![script.to_string_lossy().into_owned(),actual.into(),expected.into()],
                 &directory.0.join("unused.sqlite"));
             let mut build=request(&selected);
-            build["config"].as_object_mut().unwrap().remove("understanding");
             build["config"].as_object_mut().unwrap().remove("policy");
             build["config"]["history_projection"]=json!(projection);
             let result=context(&build);

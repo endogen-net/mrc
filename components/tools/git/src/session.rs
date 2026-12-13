@@ -71,13 +71,14 @@ fn json(value: &Value) -> io::Result<()> {
     if bytes.len() > MAX_RESPONSE { return Err(io::Error::other("internal response invariant broken")); }
     bytes.push(b'\n'); deliver(&bytes)
 }
-pub fn serve() -> i32 {
-    let mut records=crate::records::Records::new();
+pub fn serve(writer:bool) -> i32 {
+    let component=if writer {WRITER} else {COMPONENT};
+    let mut records=crate::records::Records::new(component);
     let args:Vec<_>=std::env::args().skip(1).collect();
     let early=match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["describe","--json"]=>Some(json(&output::discovery())),
-        ["--help"]=>Some(deliver(b"mrc-tool-git describe --json | invoke | --version\n")),
-        ["--version"]=>Some(deliver(format!("{} {}\n",COMPONENT,env!("CARGO_PKG_VERSION")).as_bytes())),
+        ["describe","--json"]=>Some(json(&output::discovery(writer))),
+        ["--help"]=>Some(deliver(format!("{component} describe --json | invoke | --version\n").as_bytes())),
+        ["--version"]=>Some(deliver(format!("{} {}\n",component,env!("CARGO_PKG_VERSION")).as_bytes())),
         ["invoke"]=>None,
         _=>return if records.error(ErrorCode::InvalidCli,ErrorOutcome::Rejected,false,None).is_ok(){2}else{3},
     };
@@ -92,7 +93,7 @@ pub fn serve() -> i32 {
         },
     };
     let decoded=protocol::codec::decode_value_detailed(&raw,MAX_REQUEST);
-    let request=match decoded.and_then(|raw|Request::parse_invocation(raw).map_err(protocol::codec::DecodeError::Validation)) {
+    let request=match decoded.and_then(|raw|Request::parse_as(raw,writer).map_err(protocol::codec::DecodeError::Validation)) {
         Ok(r)=>r,Err(reason)=>{
             if let Ok(envelope) = protocol::codec::decode::<protocol::tools::Request>(&raw, MAX_REQUEST) {
                 records.trace_id = Some(envelope.trace_id);
@@ -114,14 +115,14 @@ pub fn serve() -> i32 {
     };
             records.trace_id=Some(request.trace_id);
     records.request_id=request.request_id.clone();
-    let mut observer=Some(crate::observation::Publisher::connect(&request.output_targets,request.trace_id));
+    let mut observer=Some(crate::observation::Publisher::connect(&request.output_targets,request.trace_id,component));
     if let Some(o)=&mut observer {records.instance_id=o.instance_id().into();o.event("started");}
     records.select(&request.output_targets,request.result_delivery);
-    let result=output::run(request.operation,request.config,&cancelled,&mrc_reporting::Reporter::new("mrc-tool-git",env!("CARGO_PKG_VERSION")).context(records.trace_id,records.request_id.clone(),None));
+    let result=output::run(request.operation,request.config,&cancelled,&mrc_reporting::Reporter::new(component,env!("CARGO_PKG_VERSION")).context(records.trace_id,records.request_id.clone(),None));
     let (payload,error)=match result {
         Ok(v)=>(v,None),
         Err(e)=>{
-            if let Ok(id)=e.report(&mrc_reporting::Reporter::new("mrc-tool-git",env!("CARGO_PKG_VERSION")).context(records.trace_id,records.request_id.clone(),None)){records.causes.push(id);}
+            if let Ok(id)=e.report(&mrc_reporting::Reporter::new(component,env!("CARGO_PKG_VERSION")).context(records.trace_id,records.request_id.clone(),None)){records.causes.push(id);}
             let partial=PartialResult{result_complete:false};
             (serde_json::to_value(partial).expect("partial product serializes"),Some((e.code,e.uncertain)))
         },
@@ -134,7 +135,7 @@ pub fn serve() -> i32 {
         if records.error(code,outcome,uncertain,None).is_err(){exit=3;}
     }
     if let Err(delivery)=serde_json::to_vec(&product).map_err(io::Error::other).and_then(|mut bytes|{bytes.push(b'\n');records.deliver_product(&bytes)}){
-        let _=records.error(ErrorCode::OutputDeliveryFailed,ErrorOutcome::DeliveryFailed,error.is_some_and(|(_,u)|u),Some(Value::Object(mrc_reporting::io_facts(&delivery))));exit=3;
+        let _=records.error(ErrorCode::OutputDeliveryFailed,ErrorOutcome::DeliveryFailed,error.is_some_and(|(_,u)|u) || product["result"]["mode"]=="apply",Some(Value::Object(mrc_reporting::io_facts(&delivery))));exit=3;
     }
     if let Some(o)=&mut observer {o.event(if exit==3{"delivery_failed"}else{"settled"});}
     if mrc_reporting::delivery_failed(){3}else{exit}

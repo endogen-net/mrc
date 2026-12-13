@@ -75,10 +75,10 @@ def storage(root):
         replies = list(pool.map(lambda text: goal("revise", {**changes, "summary":text}), ("A","B")))
     assert sum(r.get("is_error", False) for r in replies) == 1
     for i in range(20):
-        goal("write", {"title":f"Visual {i}", "summary":"s"*200, "body":"theme"})
+        goal("write", {"title":f"Visual {i}".ljust(160,"a"), "summary":"s"*480, "body":"theme"})
     index = goal("list", {}, index=True)
-    assert 0 < len(index["entries"]) <= 16 < index["total"]
-    assert len(json.dumps(index["entries"], separators=(",",":"), ensure_ascii=False).encode()) <= 3950
+    assert len(index["entries"]) == 16 < index["total"]
+    assert len(json.dumps(index["entries"], separators=(",",":"), ensure_ascii=False).encode()) > 3950
     assert all("body" not in entry for entry in index["entries"])
     hits = goal("search", {"query":"raven receiver"}, run="run-B")
     assert hits["total"] == 0  # Receiver was replaced in the current revision.

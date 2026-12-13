@@ -41,7 +41,7 @@ pub fn source(command: &str, args: Vec<String>, database: &std::path::Path) -> V
 pub fn request(source: &Value) -> Value {
     json!({"trace_id":"11111111-1111-4111-8111-111111111111","protocol":"mrc-component","version":1,"operation":"build","request_id":"r",
         "input":{"scope_id":"scope","prompt":"current","policies":[]},
-        "config":{"state":source,"understanding":source,"policy":source,
+        "config":{"state":source,"policy":source,
             "replay_format":"openai_responses_v1","history_projection":"execution_replay_v1","budget_bytes":1048576}})
 }
 pub fn context(request: &Value) -> Value { machine(CONTEXT, &["invoke".into()], request) }

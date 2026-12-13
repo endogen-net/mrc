@@ -21,12 +21,13 @@ pub async fn run_with_text(
     request: Request, run_id:String, cancel:&CancellationToken,
     observer:&mut impl Observer, text:Option<&mut dyn crate::text::TextSink>,
 ) -> Response {
-    let output_format=request.settings.output_format.clone();
+    let mut output_format=request.settings.output_format.clone();
     let session_id=request.mailbox.as_ref().and_then(|control|control.session_id.clone());
     let mut steering=crate::control::Mailbox::selected(request.mailbox,request.trace_id);
     let supplied_history_count = request.history.len();
     let supplied_items_count = request.items.len();
     let mut recorder=crate::recording::Recording::new(request.recording,supplied_history_count,request.trace_id,request.output_targets.clone());
+    recorder.workdir=request.workdir.clone();
     let execution=serde_json::json!({"trace_id":request.trace_id,"run_id":run_id,"model":request.settings.model,"reasoning_effort":request.settings.reasoning_effort,
         "reasoning_summary":request.settings.reasoning_summary,"reasoning_context":request.settings.reasoning_context,"output_format":output_format});
     let publisher=crate::publication::Publisher::new(&request.output_targets,request.trace_id,"mrc-run",&run_id);
@@ -54,11 +55,12 @@ pub async fn run_with_text(
     // Admission and current-input events share one ordered publication path.
     provider.select_outputs(request.output_targets.clone(), publisher);
     provider.user_input(user_input);
-    provider.continuation_window=request.provider_continuation_window;
-    provider.continuation_bytes=request.provider_continuation_bytes;
-    provider.tool_result_window(request.tool_result_window);
+    provider.replay_limits=request.replay_limits;
+    provider.tool_call_bytes=request.tool_call_bytes;
+    provider.tool_interaction_window=request.tool_interaction_window;
+    provider.tool_result_bytes=request.tool_result_bytes;
+    provider.artifact=request.artifact.clone();
     provider.initial_entries(history.len());
-    provider.initial_messages(history.iter().filter(|e|matches!(e,crate::core_contract::Entry::Message(_))).count());
     provider.select_streaming(text);
     let mut host = ExecuteEndpoint::new(
         request.trace_id,
@@ -97,7 +99,17 @@ pub async fn run_with_text(
         };
         tokio::join!(work,observe).0
     };
-    let note=if request.history_window.is_some() && summary.status=="final" {
+    // Only the just-completed provider Turn can identify a refusal.
+    let refusal = summary.status=="final" && history.last().is_some_and(|entry| match entry {
+        crate::core_contract::Entry::Turn(native) => native["output"].as_array().into_iter().flatten()
+            .filter(|item|item["type"]=="message" && item["phase"]!="commentary")
+            .any(|item|item["content"].as_array().into_iter().flatten().any(|part|part["type"]=="refusal")),
+        _ => false,
+    });
+    if refusal { output_format=Some(mrc_wire_provider::turn::OutputFormat::Text); }
+    let note=if refusal && request.history_window.is_some() {
+        Some("The provider returned an explicit refusal.".to_owned())
+    } else if request.history_window.is_some() && summary.status=="final" {
         let note=summary.texts.last().and_then(|s|serde_json::from_str::<serde_json::Value>(s).ok())
             .and_then(|v|v["history_note"].as_str().map(str::trim).filter(|s|!s.is_empty()).map(str::to_owned));
         if note.is_none(){summary=summary.stop(crate::core_contract::Failure::new("history_note_missing"));}
@@ -129,14 +141,18 @@ pub async fn run_with_text(
         recording:recorder.status.clone(),
     };
     let mut response=Response::from_outcome(outcome,request.request_id,request.trace_id);
-    if let Some(crate::protocol::ResponseResult::Complete(result))=&mut response.result{result.carry_forward=carry_forward;result.output_format=output_format;}
+    if let Some(crate::protocol::ResponseResult::Complete(result))=&mut response.result {
+        result.carry_forward=carry_forward;
+        result.output_format=output_format;
+        result.refusal=refusal.then_some(true);
+    }
     // Establish production bounds before recording actual production settlement.
     // Stdout delivery has not occurred and is never claimed in State.
     if let Err(f)=crate::output::encode(&mut response) {summary=summary.stop(f);}
     if let Some(error)=&response.error {
         if Some(error.code)!=summary.error {summary=summary.stop(crate::core_contract::Failure {code:error.code,uncertain:response.settlement.is_some(),links:Default::default()});}
     }
-    if let Err(f)=recorder.settle(&run_id,&summary,note.as_deref()).await {
+    if let Err(f)=recorder.settle(&run_id,&summary,note.as_deref(),refusal).await {
         summary=summary.stop(f);
         response.links=summary.links.clone();
         response.status="failed";

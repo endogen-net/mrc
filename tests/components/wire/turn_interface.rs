@@ -166,3 +166,36 @@ fn output_schema_is_optional_and_opaque_to_protocol_validation() {
     let validator = jsonschema::validator_for(&schemars::schema_for!(Settings).to_value()).unwrap();
     assert!(validator.is_valid(&value));
 }
+
+#[test]
+fn provider_catalogue_keeps_constraints_and_literal_json_intact() {
+    use mrc_wire_provider::turn::provider_tools;
+    let literal = json!({"title":"value","x-mrc-sensitive":true,"x-mrc-runtime-constraints":[]});
+    let parameters = json!({
+        "$schema":"https://json-schema.org/draft/2020-12/schema","title":"GeneratedInput",
+        "type":"object","additionalProperties":false,"required":["title"],
+        "properties":{
+            "title":{"type":"string","maxLength":160,"description":"Note name","x-mrc-sensitive":false},
+            "x-mrc-sensitive":{"const":literal},
+            "data":{"type":"array","items":{"anyOf":[
+                {"type":"integer","minimum":1,"x-mrc-runtime-constraints":[{"id":"local"}]},
+                {"type":"string","x-max-utf8-bytes":128}
+            ]}}
+        }
+    });
+    let tools = [ToolDefinition {
+        name: "fixture".into(), description: "Test".into(), parameters: parameters.clone(),
+    }];
+    let projected = provider_tools(&tools);
+    let args = &projected[0]["tools"][0]["parameters"];
+    assert_eq!(tools[0].parameters, parameters);
+    let mut expected = parameters;
+    let root = expected.as_object_mut().unwrap();
+    root.remove("$schema");
+    root.remove("title");
+    expected["properties"]["title"].as_object_mut().unwrap().remove("x-mrc-sensitive");
+    expected["properties"]["data"]["items"]["anyOf"][0]
+        .as_object_mut().unwrap().remove("x-mrc-runtime-constraints");
+    assert_eq!(args, &expected);
+    assert_eq!(projected[0]["tools"][0]["strict"], false);
+}

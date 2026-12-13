@@ -4,6 +4,21 @@
 
 An independently installable coordinator for one prepared model/tool interaction. It sequences provider turns and tool calls until a final answer, failure, cancellation, or limit.
 
+## Recorded positions and facts
+
+When recording is selected, Run marks steering with the completed-call count
+at consumption and dates recorded results with `recorded_at_ms` (Unix time,
+milliseconds). This is the recording time. A tool can have finished earlier.
+The normal settlement adds the trace, configured workdir when present and
+the number of distinct paths for which Files reported applied effects when
+positive. Omission makes no assertion about worktree changes. A per-call
+directory override can differ from the Run workdir.
+
+The original conversation stores the results. The [State tool](../tools/state/README.md)
+can select earlier calls even after all their items leave the live input windows.
+For a captured Git patch, Run includes `retrieve_patch` only when Artifact
+acknowledges the corresponding file in that call's capture slot.
+
 ## Tool-family admission
 
 Run checks required/tool-less Gate families against the complete Execute catalogue,
@@ -75,7 +90,7 @@ Direct diagnostic callers can explicitly request `config.include_evidence:true`
 `execution_responses`. Model replies retain each validated Turn envelope verbatim,
 including usage and provider details; malformed replies remain exchange facts, not
 valid products. Setup's bounded runtime verification explicitly requests this data.
-Normal Submit/CLI and Consolidate use compact completion.
+Normal Submit/CLI use compact completion.
 
 `completed` requires a structurally completed turn with no calls. Empty text is a
 valid completion; Run does not judge whether the answer is useful or sufficient. Failure/cancellation is not rollback and may leave effects uncertain.
@@ -271,8 +286,7 @@ contains `complete:true` and the readable conversation and tool history. Opaque 
 retains its evidence; clients select socket fields through common output targets.
 Submit consumes carry-forward on a
 later store-free submission. Callers retain/pass it unchanged; they do not infer
-continuation from text or failed results. There is no durable resume or automatic
-mid-run consolidation.
+continuation from text or failed results.
 
 
 ### Turn dependency outcome
@@ -357,8 +371,7 @@ arguments; local launcher exit cannot prove remote descendant cleanup.
 ### Completion contract deployment
 
 Detailed fields formerly at the result root now live only in optional `result.evidence`.
-Rebuild cooperating Run callers/readers (Submit, CLI, Consolidate, Setup, and Flow
-when used) with the shared Wire contract. No Goal/State database migration or user
+Rebuild cooperating Run callers and readers with the shared Wire contract. No Goal or State database schema migration or user
 preference change is required. State settlement and artifact storage formats are
 unchanged. This is a deliberate contract change, not a compatibility fallback.
 
@@ -390,39 +403,40 @@ effort; mailbox acknowledgement alone does not. `tests/steering_transport.rs`
 also checks prepared/live steering and application events across component
 exchanges; CLI attachment tests check ordinary selected-event presentation.
 
-## Live provider continuations
+## Model input during a Run
 
-Run keeps each native provider continuation in memory until the Run ends. The default automatic window is the most recent 32 live turns with a 256 KiB serialized continuation target. The newest turn always fits by policy, including when it alone exceeds the target. Set positive `execution.provider_continuation_window` and `execution.provider_continuation_bytes` in a runtime profile. Prepared Run requests use the same fields under `config`.
+Each runtime profile can set these fields under `execution`. A prepared Run accepts them under `config`.
 
-Once older turns leave the automatic window, the model can call `run_continuations` with `action: "list"` or `action: "replay"`. Optional inclusive `start` and `end` select up to eight Run-local turns. Replay requires a start and adds the selected native groups to the next provider request once, in chronological order. Tool execution runs only for newly returned calls. When a turn leaves the automatic window, its original function-call items stay alongside their matching tool results; only the optional replay payload expires. This preserves tool provenance instead of presenting tool-controlled content as assistant text. Call IDs, names, arguments and order remain unchanged, and the independent result window still chooses full output or an Artifact reference. Explicit recall replaces the call-only projection with the native group once, without duplicating calls or outputs.
+| Field | Default | What occupies the window |
+|---|---:|---|
+| `tool_interaction_window` | 128 | Completed call IDs, each with its arguments and result |
+| `tool_call_bytes` | 65,536 | Bytes of complete provider-format calls including their arguments, newest first |
+| `tool_result_bytes` | 98,304 | Bytes of complete provider-format tool result items, newest first |
+| `assistant_message_window` | 32 | Turns containing assistant messages |
+| `reasoning_summary_window` | 32 | Reasoning items containing a nonempty summary |
+| `encrypted_reasoning_window` | 32 | Reasoning items carrying encrypted content |
 
-Recall selections in one batch share the complete Run-to-Turn frame budget. Run uses the production encoder after adding Scratch, steering, the tool catalog and result projections. If optional replay would exceed the 16 MiB frame limit, Run clears that batch's selections and replaces its provisional successful recall results with a correctable `continuation_recall_limit` result. The model may request a smaller range in the same Run; retained turns are not deleted. Preparation alone is repeated, never provider dispatch or tool work. If the ordinary frame also exceeds the limit, the existing terminal `request_limit` remains. Window accounting is emitted only for the frame accepted for dispatch, so rejected recalls are not counted as sent.
+When upgrading a saved profile, remove `tool_result_window`, `provider_continuation_window` and `provider_continuation_bytes`. These keys are rejected. Omitted fields use the defaults above. Choose a byte budget explicitly when replacing a custom result count.
 
-The Run breakdown measures the continuation bytes actually sent. Its window row shows how many recent turns fit, how many older turns remain accessible and how many were recalled for this request. Historical State, carry-forward and diagnostic projections retain public text, summaries and tool evidence. The opaque reasoning payload stays on the live Turn/Run exchange. Existing databases retain their original bytes.
+The outer window counts one interaction per completed call ID. With 129 completed calls, the next request normally contains calls 2 through 129 and their matching results. Call 1, its arguments, its result and any references to them leave the request together. The original interaction remains in the Run. This window does not change how many tools the model can call.
 
-## Recent tool-result window
+Within that window, Run fills two independent byte budgets from newest to oldest. Each stops at the first whole item that would exceed its budget. The items keep their original order in the request.
 
-`execution.tool_result_window` in a runtime profile (or `config.tool_result_window`
-in a prepared Run request) defaults to **32** and accepts 1–100000. This is a
-count, not a byte/token budget or a total-input-size target. Run keeps the latest
-N tool results complete in model input. Older bodies become explicit
-`output_omitted: true` entries carrying the existing `reference.retrieve_response`
-arguments for `artifact_retrieve`. Tool-call IDs and entry order are preserved.
+- **Calls and arguments** share 64 KiB. An older call keeps its name and call ID in place. Its arguments contain a compact reference such as `{"arguments_omitted":true,"reference":{"turn":7}}`. Turn numbers start at 1 in the current Run.
+- **Results** have 96 KiB. An older result carries the Artifact locator or an explicit missing-reference result when capture supplied no locator. A full result can accompany a compact call and vice versa.
 
-Projection occurs when preparing a Turn request. State and carry-forward retain readable conversation and tool evidence. The Artifact retrieval reference continues to identify the original tool output. Every newly returned result is presented at least once, even if a batch
-exceeds the count. Without the retrieval tool or valid retained retrieval
-arguments, older bodies remain intact rather than being silently lost.
+Every fresh batch appears in full on its first presentation, even if it exceeds a byte budget or the interaction count. Later requests apply the normal limits. These rules apply to the current Run's model input. They leave the initial history, stored evidence and carry-forward intact.
 
-`run.stats.tool_result_window` reports `limit`, `full` and `referenced` item/byte
-measurements, plus `unavailable_items` and `fresh_overflow_items`. Byte counts
-measure serialized Turn entries, including their wrappers; they are not token
-counts. The existing `tool_results` section is the combined projected contribution
-and `context_bytes` is the actual complete context-entry array. CLI diagnostics
-format this split on each invocation. `full_result_sizes` reports `median_bytes` and
-`max_bytes` across the actual full serialized entries, including fresh overflow and
-unretrievable bodies; references are excluded. Empty populations omit this field.
-For even counts the median is the midpoint rounded down to a byte.
-Other context can still grow.
+The model can use `run_continuations` to list earlier Turns and recall up to eight Turns for the next request. For example, `{"action":"replay","start":7}` restores the original calls from Turn 7 in place, including any outside the interaction window. Their paired results follow the usual result budget. Only new calls execute. Run checks all requested ranges against the complete next frame before retaining a recall result. If the combined recall exceeds the frame limit, the model receives a correctable error and the saved result identifies the same error. A Run that ends before preparation records the selection as unprepared. Historical State and diagnostic evidence omit the encrypted payload.
+
+Run reports the byte counts of full calls and references in `run.stats.tool_call_window`. The `tool_interaction_window` section reports the automatic count, limit and total completed interactions, with any fresh or recalled extras counted separately. In the Run body, `calls_bytes` and `arguments_bytes` divide the full calls. `call_references_bytes` counts the complete compact calls.
+
+When Run Scratch is enabled, `run.stats.body.run_scratch.parts` reports
+`working_notes` and `progress_and_prospect` in serialized bytes. Together
+they equal the existing `run_scratch.bytes` total. Run measures the message
+with working notes alone and attributes the extra bytes to Progress and
+Prospect. A lone Progress and Prospect entry accounts for its entire message.
+An empty pad reports two zeros. These measurements contain no note text.
 
 ### Multiple tool calls per response
 
@@ -455,3 +469,12 @@ for explicit guarded recovery. Failure settlement itself can also fail.
 Error reporting and retention: [common architecture](../../docs/error-architecture.md).
 
 The effective `settings.output_format` is published with `interaction.admitted`, retained in final `ResultData.output_format`, and stored in State execution metadata. This lets viewers render each interaction using Run's selected format rather than a viewer-session preference, including late subscriptions. It carries the existing Turn descriptor; it is not a new formatting interpreter in Host or Run.
+
+## Tool results in model input
+
+Run measures the compact reply and retrieval arguments against the byte window.
+Execution evidence and the full Artifact protocol response retain the original
+records. A truncated shell stream can have a separate `reference.retrieve_stdout`
+or `reference.retrieve_stderr` receipt. These remain alongside
+`reference.retrieve_response` while the older result is included by reference. Each locator
+can be passed to `artifact_retrieve` or used in an `artifact_retrieve_many` batch.

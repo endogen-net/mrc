@@ -9,6 +9,7 @@ use mrc_discovery_protocol::validation::Validate;
 use crate::{contract::Outcome, domain::{Evidence, HistoryRecord}, session::Cancellation};
 
 pub struct Projection {
+    pub facts_bytes:u64,
     pub history: Vec<Value>, pub developer: usize, pub reasoning: usize,
     pub excluded: Option<&'static str>,
 }
@@ -21,8 +22,15 @@ fn stopped(cancellation: &Cancellation, deadline: Option<Instant>) -> Result<(),
 fn message(role: &str, content: &str) -> Value {
     json!({"type":"message","message":{"role":role,"content":content}})
 }
-pub fn project(record: &HistoryRecord, cancellation: &Cancellation, deadline: Option<Instant>) -> Result<Projection, Outcome> {
-    let mut projection = Projection { history: Vec::new(), developer: 0, reasoning: 0, excluded: None };
+impl Projection {
+    fn fact(&mut self, text:&str) {
+        let item=message("user",text);
+        self.facts_bytes+=serde_json::to_vec(&item["message"]).expect("historical marker").len() as u64;
+        self.history.push(item);
+    }
+}
+pub fn project(record: &HistoryRecord, recent:bool, cancellation: &Cancellation, deadline: Option<Instant>) -> Result<Projection, Outcome> {
+    let mut projection = Projection { facts_bytes:0, history: Vec::new(), developer: 0, reasoning: 0, excluded: None };
     if !record.settled { projection.excluded = Some("not_completed"); return Ok(projection); }
     // Run records only invocation-specific items as State input, not the
     // supplied historical context. Initial items may also occur in receipts.
@@ -41,7 +49,7 @@ pub fn project(record: &HistoryRecord, cancellation: &Cancellation, deadline: Op
     for evidence in &record.conversation {
         stopped(cancellation, deadline)?;
         match evidence {
-            Evidence::Message { role, content } if role == "user" => received_users.push(content.as_str().ok_or_else(unsupported)?.to_owned()),
+            Evidence::Message { role, content, steering_after_calls } if role == "user" => received_users.push((content.as_str().ok_or_else(unsupported)?.to_owned(),*steering_after_calls)),
             Evidence::Message { role, .. } if role == "developer" => projection.developer += 1,
             Evidence::Reasoning => projection.reasoning += 1,
             _ => (), // Retained execution evidence is deliberately not replayed.
@@ -50,15 +58,30 @@ pub fn project(record: &HistoryRecord, cancellation: &Cancellation, deadline: Op
     // Receipts begin with Run's submitted items. Skip only that exact prefix,
     // preserving intentional repeated messages later in this interaction.
     if !received_users.is_empty() && !initial.is_empty() {
-        if !received_users.starts_with(&initial) { return Err(unsupported()); }
+        if !received_users.iter().take(initial.len()).map(|(text,_)|text).eq(initial.iter()) {return Err(unsupported());}
         received_users.drain(..initial.len());
     }
-    initial.extend(received_users);
+    let response=serde_json::from_value::<run::RecordedResponse>(record.response.clone()).ok()
+        .filter(|r|r.validate().is_ok());
+    if recent && (!initial.is_empty() || !received_users.is_empty()) {
+        let mut facts=response.as_ref().map(|r|json!(r.interaction_facts())).unwrap_or_else(||json!({}));
+        facts["interaction_id"]=json!(record.id);
+        facts["ordinal"]=json!(record.ordinal);
+        facts["created_at"]=json!(record.created_at);
+        facts["outcome"]=json!(record.outcome);
+        projection.fact(&format!("[MRC historical interaction facts] {facts}"));
+    }
+    if record.model_submitted && !initial.is_empty() {
+        projection.history.push(message("user", "[MRC · The following task was submitted by a model.]"));
+    }
     projection.history.extend(initial.iter().map(|text| message("user", text)));
+    for (text,after) in received_users {
+        if recent && let Some(n)=after {projection.fact(&format!("[MRC steering after {n} completed calls]"));}
+        projection.history.push(message("user",&text));
+    }
     if record.outcome.as_deref() == Some("completed") {
-        let response: Option<run::RecordedResponse> = serde_json::from_value(record.response.clone()).ok();
-        if let Some(response) = response.filter(|r| r.validate().is_ok() && r.summary.status == "final") {
-            projection.history.push(message("assistant", response.summary.texts.last().expect("validated final answer")));
+        if let Some(response) = response.filter(|r| r.summary.status == "final") {
+            projection.history.push(message("assistant", &response.conversation_answer(record.history_note.as_deref()).expect("validated final answer")));
         } else {
             // Unsupported historical settlements remain evidence, not a guessed
             // final answer. Make the projection gap visible to callers and model.

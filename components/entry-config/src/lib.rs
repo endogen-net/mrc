@@ -100,8 +100,6 @@ impl Entry {
         let resources = serde_json::json!({
             "goal":{"database_path":data.join("goals.sqlite")},
             "state":{"database_path":data.join("state.sqlite")},
-            "understanding":{"database_path":data.join("understanding.sqlite")},
-            "flow":{"database_path":data.join("flows.sqlite")},
             "artifact":{"store_root":data.join("artifacts")},
             "auth":{"directory":data.join("auth")},
             "cli":{"prompt_history_dir":state.join("prompt-history.goals"),"last_goal_path":state.join("last-goal.json")},

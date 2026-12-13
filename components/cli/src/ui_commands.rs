@@ -11,7 +11,7 @@ pub struct Definition {
 pub const DEFINITIONS: &[Definition] = &[
     Definition {name:"/status",usage:"/status",help:"Show the selected session and its current execution."},
     Definition {name:"/scratch",usage:"/scratch [run|goal]",help:"Show current Run notes and progress, Goal note summaries, or both."},
-    Definition {name:"/inspect",usage:"/inspect [general|runs|[run N] tool [call|result] SELECTOR]",help:"Inspect a Run by Goal history ordinal. Tool numbers start at 1. Use previous, next, +3, -3, 11-14 or 11,12,14."},
+    Definition {name:"/inspect",usage:"/inspect [run N] [general|runs|tool [call|result] SELECTOR|calls|arguments|result|changes|coverage]",help:"Inspect a Run by Goal history ordinal. Tool numbers start at 1. Use previous, next, +3, -3, 11-14 or 11,12,14. Recorded views accept from N, through N, prefix N, tool NAME, then contains TEXT or (changes/coverage) path PATH."},
     Definition {name:"/cmd",usage:"/cmd [list|show NAME|run NAME]",help:"List, inspect or execute a command saved with this Goal."},
     Definition {name:"/pause",usage:"/pause",help:"Pause before the next model or tool dispatch."},
     Definition {name:"/resume",usage:"/resume",help:"Continue this paused invocation."},
@@ -27,9 +27,8 @@ pub const DEFINITIONS: &[Definition] = &[
     Definition { name: "/steer", usage: "/steer TEXT", help: "Send literal steering text to the current exact Run." },
     Definition { name: "/env", usage: "/env [NAME]", help: "Choose a registered environment or switch directly. Closes this client without cancelling admitted work." },
     Definition { name: "/wizard", usage: "/wizard [global|NAME|ID]", help: "Resume a Goal's Wizard or the independent global Wizard. /clear inside Wizard resets context, not logs." },
-    Definition { name: "/consolidate", usage: "/consolidate", help: "Submit consolidation for the selected Goal. Acceptance is not completion." },
     Definition { name: "/last", usage: "/last", help: "Read the latest answer for the selected Goal." },
-    Definition { name: "/stats", usage: "/stats [context|history|consolidation|run|turn]", help: "Read a retained UI observation; defaults to context, not live State totals." },
+    Definition { name: "/stats", usage: "/stats [context|history|run|turn]", help: "Read a retained UI observation; defaults to context, not live State totals." },
     Definition { name: "/detach", usage: "/detach", help: "Detach this UI without cancelling admitted work." },
 ];
 
@@ -135,7 +134,6 @@ pub fn parse(text: &str, context: Context<'_>) -> Option<Result<Parsed, String>>
         "/env" if !arguments.contains(char::is_whitespace)=>Ok(local("environment_switch",json!({"name":if arguments.is_empty(){None}else{Some(arguments)}}))),
         "/wizard" if arguments.is_empty()=>Ok(local("spawn",json!({"name":"wizard"}))),
         "/wizard"=>Ok(local("wizard_open",json!({"goal":if arguments=="global" {Value::Null}else{selector(if arguments.is_empty(){context.goal}else{arguments})}}))),
-        "/consolidate" if arguments.is_empty()=>Ok(local("consolidate",json!({"goal_id":context.goal}))),
         "/last" if arguments.is_empty()=>Ok(local("last_answer",json!({"goal_id":context.goal}))),
         "/stats"=>
             Ok(local("measurement",json!({"view":if arguments.is_empty(){"context"}else{arguments}}))),
@@ -173,7 +171,6 @@ mod tests {
             ("/env other","cli","environment_switch",json!({"name":"other"})),
             ("/wizard","cli","spawn",json!({"name":"wizard"})),
             ("/wizard global","cli","wizard_open",json!({"goal":null})),
-            ("/consolidate","cli","consolidate",json!({"goal_id":context().goal})),
             ("/last","cli","last_answer",json!({"goal_id":context().goal})),
             ("/stats","cli","measurement",json!({"view":"context"})),
             ("/stats history","cli","measurement",json!({"view":"history"})),
@@ -187,7 +184,7 @@ mod tests {
     #[test]
     fn standard_shorthands_construct_valid_owner_inputs(){
         use protocol::validation::Validate;
-        for text in ["/goal","/goal -","/goal /projects/example","/future-reasoning","/future-reasoning high","/future-reasoning reset","/env","/env other","/wizard","/wizard global","/consolidate","/last","/stats","/stats history","/stats turn","/detach"] {
+        for text in ["/goal","/goal -","/goal /projects/example","/future-reasoning","/future-reasoning high","/future-reasoning reset","/env","/env other","/wizard","/wizard global","/last","/stats","/stats history","/stats turn","/detach"] {
             let r=request(text);let mut input=r.input;input["type"]=json!(r.operation);
             let command:mrc_wire_session::cli::LiveCommand=serde_json::from_value(input).unwrap();
             command.validate().unwrap();

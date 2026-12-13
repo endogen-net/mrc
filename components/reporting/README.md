@@ -22,7 +22,7 @@ The optional `sqlite` feature preserves the currently executing statement,
 actual typed positional bindings, native error and row-conversion failure. It
 returns owned facts to a store; it emits no reports and changes no transactions,
 locks, retries or cleanup policies. It retains no earlier successful statements.
-State, Goal, Policy, Understanding and Error use this common adapter. Error
+State, Goal, Policy and Error use this common adapter. Error
 excludes stored evidence payload values from its own storage-error reports.
 
 `native_facts` and `io_facts` preserve native source chains; owners must select

@@ -48,7 +48,7 @@ pub fn request_schema() -> Value {
             }), &["document_id", "revision"])}
         }), &["scope_id", "policies"]),
         "config":object(json!({
-            "state":source_schema(), "understanding":source_schema(), "policy":source_schema(),
+            "state":source_schema(), "policy":source_schema(),
             "replay_format":{"type":"string", "const":"openai_responses_v1"},
             "history_projection":{"type":"string", "enum":["execution_replay_v1","conversation_v1"], "default":"conversation_v1"},
             "budget_bytes":integer(1, MAX_OUTPUT as u64, None),
@@ -74,10 +74,9 @@ pub fn request_schema() -> Value {
     schema["x-instructions"] = json!("Explicit instructions, pinned policies in supplied order, then additional_instructions under a Goal instructions heading and paths under Goal locations; omitted text means empty strings; paths are not conversation messages");
     schema["x-budget"] = json!("compact serialized UTF-8 JSON bytes of {instructions,history}, including escaping and punctuation; no provider token guarantee");
     schema["x-source-operations"] = json!({"policy":{"component":"mrc-policy","protocol":"mrc-component", "operations":["document_get"]},
-        "understanding":{"component":"mrc-understanding","protocol":"mrc-component", "operations":["current"]},
         "state":{"component":"mrc-state","protocol":"mrc-component", "operations":["interaction_get","history_read","history_window"]}});
     schema["x-source-bounds"] = json!({"aggregate_unit":"sum of reply JSON bytes excluding LF",
-        "policy_reply_bytes":16777216,"understanding_reply_bytes":16777216,"state_reply_bytes":134217728,
+        "policy_reply_bytes":16777216,"state_reply_bytes":134217728,
         "completion":"complete sources and untruncated prepared instructions/history"});
     schema["x-framing"] = json!("newline-terminated UTF-8 JSON; bounds exclude newline");
     schema["x-modes"] = json!(["invoke"]);

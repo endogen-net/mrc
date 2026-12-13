@@ -28,6 +28,8 @@ fn discovery_is_valid_and_argument_errors_are_delivered_as_tool_results() {
         ("edit",json!({"path":"a","old_text":"","new_text":"x"})),
         ("read",json!({"path":"a\nb"})),("file_info",json!({"path":"a","extra":true})),
         ("find_files",json!({"path":".","pattern":"../*"})),
+        ("find_files",json!({"path":".","pattern":"*","detailed":null})),
+        ("list_dir",json!({"path":".","detailed":"true"})),
         ("search_text",json!({"path":".","query":"a\nb"})),
         ("search_text",json!({"path":".","query":"x","exclude":["/bad"]})),
         ("search_text",json!({"path":".","query":"x","result_mode":"unknown"})),

@@ -5,6 +5,7 @@ mod discovery;
 mod error;
 mod history;
 mod history_read;
+mod calls;
 mod migrations;
 mod observation;
 mod legacy_queues;

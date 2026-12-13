@@ -87,7 +87,9 @@ def run(root):
                 discovery = invoke(tool, 'describe_tools', {}, {})
                 assert {t['name'] for t in discovery['tools']} == {
                     'state_history_index', 'state_history_read', 'state_interaction_get', 'state_trace_read',
-                    'state_history_list', 'state_trace_list', 'state_interaction_inspect', 'state_interaction_read'}
+                    'state_history_list', 'state_trace_list', 'state_interaction_inspect', 'state_interaction_read', 'state_interaction_calls', 'scope_create'}
+                calls = read('state_interaction_calls', dict(interaction_id=large_id, scope_id='large'))
+                assert calls['interaction_id'] == large_id and not calls['entries']
                 index = read('state_history_index', dict(scope_id='scope', offset=1))
                 assert index['count'] == 3 and index['entry']['id'] == ids[1]
                 head = index['through_ordinal']
@@ -95,7 +97,7 @@ def run(root):
                 found = []
                 while True:
                     found.extend(e['id'] for e in page['entries'])
-                    assert all(e['evidence'] == [] for e in page['entries'])
+                    assert all('evidence' not in e and 'execution' not in e for e in page['entries'])
                     cursor = page['next_after_ordinal']
                     if cursor is None:
                         break

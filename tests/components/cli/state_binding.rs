@@ -34,7 +34,7 @@ async fn state_binding_worker() {
     let directory=std::env::var("MRC_BINDING_WORKER").expect("private child fixture");
     let directory=Path::new(&directory);
     let goal=serde_json::from_value(json!({"id":"goal","revision":1,"name":"test","instructions":"test","locations":[],
-        "scope_id":"goal-scope","runtime_ref":"test","resources":{"session_id":"session-goal","queue_id":"queue-goal","flow_ids":[],"cron_ids":[]}})).unwrap();
+        "scope_id":"goal-scope","runtime_ref":"test","resources":{"session_id":"session-goal","queue_id":"queue-goal","cron_ids":[]}})).unwrap();
     assert!(state_commands::resolve(directory,&goal,&directory.join("auth")).await.unwrap().is_none());
     let mut catalogue=Catalogue::default();
     for (store,count) in [("a.json",1),("b.json",2)] {

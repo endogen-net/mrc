@@ -259,7 +259,7 @@ pub fn descriptions() -> Vec<Description> {
     NAMES.iter().map(|name| Description {version:1,name:(*name).into(),parameters:arguments_schema(name),
         description:format!("{} Rust only, parsed from current disk bytes per call; no cache, macro expansion, cfg evaluation or semantic resolution. Byte offsets are zero-based UTF-8, end-exclusive; lines are one-based. Hashes identify source versions. Partial parsing and limits are explicit. Relative paths use configured cwd.",match *name {
             "code_outline"=>"Outline declarations and signatures in one file. Default depth 1; optionally select a container and expand its children. Ambiguity returns candidates.",
-            "code_read_item"=>"Read one complete declaration, optionally with attached docs/attributes. Select by name/scope/kind or containing byte offset (innermost item). Reject stale expected_sha256; oversized items return ranges, never partial source.",
+            "code_read_item"=>"Read one complete declaration, optionally with attached docs/attributes. Select by name/scope/kind, or reuse a declaration from outline/find with selector {by:byte,offset:range.start_byte} and its file expected_sha256 (innermost item). Reject stale expected_sha256; oversized items return ranges, never partial source.",
             _=>"Find declarations by exact name (or explicit substring) and optional kind in 1–16 explicit files/directories. No symlink traversal or gitignore processing. Skips .git and target directories; at most depth 20, 20000 entries, 128 files, 32 MiB source and 100 results. Reissue narrower requests after omissions.",
         }),capture_directory:false,working_directory_config:Some("cwd".into()),host_session_config:None,runtime_target:None,
     }).collect()

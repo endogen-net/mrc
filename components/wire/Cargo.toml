@@ -173,10 +173,6 @@ name = "run_submission_origin"
 path = "../../tests/components/wire/run_submission_origin.rs"
 
 [[test]]
-name = "runtime_consolidation"
-path = "../../tests/components/wire/runtime_consolidation.rs"
-
-[[test]]
 name = "runtime_gate"
 path = "../../tests/components/wire/runtime_gate.rs"
 

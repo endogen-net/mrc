@@ -223,7 +223,7 @@ These transport limits do not cancel model work.
 ### Admission recovery
 
 Clients must save the original command and native request ID before submission.
-Gateway persists `runtime_submit_goal` and `runtime_consolidate_goal` requests
+Gateway persists `runtime_submit_goal` requests
 and runs native calls independently of the network socket. An identical ID/frame
 joins the existing call or receives its saved successful reply; different
 content with the same ID conflicts.

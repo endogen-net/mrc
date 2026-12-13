@@ -91,6 +91,7 @@ mod tests {
             settlement: uncertain.then_some("uncertain"),
             result: Some(ResponseResult::Complete(ResultData {
                 output_format:None,
+                refusal:None,
                 carry_forward:None,
                 result_complete: status == "completed",
                 run_id: "0".repeat(32),

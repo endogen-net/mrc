@@ -1,5 +1,5 @@
 //! Resolve selected public inputs once and freeze the owner invocation.
-use mrc_wire_session::{submit as api, goal, setup, run, consolidate};
+use mrc_wire_session::{submit as api, goal, setup, run};
 use mrc_wire_provider::{auth, turn};
 use mrc_wire_context::context;
 use protocol::interfaces::invocation::Endpoint;
@@ -8,10 +8,9 @@ use protocol::validation::Validate;
 use tokio_util::sync::CancellationToken;
 use crate::adapter::{call,envelope,Failure};
 pub struct Prepared {pub retention:mrc_invocation::observation::RetentionSelection,pub endpoint:Endpoint,pub cwd:Option<String>,pub request:Value,pub turn_number:Option<u64>}
-fn replacement(runtime:&api::RuntimeDefinition,config:&api::Config,operation:&str)->Option<protocol::interfaces::invocation::Replacement>{
+fn replacement(runtime:&api::RuntimeDefinition,operation:&str)->Option<protocol::interfaces::invocation::Replacement>{
  let (component,endpoint)=match operation{
   "recover"=>return None,
-  "consolidate"=>("mrc-consolidate",&config.consolidate_endpoint),
   _=>("mrc-run",&runtime.run_endpoint),
  };
  Some(protocol::interfaces::invocation::Replacement{component:component.into(),ssh:endpoint.ssh.is_some()})
@@ -104,7 +103,7 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
   return Err(Failure::invalid("queue_selection","runtime.queue","Selected runtime does not configure Queue"));
  }
  retention=boundary.establish(runtime.error_socket.as_deref(),cancel).await?;
- boundary.handoff_selection(runtime.caller_error_socket.as_deref(),replacement(&runtime,&config,&request.operation),&retention,cancel).await?;
+ boundary.handoff_selection(runtime.caller_error_socket.as_deref(),replacement(&runtime,&request.operation),&retention,cancel).await?;
  validate_recording(&runtime,scope_id.is_some(),&request.operation)?;
  // Acknowledgement-only work resolves the same owners, but needs no model/tools/Context.
  if request.operation=="recover" {
@@ -160,12 +159,6 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
   runtime:provenance,workdir:runtime.execution.workdir.clone(),max_model_invocations:runtime.execution.max_turns,
  });
  let credentials=run::CredentialSelection::Auth{source:run::CredentialSource{directory:runtime.auth_directory.clone(),endpoint:runtime.auth_endpoint.clone(),account_id:runtime.account.clone()}};
- if request.operation=="consolidate" {
-  let scope_id=scope_id.ok_or_else(||Failure::invalid("consolidation","input.selection","Consolidation requires a history scope"))?;
-  let consolidation_config=consolidate::Config{context:runtime.context.ok_or_else(||Failure::invalid("consolidation","runtime.context","Consolidation requires Context configuration"))?,run_endpoint:runtime.run_endpoint,credentials,execution:runtime.execution.with_tools(tools),cwd:runtime.launch_cwd.clone()};
-  let mut prepared=envelope(&request.output_targets,trace,id,"consolidate",consolidate::Input{scope_id,instructions,paths},consolidation_config);prepared["result_delivery"]=json!(request.result_delivery);
-  return Ok(Some(Prepared{retention,endpoint:config.consolidate_endpoint,cwd:runtime.launch_cwd,request:prepared,turn_number:None}));
- }
  let window=match (&runtime.context,scope_id.as_deref()){
   (Some(ctx),Some(scope))=>crate::history::select(&runtime,ctx,&tools,scope)?,
   _=>None,
@@ -173,7 +166,7 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
  if window.is_some(){crate::history::note_format(&mut runtime.execution.settings)?;}
  if let Some(target)=&input.overrides.investigation_target {
   if target.is_empty()||target.len()>64||!target.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'){return Err(Failure::invalid("selection","investigation_target","Invalid investigation target"));}
-  instructions.push_str(&format!("\nCurrent investigation target: {target}. Use it for ambiguous operational requests. An explicit request for a different target takes precedence."));
+  instructions.push_str(&format!("\nCurrent investigation target: {target}."));
  }
  if tool_targets.values().any(|v|*v==run::ToolAccess::Required) && tools.tool_binaries.is_empty(){
   return Err(Failure::invalid("tool_selection","tool_profiles","Routed components require a selected tool family or an explicit tool_less_targets entry"));
@@ -181,12 +174,7 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
  let mut prepared_window=None;
  // Only explicit recovery acknowledges an orphaned pending interaction. No startup replay.
  recover_previous(&mut input.submission,scope_id.as_deref(),&runtime,&request.output_targets,trace,id,cancel,&retention).await?;
- if input.submission.previous_trace_id.is_some() && runtime.recording.is_some() && let Some(previous_id)=&input.submission.previous_interaction_id {
-  let scope_id=scope_id.as_ref().ok_or_else(||Failure::invalid("recovery","input.selection","A prior scoped interaction reference requires a history scope"))?;
-  input.prompt=format!("Previous State interaction reference: {previous_id} (scope {}).\n\n{}",scope_id,input.prompt);
-  if input.prompt.len()>api::MAX_PROMPT {return Err(Failure::new("input_limit"));}
- }
- let (history,item,head,turn_number)=if let Some(context)=&runtime.context {
+ let (mut history,item,head,turn_number)=if let Some(context)=&runtime.context {
   let scope_id=scope_id.as_ref().ok_or_else(||Failure::invalid("context_build","input.selection","Context construction requires a history scope"))?;
   if input.carry_forward.is_some(){return Err(Failure::invalid("context_build","input.carry_forward","Carry-forward history cannot be combined with Context construction"));}
   let mut prepared_request=envelope(&request.output_targets,trace,id,"build",json!({"scope_id":scope_id,"additional_instructions":instructions,"paths":paths,"instructions":runtime.execution.settings.instructions,"prompt":input.prompt,"policies":context.policies}),&context.config);
@@ -200,20 +188,19 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
    (None,None)=>{},
    _=>return Err(Failure::invalid("context_build","window","Context did not confirm the selected history projection")),
   }
-  let boundary=result.sources.consolidation.as_ref().map_or(0,|c|c.coverage.through_ordinal);
   let number=if let Some(w)=&prepared_window{
    let h=&result.sources.history;
-   if boundary>h.through_ordinal || h.after_ordinal!=boundary.max(h.through_ordinal.saturating_sub(w.stats.recent.limit))
-       || w.stats.notes.items!=(h.after_ordinal-boundary).min(w.stats.notes.limit)
+   if h.after_ordinal!=h.through_ordinal.saturating_sub(w.stats.recent.limit)
+       || w.stats.notes.items!=h.after_ordinal.min(w.stats.notes.limit)
        || h.interactions.len() as u64!=h.through_ordinal-h.after_ordinal{
     return Err(Failure::new("dependency_error"));
    }
-   h.through_ordinal.checked_sub(boundary).and_then(|n|n.checked_add(1)).ok_or_else(||Failure::new("dependency_error"))?
+   next_turn(h)?
   }else{next_turn(&result.sources.history)?};
-  let item=result.history.pop().ok_or_else(||Failure::new("dependency_error"))?;
+  let item=result.input.pop().ok_or_else(||Failure::new("dependency_error"))?;
   if !matches!(&item,context::Item::Message{message} if message.role=="user"&&message.content==input.prompt){return Err(Failure::new("dependency_error"));}
   runtime.execution.settings.instructions=result.instructions;
-  let history=result.history.into_iter().map(entry).collect();
+  let history=result.input.into_iter().map(entry).collect();
   (history,entry(item),Some(i64::try_from(result.sources.history.through_ordinal).map_err(|_|Failure::new("dependency_error"))?),Some(number))
  }else{
   let governing=&mut runtime.execution.settings.instructions;
@@ -228,6 +215,19 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
   (input.carry_forward.map(|c|c.history).unwrap_or_default(),turn::Entry::Message{message:turn::Message{role:turn::Role::User,content:input.prompt}},None,None)
  };
 
+ // Only the literal task belongs in the invocation-specific State input.
+ // Recovery guidance describes this attempt and is never part of a queued edit.
+ if let Some(trace) = input.submission.previous_trace_id {
+  let mut notice=format!("[MRC Queue recovery] Previous trace {trace}. Completion is unconfirmed. Inspect prior work and the handoff before repeating any action. Avoid duplicate effects.");
+  if let Some(previous)=&input.submission.previous_interaction_id {
+   let scope=scope_id.as_ref().ok_or_else(||Failure::invalid("recovery","input.selection","A prior scoped interaction reference requires a history scope"))?;
+   notice.push_str(&format!(" Previous State interaction {previous} in scope {scope}."));
+  }
+  history.push(turn::Entry::Message{message:turn::Message{role:turn::Role::User,content:notice}});
+ }
+ if let mrc_wire_session::state::Actor::Model{..}=input.actor {
+  history.push(turn::Entry::Message{message:turn::Message{role:turn::Role::User,content:"[MRC · The following task was submitted by a model.]".into()}});
+ }
  let recording=runtime.recording.map(|r|->Result<_,Failure>{
   let scope=match &scope_id {Some(scope_id)=>run::Scope::Scoped{scope_id:scope_id.clone(),expected_history_head:head.ok_or_else(||Failure::invalid("recording_validation","history_head","Scoped recording requires a history head from Context"))?},None=>run::Scope::Standalone};
   Ok(run::RecordingConfig{submission:input.submission.clone(),actor:input.actor.clone(),state_endpoint:r.state_endpoint,database_path:r.database_path,busy_timeout_ms:r.busy_timeout_ms,scope,timeout_seconds:r.timeout_seconds})
@@ -251,7 +251,7 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
 /// contracts carry State authority identity, admit scoped recording only with
 /// local callers; do not infer co-location from SSH aliases or nested routes.
 fn validate_recording(runtime:&api::RuntimeDefinition,scoped:bool,operation:&str)->Result<(),Failure>{
- if !scoped || operation=="consolidate" {return Ok(());}
+ if !scoped {return Ok(());}
  let Some(recording)=&runtime.recording else{return Ok(());};
  if runtime.run_endpoint.ssh.is_some(){return Err(Failure::invalid("recording_validation","runtime.run_endpoint.ssh","Scoped recording and recovery require Run local to Submit; State authority equivalence is not established for SSH Run"));}
  // Acknowledgement-only recovery uses the selected recording source, not Context.
@@ -274,8 +274,8 @@ fn entry(item:context::Item)->turn::Entry {
 
 // Use persisted coverage, not replay item count (one interaction can have many items).
 fn next_turn(history: &context::HistoryCoverage) -> Result<u64, Failure> {
- history.through_ordinal.checked_sub(history.after_ordinal)
-  .and_then(|count| count.checked_add(1))
+ if history.through_ordinal<history.after_ordinal {return Err(Failure::new("dependency_error"));}
+ history.through_ordinal.checked_add(1)
   .ok_or_else(|| Failure::new("dependency_error"))
 }
 
@@ -283,13 +283,13 @@ fn next_turn(history: &context::HistoryCoverage) -> Result<u64, Failure> {
 mod numbering_tests {
  use super::*;
  #[test]
- fn numbering_uses_persisted_history_and_resets_at_consolidation() {
+ fn numbering_uses_state_head_even_with_a_short_window() {
   let mut history = context::HistoryCoverage {after_ordinal:0,through_ordinal:88,complete:true,interactions:vec![]};
   assert_eq!(next_turn(&history).unwrap(),89);
   history.after_ordinal=88;
-  assert_eq!(next_turn(&history).unwrap(),1);
+  assert_eq!(next_turn(&history).unwrap(),89);
   history.through_ordinal=90;
-  assert_eq!(next_turn(&history).unwrap(),3);
+  assert_eq!(next_turn(&history).unwrap(),91);
  }
  #[test]
  fn inconsistent_coverage_is_rejected() {
@@ -306,7 +306,6 @@ mod numbering_tests {
   value["recording"]=json!({"state_endpoint":{"command":"/usr/bin/mrc-state","args":["invoke"]},"database_path":"/state.sqlite","timeout_seconds":3});
   let remote:api::RuntimeDefinition=serde_json::from_value(value.clone()).unwrap();
   assert!(validate_recording(&remote,false,"run").is_ok());
-  assert!(validate_recording(&remote,true,"consolidate").is_ok());
   assert!(validate_recording(&remote,true,"run").is_err());
   assert!(validate_recording(&remote,true,"recover").is_err());
   value["run_endpoint"].as_object_mut().unwrap().remove("ssh");

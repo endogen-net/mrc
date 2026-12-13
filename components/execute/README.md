@@ -15,12 +15,19 @@ failure. Partial products on nonzero exit do not establish completion.
 
 ## Discovery and routing
 
-`describe` returns descriptions and an explicit `catalog` of tool paths and
-advertised capabilities. Run retains that catalog for one interaction. `execute`
-accepts either selected `paths`, or the pinned catalog with empty `paths`; it does
-not rediscover catalog entries. This is an ephemeral descriptor, not a registry,
-daemon or executable inode pin. A caller must not replace binaries midway through
-work. Tools remain responsible for validating their own arguments and configuration.
+`describe` returns tool descriptions, the `catalog` of registrations and the
+discovery exchanges in `result.discovery`. Run keeps that catalog for the
+interaction. When `execute` receives executable paths it performs discovery
+and returns the discovery evidence alongside the batch. A discovery failure
+retains the partial exchanges.
+
+With a supplied `config.catalog` and empty `paths`, Execute uses those
+registrations directly. The response omits `discovery` on this path. The
+original discovery remains available in a recorded Run. The batch still
+reports each attempted call, including failures and capture evidence.
+The catalog pins descriptions and paths for this interaction. Executable
+files can still change, so keep them in place until the work finishes.
+Tools validate their own arguments and configuration.
 
 `describe` alone accepts `config.catalog_only:true` (default false). This returns
 the real catalogue without requiring runtime bindings, so Setup can compare the
@@ -92,7 +99,7 @@ remain secret-safe and bounded.
 The Wire-owned `config.runtime` group is one central map:
 
 ```json
-{"runtime":{"gate_sockets":{"queue":"/run/user/1000/mrc/gate.sock","understanding":"/run/user/1000/mrc/understanding.sock"}}}
+{"runtime":{"gate_sockets":{"queue":"/run/user/1000/mrc/gate.sock","state":"/run/user/1000/mrc/state.sock"}}}
 ```
 
 The paths are interpreted on Execute's host. An empty map is valid without

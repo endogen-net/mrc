@@ -28,7 +28,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
  let runtime=json!({"account":"runtime-account-not-caller","auth_endpoint":endpoint(&script),"auth_directory":"/destination/auth","run_endpoint":endpoint(&script),"execution":{"settings":{"model":"test","instructions":"","reasoning_effort":"low","reasoning_summary":"none","reasoning_context":"current_turn"},"turn_endpoint":{"command":"/unused-turn","args":[]},"execute_endpoint":{"command":"/unused-execute","args":[]},"runtime":{"gate_sockets":{}},"request_timeout_seconds":0,"tool_timeout_seconds":0}});
  std::fs::write(d.join("runtime.json"),runtime.to_string()).unwrap();
  std::fs::write(d.join("goal-account"),"null").unwrap();
- let r=json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"operation":"run","input":{"selection":{"type":"goal","endpoint":endpoint(&script),"config":{"database_path":"/test/goals"},"goal":{"id":"destination"}},"runtime":{"type":"profile","directory":d,"name":null},"prompt":"test"},"config":{"setup_endpoint":endpoint(&script),"consolidate_endpoint":{"command":"/unused","args":[]}}});
+ let r=json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"operation":"run","input":{"selection":{"type":"goal","endpoint":endpoint(&script),"config":{"database_path":"/test/goals"},"goal":{"id":"destination"}},"runtime":{"type":"profile","directory":d,"name":null},"prompt":"test"},"config":{"setup_endpoint":endpoint(&script)}});
  let typed:mrc_wire_session::submit::Request=serde_json::from_value(r.clone()).unwrap();typed.validate().unwrap();r
 }
 fn run(r:&Value)->std::process::Output{

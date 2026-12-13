@@ -65,7 +65,7 @@ pub fn execute(db: &Connection, operation: Operation) -> Result<Value> {
             let after=after_ordinal as u64;
             let head:i64=db.query_row("SELECT coalesce(max(ordinal),0) FROM scoped_interactions WHERE scope_id=?1",[&scope_id],|row|row.get(0))?;
             let head=u64::try_from(head).map_err(|_|Error::invalid("negative history head"))?;
-            if head < after {return Err(Error::invalid("consolidation boundary exceeds State history"));}
+            if head < after {return Err(Error::invalid("Window start exceeds State history"));}
             let recent_after=after.max(head.saturating_sub(recent));
             let notes_after=after.max(recent_after.saturating_sub(notes));
             let mut query=db.prepare("SELECT ordinal,id,history_note,outcome FROM scoped_interactions

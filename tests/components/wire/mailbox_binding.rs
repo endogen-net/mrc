@@ -10,7 +10,7 @@ fn request()->Value {
             "turn_endpoint":{"command":"/not-present/turn","args":["invoke"]},
             "execute_endpoint":{"command":"/not-present/execute","args":["invoke"]}}})
 }
-fn binding()->Value {json!({"socket_path":"/selected/mailbox.sock","invocation_id":"550e8400-e29b-41d4-a716-446655440000"})}
+fn binding()->Value {json!({"mailbox_id":{"service_id":"220e8400-e29b-41d4-a716-446655440000","allocation":1},"socket_path":"/selected/mailbox.sock","invocation_id":"550e8400-e29b-41d4-a716-446655440000"})}
 fn common(v:&Value)->bool {codec::decode::<component::Request<Value,Value>>(&serde_json::to_vec(v).unwrap(),65536).is_ok()}
 fn owner(v:&Value)->bool {codec::decode::<run::Invocation>(&serde_json::to_vec(v).unwrap(),65536).is_ok()}
 
@@ -42,8 +42,7 @@ fn invalid_or_mismatched_bindings_never_become_an_implicit_target() {
 fn superseded_owner_control_is_rejected_not_migrated() {
     let mut r=request();r["config"]["control"]=binding();
     assert!(!owner(&r));
-    let config=json!({"setup_endpoint":{"command":"/setup","args":[]},"auth_endpoint":{"command":"/auth","args":[]},
-                      "consolidate_endpoint":{"command":"/consolidate","args":[]},"control":binding()});
+    let config=json!({"setup_endpoint":{"command":"/setup","args":[]},"auth_endpoint":{"command":"/auth","args":[]},"control":binding()});
     assert!(serde_json::from_value::<submit::Config>(config).is_err());
     assert!(serde_json::from_value::<mailbox::Binding>(binding()).is_ok());
 }

@@ -12,7 +12,7 @@ Use `run_progress_update` when keeping your place helps. Record what you can rel
 
 Each edit advances the entry revision and the pad revision. A revision receipt identifies both. To inspect the inputs behind an earlier conclusion, read the first revision of that conclusion, then use its `pad_revision` to read another Run entry or the entire Run pad. A `turn` selector returns the state after the last edit in that Turn. When several edits share a Turn, use the pad revision to select an exact point. Revise changes the supplied fields and preserves the others. Revise and retire take `expected_revision` so competing edits to a Goal note are visible to the caller. Retirement removes the note from the active view and preserves earlier revisions.
 
-A Run holds up to 64 current entries and 64 KiB of combined title and body text. The Goal index takes up to 16 entries within 3,950 bytes of compact JSON before message framing. Read and search remain available beyond that limit. The Goal index is loaded on first use by Run and refreshed after this Run edits it. Explicit reads and searches see other Runs’ committed changes. Historical entries and tool results are retrieved on demand.
+A Run holds up to 64 current entries and 64 KiB of combined title and body text. The Goal index includes the most recently changed 16 active entries, including their full titles and summaries. Read and search remain available beyond that limit. The Goal index is loaded on first use by Run and refreshed after this Run edits it. Explicit reads and searches see other Runs’ committed changes. Historical entries and tool results are retrieved on demand.
 
 Run Scratch is a SQLite file at the configured execution location. Goal Scratch instead belongs to the environment owning the selected Goal: its automatic index, explicit operations and Compare operands all invoke the same `goal_scratch` Runtime Gate target. No tool falls back to an executor-local Goal database. The owner retains the existing `<goal-database>.goal-scratch.sqlite` pathname and revision history. Wizard and Witch bind their private owner target beside their private history database. First write initializes that store. Each revision references its title, summary and body by value ID, so editing one field stores its new text once. Run notes are keyed to the originating Run and each later Run starts with an empty Run pad.
 
@@ -27,3 +27,8 @@ Malformed model arguments remain correctable tool data. Artifact dependency fail
 Forwarded Goal owner terminal outcomes use the shared component exit contract: `failed`, `cancelled` and `limit` exit 1, `rejected` exits 2, and `delivery_failed` exits 3. The wrapper's report and failure product preserve the outcome and any uncertain settlement, with the owner report as a cause and the owner/helper observations as dependencies. This prevents a valid owner rejection or delivery failure from becoming an exit/report protocol mismatch at the caller.
 
 The compiled-in default tools, Wizard and Witch expose Scratch and Compare alongside `inform`. Scratch tool calls use ordinary tool dispatch diagnostics. The CLI shows entry counts and serialized bytes for each selected Scratch section in the Run body. Turn includes those bytes in its Run total.
+
+Reading one entry by ID or listing its revisions also returns the original
+`call_id` alongside the Run and Turn. Use that ID with `state_interaction_calls`
+in the corresponding interaction to find the call position and inspect nearby
+work. The automatic Scratch views keep their existing size and selection rules.

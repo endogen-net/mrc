@@ -123,7 +123,7 @@ async fn invoke_inner(call: &Call,submit:Option<(&crate::dependency::GateCall,&p
         return output::failure("cancelled", "cancelled", false);
     }
     let adapter = submit.map(|(a,_)|a).unwrap_or_else(||call.gate.as_ref().expect("tool-owned Gate call"));
-    let reading_goal=submit.is_some()&&matches!(&call.operation,Operation::SubmitGoal(..)|Operation::ConsolidateGoal(..));
+    let reading_goal=submit.is_some()&&matches!(&call.operation,Operation::SubmitGoal(..));
     let component=if reading_goal{"mrc-goal"}else if submit.is_some(){"mrc-submit"}else{"mrc-runtime-invoke"};
     let max_response=if reading_goal{mrc_wire_session::goal::MAX_RESPONSE+1}else if submit.is_some(){mrc_wire_host::host::MAX_RESPONSE+1}else{protocol::interfaces::runtime_gate::REPLY_BYTES};
     let expected = protocol::error_store::Expected {
@@ -397,7 +397,6 @@ async fn invoke_inner(call: &Call,submit:Option<(&crate::dependency::GateCall,&p
             let product=match product{Ok(p)=>p,Err(e)=>{let _=context.rejected_product(helper.observation_ref.clone(),&e,Some((&bytes,source_end.clone())));return output::failure("failed","dependency_response_invalid",false);}};
             let goal=match &call.operation {
                 Operation::SubmitGoal(input,_)=>&input.goal,
-                Operation::ConsolidateGoal(input,_)=>&input.goal,
                 _=>unreachable!(),
             };
             let operation=mrc_wire_session::goal::Operation::GoalGet{goal:goal.clone()};

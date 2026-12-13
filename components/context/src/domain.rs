@@ -9,7 +9,6 @@ pub struct Build {
     pub instructions: String,
     pub policies: Vec<PinnedPolicy>,
     pub state: Source,
-    pub understanding: Option<Source>,
     pub policy: Option<Source>,
     pub replay: ReplayFormat,
     pub limits: BuildLimits,
@@ -45,7 +44,7 @@ pub struct BuildLimits {
 // retained structurally for the replay boundary, never reconstructed.
 #[derive(Debug)]
 pub enum Evidence {
-    Message { role: String, content: serde_json::Value },
+    Message { steering_after_calls:Option<usize>, role: String, content: serde_json::Value },
     Reasoning,
     ToolCall,
     ToolResult { id: String, result: serde_json::Value },
@@ -53,28 +52,27 @@ pub enum Evidence {
 }
 #[derive(Debug)]
 pub struct HistoryRecord {
+    pub created_at:String,
+    pub model_submitted: bool,
     pub id: String,
     pub scope: String,
     pub ordinal: u64,
     pub settled: bool,
     pub outcome: Option<String>,
+    pub history_note: Option<String>,
     pub conversation: Vec<Evidence>,
     pub input: serde_json::Value,
     pub response: serde_json::Value,
     pub legacy: bool,
 }
 pub struct PolicyDocument { pub reference: PinnedPolicy, pub content: String }
-pub struct Consolidation {
-    pub id: String, pub scope: String, pub revision: u64, pub content: String,
-    pub through: u64, pub boundary: Option<String>,
-}
 pub struct HistoryPage {
     pub entries: Vec<HistoryRecord>, pub through: u64, pub next: Option<u64>,
 }
 pub struct SourceSnapshot {
     pub notes: Vec<mrc_wire_session::state::HistoryNote>,
-    pub policies: Vec<PolicyDocument>, pub consolidation: Option<Consolidation>,
-    pub history: Vec<HistoryRecord>, pub after: u64, pub through: u64,
+    pub policies: Vec<PolicyDocument>,
+    pub history: Vec<HistoryRecord>, pub through: u64,
     pub bytes: usize,
 }
 
@@ -85,6 +83,6 @@ pub fn deadline(seconds: u64) -> Option<std::time::Instant> {
 
 impl SourceSnapshot {
     pub fn raw_after(&self, window:Option<&mrc_wire_context::context::WindowRequest>)->u64{
-        window.map_or(self.after,|w|self.after.max(self.through.saturating_sub(w.recent)))
+        window.map_or(0,|w|self.through.saturating_sub(w.recent))
     }
 }

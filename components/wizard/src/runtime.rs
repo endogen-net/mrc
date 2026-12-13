@@ -328,14 +328,13 @@ pub fn attach(
         "state",
         "goal",
         "error",
-        "queue",
+        "runtime",
         "setup",
         "artifact",
-        "understanding",
         "broker",
         "host",
     ] {
-        let suffix = if matches!(n, "broker" | "host") {
+        let suffix = if matches!(n, "broker" | "host" | "runtime") {
             "-client"
         } else {
             ""

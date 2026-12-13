@@ -20,7 +20,7 @@ impl Call {
         let _=correlation;let correlation=Some(mrc_reporting::fresh_id());
         let gate_id=mrc_reporting::fresh_id();
         let (operation,input,cfg,ranges) = match op {
-            Operation::Retrieve(input,cfg)=>("artifact_retrieve",json!(input),cfg,vec![]),
+            Operation::Retrieve(input,cfg)=>("artifact_retrieve",json!(input),cfg,vec![(input.artifact_id,input.offset,input.max_bytes as usize)]),
             Operation::RetrieveMany(input,cfg)=>{
                 let ranges=input.items.iter().map(|i|(i.artifact_id.clone(),i.offset,i.max_bytes)).collect();
                 ("artifact_retrieve_many",json!(input),cfg,ranges)
@@ -85,7 +85,24 @@ impl Call {
                 return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("artifact batch product does not match requested ranges")));
             }
         }
-        Ok(output::completed(product.result))
+        let mut result = product.result;
+        if self.operation == "artifact_retrieve" {
+            use base64::{Engine, engine::general_purpose::STANDARD};
+            let invalid = || protocol::codec::DecodeError::Validation(protocol::validation::Invalid(
+                "artifact product does not match the requested range or byte count"
+            ));
+            let (id, offset, max) = &self.ranges[0];
+            let bytes = STANDARD.decode(result["data"].as_str().ok_or_else(invalid)?).map_err(|_| invalid())?;
+            if result["artifact_id"] != id.as_str() || result["offset"] != *offset
+                || bytes.len() > *max || result["bytes_read"] != bytes.len() {
+                return Err(invalid());
+            }
+            if let Ok(text) = String::from_utf8(bytes) {
+                result["data"] = Value::String(text);
+                result["encoding"] = json!("utf8");
+            }
+        }
+        Ok(output::completed(result))
     }
     pub fn failure(&self,reports:Option<&protocol::observation::ObservedReports>,exit:Option<i32>)->Result<Option<Value>,()> {
         let reports=reports.ok_or(())?;
@@ -110,6 +127,23 @@ mod tests {
     }
     fn product(call:&Call,result:Value)->Vec<u8> {
         let mut bytes=serde_json::to_vec(&json!({"protocol":"mrc-component","version":1,"trace_id":call.trace_id,"request_id":call.correlation,"result":result})).unwrap();bytes.push(b'\n');bytes
+    }
+    #[test]
+    fn text_and_binary_single_reads_preserve_range_semantics() {
+        let mut c = call();
+        c.operation = "artifact_retrieve";
+        for (encoded, size, encoding, data) in [("b2s=",2,"utf8","ok"),("/w==",1,"base64","/w==")] {
+            let mut item=valid()["items"][0].take();
+            item.as_object_mut().unwrap().remove("position");
+            item["encoding"]=json!("base64");
+            item["data"]=json!(encoded);
+            item["bytes_read"]=json!(size);
+            let projected=c.validate(&product(&c,item.clone())).unwrap();
+            assert_eq!(projected["result"]["encoding"],encoding);
+            assert_eq!(projected["result"]["data"],data);
+            item["bytes_read"]=json!(99);
+            assert!(c.validate(&product(&c,item)).is_err());
+        }
     }
     fn valid()->Value {json!({"complete":true,"requested_items":1,"items":[{"position":0,"artifact_id":"00000000-0000-4000-8000-000000000001","offset":7,"bytes_read":2,"eof":true,"truncated":false,"encoding":"utf8","data":"ok","read_error":null}]})}
     #[test]

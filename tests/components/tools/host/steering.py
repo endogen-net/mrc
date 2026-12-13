@@ -85,7 +85,7 @@ def run(bins):
             assert steer(text) == expected  # explicit same-ID submission is deduplicated by Host
             snapshot = controls()
             assert snapshot['pending'] == [dict(submission_id=submission,
-                command=dict(type='steering', text=text))], snapshot
+                command=dict(type='steering', text='[MRC · model steering] '+text))], snapshot
             assert controls() == snapshot  # reads neither consume nor acknowledge
             steer('different text with same ID', ok=False)
             steer(text, ok=False, activity=str(uuid.uuid4()))

@@ -23,7 +23,7 @@ pub struct WindowRequest {pub recent:u64,pub notes:u64,pub reader:String}
 pub struct WindowSize {pub items:u64,pub limit:u64,pub bytes:u64}
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct WindowStats {pub recent:WindowSize,pub notes:WindowSize}
+pub struct WindowStats {#[serde(default)] pub interaction_facts_bytes:u64,pub recent:WindowSize,pub notes:WindowSize}
 pub const MAX_INPUT:usize=16*1024*1024;
 pub const MAX_OUTPUT:usize=16*1024*1024;
 #[derive(Debug,Serialize,Deserialize,schemars::JsonSchema)]
@@ -49,7 +49,6 @@ pub struct Input {
 #[serde(deny_unknown_fields)]
 pub struct Config {
  pub state:Source,
- #[serde(default,skip_serializing_if="Option::is_none")] pub understanding:Option<Source>,
  #[serde(default,skip_serializing_if="Option::is_none")] pub policy:Option<Source>,
  pub replay_format:String,#[serde(default="conversation_projection")] pub history_projection:String,pub budget_bytes:u64,
  pub max_source_bytes:u64,pub history_page_size:u64,pub max_history_interactions:u64,#[serde(default)] pub source_timeout_seconds:u64,#[serde(default)] pub build_timeout_seconds:u64,
@@ -83,7 +82,7 @@ pub fn parse(mut value:Value)->Result<Invocation,Invalid> {
  }
  let request:crate::component::Request<Input,Config> = serde_json::from_value(value)
   .map_err(|_|Invalid("invalid Context shape"))?;
- for source in std::iter::once(&request.config.state).chain(request.config.understanding.iter()).chain(request.config.policy.iter()) {
+ for source in std::iter::once(&request.config.state).chain(request.config.policy.iter()) {
   if let Some(ssh)=&source.endpoint.ssh {
    crate::validation::Validate::validate(ssh)?;
    super::invocation::absolute(source.endpoint.command.to_str().ok_or(Invalid("UTF-8 command required"))?)?;
@@ -100,29 +99,14 @@ pub fn parse(mut value:Value)->Result<Invocation,Invalid> {
 pub struct ResultData {
  #[schemars(extend("x-max-utf8-bytes" = MAX_OUTPUT))] pub instructions:String,
  #[serde(default,skip_serializing_if="Option::is_none")] pub windows:Option<WindowStats>,
- pub history:Vec<Item>, pub sources:Sources, pub budget:Budget, pub replay:Replay,
+ #[serde(alias="history")] pub input:Vec<Item>, pub sources:Sources, pub budget:Budget, pub replay:Replay,
 }
 #[derive(Debug,Deserialize,Serialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Sources {
  #[schemars(schema_with="identifier_schema")] pub scope_id:String,
  pub policies:Vec<PolicyReference>,
- #[serde(deserialize_with="Option::deserialize")] #[schemars(required,schema_with="nullable_consolidation_schema")] pub consolidation:Option<Consolidation>,
  pub history:HistoryCoverage,
-}
-#[derive(Debug,Deserialize,Serialize,schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Consolidation {
- #[schemars(schema_with="identifier_schema")] pub id:String,
- #[schemars(range(min=1,max=i64::MAX as u64))] pub revision:u64,
- pub coverage:Coverage,
-}
-#[derive(Debug,Deserialize,Serialize,schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Coverage {
- #[schemars(range(max=i64::MAX as u64))] pub through_ordinal:u64,
- #[serde(deserialize_with="Option::deserialize")] #[schemars(required)]
- #[schemars(schema_with="nullable_identifier_schema")] pub through_interaction_id:Option<String>,
 }
 #[derive(Debug,Deserialize,Serialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -192,12 +176,6 @@ pub type Product=crate::component::Product<ResultData>;
 fn identifier_schema(_: &mut schemars::SchemaGenerator)->schemars::Schema {
  serde_json::json!({"type":"string","minLength":1,"x-max-utf8-bytes":256,"format":"no_nul"}).try_into().unwrap()
 }
-fn nullable_consolidation_schema(_: &mut schemars::SchemaGenerator)->schemars::Schema {
- serde_json::json!({"anyOf":[crate::schemas::generated::<Consolidation>(),{"type":"null"}]}).try_into().unwrap()
-}
-fn nullable_identifier_schema(generator: &mut schemars::SchemaGenerator)->schemars::Schema {
- serde_json::json!({"anyOf":[identifier_schema(generator),{"type":"null"}]}).try_into().unwrap()
-}
 fn identifier(s:&str)->bool { !s.is_empty() && s.len()<=256 && !s.contains('\0') }
 impl crate::validation::Validate for ResultData {
  fn validate(&self)->Result<(),Invalid> {
@@ -209,7 +187,7 @@ impl crate::validation::Validate for ResultData {
     && self.replay.excluded_readable_reasoning<=128*1024*1024
     && self.replay.excluded_interactions.iter().all(|e| identifier(&e.id)
         && matches!(e.reason.as_str(),"not_completed"|"history_incomplete"))
-    && self.history.iter().all(|item|match item {
+    && self.input.iter().all(|item|match item {
         Item::Message {message}=> matches!(message.role.as_str(),"user"|"assistant") && message.content.len()<=MAX_OUTPUT,
         Item::Continuation {continuation}=>continuation.version==1 && continuation.provider=="openai_responses",
         Item::ToolResult {id,..}=>!id.is_empty() && id.len()<=MAX_OUTPUT,
@@ -221,10 +199,6 @@ impl crate::validation::Validate for ResultData {
 pub fn valid_sources(sources:&Sources)->bool {
     identifier(&sources.scope_id)
     && sources.policies.iter().all(|p| identifier(&p.document_id) && (1..=i64::MAX as u64).contains(&p.revision))
-    && sources.consolidation.as_ref().is_none_or(|c|
-        identifier(&c.id) && (1..=i64::MAX as u64).contains(&c.revision)
-        && c.coverage.through_ordinal<=i64::MAX as u64
-        && c.coverage.through_interaction_id.as_ref().is_none_or(|id|identifier(id)))
     && sources.history.complete
     && sources.history.after_ordinal<=i64::MAX as u64
     && sources.history.through_ordinal<=i64::MAX as u64

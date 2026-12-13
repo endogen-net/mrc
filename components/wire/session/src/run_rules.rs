@@ -449,17 +449,12 @@ fn config_fields() -> Vec<Field> {
             ),
             Value::Null,
         ),
-        default(required("provider_continuation_window", "Maximum recent live provider turns replayed automatically.",false,Rule::Integer(1,100_000)),json!(super::DEFAULT_CONTINUATION_WINDOW)),
-        default(required("provider_continuation_bytes", "Serialized-byte target for automatic replay. The latest turn is always included.",false,Rule::Integer(1,usize::MAX as u64)),json!(super::DEFAULT_CONTINUATION_BYTES)),
-        default(
-            required(
-                "tool_result_window",
-                "Recent complete tool-result count in model input. Older bodies use retained Artifact references; original evidence is unchanged. Fresh results are shown at least once. No byte-based eviction.",
-                false,
-                Rule::Integer(1, 100_000),
-            ),
-            json!(super::DEFAULT_TOOL_RESULT_WINDOW),
-        ),
+        default(required("tool_call_bytes", "Full call byte budget including arguments. Fresh calls always appear once.", false, Rule::Integer(1,usize::MAX as u64)), json!(super::default_tool_call_bytes())),
+        default(required("tool_interaction_window", "Keep the latest N tool interactions by call ID, including their results and references. Fresh batches appear once.", false, Rule::Integer(1,usize::MAX as u64)), json!(super::default_tool_interaction_window())),
+        default(required("tool_result_bytes", "Full result byte budget. Fresh results always appear once.", false, Rule::Integer(1,usize::MAX as u64)), json!(super::default_tool_result_bytes())),
+        default(required("assistant_message_window", "Recent Turns containing assistant messages.", false, Rule::Integer(1,100_000)), json!(super::default_continuation_window())),
+        default(required("reasoning_summary_window", "Recent reasoning items with readable summaries.", false, Rule::Integer(1,100_000)), json!(super::default_continuation_window())),
+        default(required("encrypted_reasoning_window", "Recent encrypted reasoning items.", false, Rule::Integer(1,100_000)), json!(super::default_continuation_window())),
         default(
             required(
                 "dynamic_reasoning",
@@ -509,7 +504,7 @@ fn definition() -> Rule {
             "input",
             "Prepared work.",
             true,
-            object(vec![omitted(required("tool_targets","Declared model access to each routed component.",false,Rule::ToolTargets)),omitted(required("history_window","Prepared interaction window and required retrieval binding.",false,Rule::HistoryWindow)),omitted(required("turn_number", "Prepared conversation ordinal since consolidation, not a model-call counter.", false, Rule::Nullable(Box::new(Rule::Integer(1,u64::MAX))))), required("history", "Supplied prior context; never new recording items.", true, history()),
+            object(vec![omitted(required("tool_targets","Declared model access to each routed component.",false,Rule::ToolTargets)),omitted(required("history_window","Prepared interaction window and required retrieval binding.",false,Rule::HistoryWindow)),omitted(required("turn_number", "Prepared interaction ordinal, not a model-call counter.", false, Rule::Nullable(Box::new(Rule::Integer(1,u64::MAX))))), required("history", "Supplied prior context; never new recording items.", true, history()),
                 required("items", "Ordered new interaction input, separate from prior history. Config is not content.", true, history())]),
         ),
         required(

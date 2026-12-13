@@ -21,11 +21,7 @@ pub struct SubmissionOrigin {
 pub enum SubmissionPath {
     #[default] Direct,
     Queue,
-    Flow { flow_id:crate::TraceId, item_id:crate::TraceId, phase:FlowPhase },
 }
-#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(rename_all="snake_case")]
-pub enum FlowPhase { Preparation, Implementation }
 #[derive(Debug)] pub struct Rejected { pub code: &'static str, pub uncertain: bool }
 impl Rejected { pub fn new(code:&'static str)->Self {Self {code,uncertain:false}} }
 use super::invocation::Endpoint;
@@ -91,13 +87,22 @@ pub struct ExecutionConfig {
     /// Optional caller budget; Some(0) prohibits tools, None does not cap them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tool_calls: Option<usize>,
-    /// Number of recent tool results kept complete in each model input.
-    #[serde(default = "default_tool_result_window")]
-    pub tool_result_window: usize,
+    /// Full native call items, including their serialized arguments.
+    #[serde(default = "default_tool_call_bytes")]
+    #[schemars(range(min = 1))]
+    pub tool_call_bytes: usize,
+    /// Number of recent call IDs automatically retained with their paired results.
+    #[serde(default = "default_tool_interaction_window")]
+    #[schemars(range(min = 1))]
+    pub tool_interaction_window: usize,
+    #[serde(default = "default_tool_result_bytes")]
+    pub tool_result_bytes: usize,
     #[serde(default = "default_continuation_window")]
-    pub provider_continuation_window: usize,
-    #[serde(default = "default_continuation_bytes")]
-    pub provider_continuation_bytes: usize,
+    pub assistant_message_window: usize,
+    #[serde(default = "default_continuation_window")]
+    pub reasoning_summary_window: usize,
+    #[serde(default = "default_continuation_window")]
+    pub encrypted_reasoning_window: usize,
     /// Offer the model the current-run reasoning-effort tool when discovered.
     #[serde(default = "default_dynamic_reasoning")]
     pub dynamic_reasoning: bool,
@@ -107,12 +112,11 @@ pub struct ExecutionConfig {
     pub tool_timeout_seconds: u64,
 }
 
+pub fn default_tool_call_bytes() -> usize { 64 * 1024 }
+pub fn default_tool_interaction_window() -> usize { 128 }
+pub fn default_tool_result_bytes() -> usize { 96 * 1024 }
 pub const DEFAULT_CONTINUATION_WINDOW: usize = 32;
-pub const DEFAULT_CONTINUATION_BYTES: usize = 256 * 1024;
 pub fn default_continuation_window() -> usize { DEFAULT_CONTINUATION_WINDOW }
-pub fn default_continuation_bytes() -> usize { DEFAULT_CONTINUATION_BYTES }
-pub const DEFAULT_TOOL_RESULT_WINDOW: usize = 32;
-fn default_tool_result_window() -> usize { DEFAULT_TOOL_RESULT_WINDOW }
 pub const DEFAULT_DYNAMIC_REASONING: bool = true;
 fn default_dynamic_reasoning() -> bool { DEFAULT_DYNAMIC_REASONING }
 
@@ -122,7 +126,7 @@ pub struct Input {
  #[serde(default,skip_serializing_if="Option::is_none")] pub history_window:Option<PreparedWindow>,
  #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")] pub tool_targets:std::collections::BTreeMap<String,ToolAccess>,
  pub history:Vec<Entry>, pub items:Vec<Entry>,
- /// Prepared conversation ordinal since consolidation; not a model-call counter.
+ /// Prepared interaction ordinal; not a model-call counter.
  #[serde(default,skip_serializing_if="Option::is_none")]
  pub turn_number:Option<u64>,
 }
@@ -189,6 +193,9 @@ pub struct ResultData<R=Value,D=Value> {
     /// Effective interaction format, not the viewer's session preference.
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub output_format:Option<super::turn::OutputFormat>,
+    /// The terminal assistant message explicitly declined the request.
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub refusal:Option<bool>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub carry_forward:Option<CarryForward>,
     pub result_complete: bool,
@@ -287,6 +294,8 @@ pub fn validate_execution(config:&ExecutionConfig)->Result<(),crate::validation:
 #[derive(Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecordedResponse {
+ #[serde(default,skip_serializing_if="Option::is_none")] pub facts:Option<RecordingFacts>,
+ #[serde(default,skip_serializing_if="Option::is_none")] pub refusal:Option<bool>,
  pub run_id:String,
  pub summary:RecordedSummary,
  pub output_delivery:String,
@@ -302,6 +311,52 @@ pub struct RecordedSummary {
  pub error:Option<String>,
  pub effects_uncertain:bool,
  #[serde(default,skip_serializing_if="Option::is_none")] pub error_details:Option<Value>,
+}
+/// Small values known at admission and settlement. Historical outcomes and
+/// counts stay in their original fields. Absence of a receipt is not a zero.
+#[derive(Serialize,Deserialize,schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingFacts {
+ pub trace_id: super::TraceId,
+ #[serde(skip_serializing_if="Option::is_none")] pub workdir:Option<String>,
+ #[serde(skip_serializing_if="Option::is_none")] pub reported_file_paths:Option<usize>,
+ pub incomplete:bool,
+}
+/// Readable subset of the recorded summary. Omit unknowns, text and report bodies.
+#[derive(Serialize,schemars::JsonSchema)]
+pub struct InteractionFacts {
+ pub turns:usize,
+ pub tool_calls_completed:usize,
+ #[serde(skip_serializing_if="Option::is_none")] pub error:Option<String>,
+ #[serde(skip_serializing_if="Option::is_none")] pub stage:Option<String>,
+ #[serde(skip_serializing_if="std::ops::Not::not")] pub effects_uncertain:bool,
+ #[serde(skip_serializing_if="Option::is_none")] pub workdir:Option<String>,
+ #[serde(skip_serializing_if="Option::is_none")] pub reported_file_paths:Option<usize>,
+ #[serde(skip_serializing_if="std::ops::Not::not")] pub incomplete:bool,
+}
+impl RecordedResponse {
+ pub fn interaction_facts(&self)->InteractionFacts{
+    let f=self.facts.as_ref();
+    InteractionFacts {turns:self.summary.turns,tool_calls_completed:self.summary.tool_calls_completed,
+        error:self.summary.error.clone(),effects_uncertain:self.summary.effects_uncertain,
+        stage:self.summary.error_details.as_ref().and_then(|d|d["stage"].as_str()).map(str::to_owned),
+        workdir:f.and_then(|v|v.workdir.clone()),reported_file_paths:f.and_then(|v|v.reported_file_paths),
+        incomplete:f.is_some_and(|v|v.incomplete)}
+ }
+ /// The reserved note is separate only when a final Run recorded that same note.
+ /// Never reinterpret a refusal, plain answer, unrelated JSON or nested fields.
+ pub fn conversation_answer(&self,note:Option<&str>)->Option<String>{
+  if self.summary.status!="final"{return None}
+  let text=self.summary.texts.last()?;
+  if self.refusal!=Some(true)
+    && let Some(note)=note.filter(|s|!s.trim().is_empty())
+    && let Ok(Value::Object(mut object))=serde_json::from_str(text)
+    && object.get("history_note").and_then(Value::as_str).map(str::trim)==Some(note.trim()){
+     object.remove("history_note");
+     return Some(Value::Object(object).to_string())
+  }
+  Some(text.clone())
+ }
 }
 impl crate::validation::Validate for RecordedResponse {
  fn validate(&self)->Result<(),crate::validation::Invalid> {

@@ -63,8 +63,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
                 selection=dict(type="goal", endpoint=endpoint(goal), config={}, goal=dict(id="goal-"+name)),
                 runtime=dict(type="profile", directory=str(profiles), name=None),
                 prompt="hello"), dict(setup_endpoint=dict(command=str(SETUP), args=["invoke"]),
-                                     auth_endpoint=dict(command="/never-auth", args=[]),
-                                     consolidate_endpoint=dict(command="/never-consolidate", args=[])))
+                                     auth_endpoint=dict(command="/never-auth", args=[])))
             assert prepared["operation"] == "run"
             assert prepared["config"]["tool_binaries"] == list(expected_config)
             assert prepared["config"]["tool_config"] == expected_config
@@ -83,7 +82,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
         saved = {name: invoke(SETUP, "tool_profile_create", dict(directory=str(tools), name=name, document=definition))["result"]
                  for name, definition in definitions.items()}
         config = dict(setup_endpoint=dict(command=str(SETUP), args=["invoke"]),
-                      auth_endpoint=dict(command="/never-auth", args=[]), consolidate_endpoint=endpoint(run))
+                      auth_endpoint=dict(command="/never-auth", args=[]))
         def package(names):
             definition = copy.deepcopy(runtime)
             definition["tool_profiles"] = [dict(name=name, expected_revision=saved[name]["revision"]) for name in names]
@@ -136,17 +135,10 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
         fresh["runtime"]["definition"]["tool_profiles"][1]["expected_revision"] = None
         assert invoke(SUBMIT, "run", fresh, config)["config"]["tool_binaries"] == ["/executor/exec", "/executor/files", "/executor/new-git", "/executor/host"]
         assert "/executor/git" in prepared["config"]["tool_binaries"]
-        # Consolidation receives the same composed execution shape; no new routing path.
-        consolidation = copy.deepcopy(fresh)
-        consolidation["selection"] = dict(type="goal", endpoint=endpoint(goal), config={}, goal=dict(id="goal-development"))
-        consolidation["prompt"] = ""
-        consolidation["runtime"]["definition"]["context"] = json.loads((ROOT / "../tests/components/setup/fixtures/runtime.json").read_text())["context"]
-        result = invoke(SUBMIT, "consolidate", consolidation, config)
-        assert result["config"]["execution"]["tool_binaries"] == ["/executor/exec", "/executor/files", "/executor/new-git", "/executor/host"]
         stored = invoke(SETUP, "profile_get", dict(directory=str(profiles), name="shared"))["result"]["document"]
         stored.pop("metadata")
         assert stored == original
-        print("PASS: runtime and inline selections, composed profiles, duplicate identities, conflicts, revisions, snapshots and consolidation through real Setup/Submit")
+        print("PASS: runtime and inline selections, composed profiles, duplicate identities, conflicts, revisions, snapshots through real Setup/Submit")
 
 
 if __name__ == "__main__":

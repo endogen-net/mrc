@@ -152,6 +152,33 @@ async fn request(
     }.await;
     result.map_err(|mut failure|{failure.links.merge(links);failure})
 }
+/// Retain a Run-owned tool result using the same Artifact protocol as Execute output.
+pub(crate) async fn local_delivery(mut value:Value, options:Option<&a::ArtifactOptions>,
+    trace:protocol::TraceId, targets:&[protocol::output::Target], cancel:&CancellationToken)
+    -> Result<Value,Failure> {
+    use base64::{Engine,engine::general_purpose::STANDARD};
+    let Some(options)=options else {return Ok(value)};
+    let allocation: a::Allocation=serde_json::from_value(request(options,"allocate",json!({}),trace,targets,cancel).await?)
+        .map_err(|_|Failure::uncertain("artifact_response_invalid"))?;
+    let data=serde_json::to_vec(&value).expect("Run tool result serializes");
+    let path="run-tool/response.json";
+    let mut offset=0;
+    let mut locator=None;
+    for chunk in data.chunks(32 * 1024) {
+        let next=offset+chunk.len();
+        let reply=request(options,"append",json!({"artifact_id":allocation.artifact_id,"relative_path":path,
+            "offset":offset,"data":STANDARD.encode(chunk),"eof":next==data.len()}),trace,targets,cancel).await?;
+        if reply["artifact_id"]!=allocation.artifact_id || reply["next_offset"].as_u64()!=Some(next as u64)
+            || reply["eof"]!=(next==data.len()) || reply["relative_path"]!=path {
+            return Err(Failure::uncertain("artifact_response_invalid"));
+        }
+        if next==data.len() { locator=reply.get("retrieve_response").cloned(); }
+        offset=next;
+    }
+    value["reference"]=json!({"retrieve_response":locator.ok_or_else(||Failure::uncertain("artifact_response_invalid"))?});
+    Ok(value)
+}
+
 /// One request, one local allocation. Individual files publish only at acknowledged EOF.
 /// Required transport backpressure bounds pending data to one frame and one Artifact request.
 pub struct Receiver {
@@ -163,7 +190,7 @@ pub struct Receiver {
     location: Option<a::Location>,
     pending: Vec<u8>,
     pub product: Vec<u8>,
-    files: BTreeMap<String, (u64, bool)>,
+    files: BTreeMap<String, (u64, Option<Value>)>,
     terminal: bool,
 }
 impl Receiver {
@@ -232,7 +259,7 @@ impl Receiver {
         if !self.files.contains_key(&frame.path) && self.files.len() >= 65536 {
             return Err(invalid());
         }
-        let previous = self.files.get(&frame.path).copied().unwrap_or((0, false));
+        let previous = self.files.get(&frame.path).map(|(offset,receipt)|(*offset,receipt.is_some())).unwrap_or((0,false));
         if previous.0 != frame.offset || previous.1 {
             return Err(invalid());
         }
@@ -245,11 +272,11 @@ impl Receiver {
         {
             return Err(invalid());
         }
-        self.files.insert(frame.path, (next, frame.eof));
+        self.files.insert(frame.path, (next, reply.get("retrieve_response").cloned()));
         Ok(())
     }
     pub fn finish(&self) -> Result<(), Failure> {
-        if !self.terminal || !self.pending.is_empty() || self.files.values().any(|(_, eof)| !eof) {
+        if !self.terminal || !self.pending.is_empty() || self.files.values().any(|(_, receipt)| receipt.is_none()) {
             return Err(Failure::uncertain("execute_protocol_invalid"));
         }
         Ok(())
@@ -305,16 +332,22 @@ impl Receiver {
                     let Some(relative) = evidence["stdout"].as_str() else {
                         continue;
                     };
-                    // No usable retrieval reference without acknowledged complete protocol capture.
-                    let complete = self.files.get(relative).is_some_and(|(_, eof)| *eof)
-                        && call["exchange"]["process"]["stdout_eof"] == true
-                        && call["exchange"]["evidence"]["errors"]
-                            .as_array()
-                            .is_some_and(|e| e.is_empty());
-                    if !complete {
-                        continue;
+                    let Some((_,Some(locator)))=self.files.get(relative) else { continue; };
+                    if call["exchange"]["process"]["stdout_eof"] != true
+                        || !evidence["errors"].as_array().is_some_and(|errors|errors.is_empty()) { continue; }
+                    let mut reference = json!({"artifact_id":location.workspace.artifact_id,"retrieve_response":locator,
+                        "exchange":durable_exchange(evidence,&location.directory),"index_hints":hints(&index)});
+                    if call["name"] == "git_apply"
+                        && let Some(slot)=relative.strip_suffix("/protocol.stdout")
+                        && let Some((_,Some(receipt)))=self.files.get(&format!("{slot}/output/submitted.patch"))
+                    {
+                        reference["retrieve_patch"]=json!(receipt);
                     }
-                    let reference = json!({"artifact_id":location.workspace.artifact_id,"retrieve_response":{"store_root":location.workspace.store_root,"artifact_id":location.workspace.artifact_id,"relative_path":relative,"offset":0,"max_bytes":4096},"exchange":durable_exchange(evidence,&location.directory),"index_hints":hints(&index)});
+                    if call["name"] == "exec" {
+                        // Only receipts delivered by Artifact are usable. The executor's
+                        // capture directory is transient and may be on a different host.
+                        reference["streams"] = stream_receipts(relative, &call["delivery"]["output"], &self.files);
+                    }
                     if let Some(delivery) = call.get_mut("delivery") {
                         delivery["reference"] = reference;
                     }
@@ -493,4 +526,33 @@ mod tests {
         );
         assert!(receiver.files.is_empty());
     }
+}
+
+// A shell protocol response contains excerpts. Link additional bytes to the
+// exact output files in the same capture slot, never to a sibling call.
+fn stream_receipts(protocol: &str, output: &Value,
+    files: &BTreeMap<String, (u64, Option<Value>)>) -> Value {
+    let mut streams = json!({});
+    let Some((slot, _)) = protocol.rsplit_once('/') else { return streams; };
+    for name in ["stdout", "stderr"] {
+        let stream = &output[name];
+        if stream["excerpt"]["truncated"] != true { continue; }
+        let key = format!("{slot}/output/{name}.bin");
+        if let Some((_, Some(locator))) = files.get(&key) {
+            streams[name] = locator.clone();
+        }
+    }
+    streams
+}
+
+#[cfg(test)]
+#[test]
+fn raw_stream_receipts_are_scoped_to_the_truncated_call() {
+    let files = BTreeMap::from([
+        ("tool-calls/001/output/stdout.bin".into(), (15,Some(json!("wrong")))),
+        ("tool-calls/002/output/stdout.bin".into(), (9,Some(json!("right")))),
+        ("tool-calls/002/output/stderr.bin".into(), (2,Some(json!("unneeded")))),
+    ]);
+    let output=json!({"stdout":{"excerpt":{"truncated":true}},"stderr":{"excerpt":{"truncated":false}}});
+    assert_eq!(stream_receipts("tool-calls/002/protocol.stdout", &output, &files),json!({"stdout":"right"}));
 }

@@ -12,7 +12,7 @@ unless the immediate caller explicitly requests the retention handoff below.
 or explicit standalone work. Runtime selection is a Setup profile reference with
 optional expected revision, or a complete explicit snapshot. It also contains a
 prompt, explicit account/model/effort/summary overrides and optional Run-owned
-carry-forward. `config` selects Setup, Consolidate,
+carry-forward. `config` selects Setup,
 output mode and optional control mailbox. The common envelope supplies output targets.
 The [standalone contract-test fixture](../../tests/components/submit/fixtures/standalone.json)
 contains placeholder absolute paths and an account, not installation defaults.
@@ -34,7 +34,7 @@ For local Auth only, Setup can resolve an omitted directory from its explicit
 environment resources; an SSH Auth endpoint requires an explicit owner path.
 No caller-local directory is substituted for a remote Auth endpoint.
 
-Runtime, Queue and Flow submission tools inherit the same Setup environment
+Runtime and Queue submission tools inherit the same Setup environment
 context when their Setup endpoint matches and they have no explicit Setup config.
 This propagates destination-profile resolution, not the calling runtime's Auth
 account or credentials. Explicit other Setup bindings remain independent.
@@ -50,7 +50,7 @@ even when destinations and database-path strings match. Placement and source
 agreement are checked after runtime resolution and Error-retention handoff,
 before recovery, output/control routing, tools, Context, credentials, or transfer.
 Acknowledgement-only `recover` requires local Run but does not use or require
-Context. Unscoped work, work without recording, and consolidation are unaffected
+Context. Unscoped work and work without recording are unaffected
 by this recording check. Identical path strings on different hosts cannot establish that both components use the same State store.
 Without Context, successful Run carry-forward is passed intact; no failed-run
 reconstruction or budget adjustment occurs.
@@ -59,10 +59,6 @@ Run receives tagged Auth-source credentials and explicit mailbox control. It own
 For local Run, `mailbox.socket_path` is already consumer-visible. For SSH Run, Submit first asks the configured mailbox service for Mailbox `route`, then puts the returned remote-visible path into Run's request. Exact instance binding and optional Host-session metadata are preserved. Provisioning and correlation failures are explicit, with no local-path fallback or automatic retry. The mailbox service owns the export across Submit's `exec` handoff and retires it with the activity. SSH connection configuration used for that service-owned export must be meaningful to the service; reachability is not inferred across additional SSH hops.
 
 `tests/mailbox_ssh_check.py --bin-dir /absolute/build/directory --sshd-bin /absolute/sshd` runs private loopback SSH/Host fixtures and real Submit/Run/Turn with synthetic Auth/provider responses. It checks local/SSH consumption, provider-visible steering/effort, route reuse, in-flight SSH steering/reasoning changes, cleanup on settlement/cancellation, and mailbox-child shutdown. It retains evidence and changes no installed service or VM. The SSH environment must permit Unix-socket forwarding; loopback coverage is not a cross-host deployment claim.
-
-For `consolidate`, Submit requires a Goal and selected Context/Understanding,
-then freezes the separate Consolidate request. There is no prompt or carry-forward
-on this operation and no synthesis/publication logic in Submit.
 
 ## Optional Error selection and preparation boundary
 
@@ -133,8 +129,7 @@ After preparation children settle, Submit writes the frozen LF request into an
 anonymous Linux memfd and replaces itself with the selected executable. No input
 file name, credential-bearing argv/environment, pipe-capacity wait, or supervisory
 process remains. PID, process group, stdout/stderr and Host activity are preserved.
-Normal execution uses Run's selected result delivery; explicit consolidation
-produces Consolidate's product. The transferred owner's real exit is unwrapped.
+Run delivers the selected result and owns the process exit status.
 
 Preparation validation reports identify the failed `field`, `phase`, and `reason`;
 the reason is also the report message. Admitted failures retain operation,
@@ -190,12 +185,11 @@ For goal-backed submissions, the path-index entry marked `working_directory` sup
 Explicit tool-call `cwd` still wins. Standalone submissions retain their runtime defaults.
 Submit freezes and forwards the path through existing Run/Execute configuration; it
 does not access directories, change `launch_cwd`, select executors or construct SSH.
-The same index is supplied to Context, including consolidation. Later edits affect
+The same index is supplied to Context. Later edits affect
 subsequent submissions only, with no synchronization or active-run guards.
 
 The `preparation.completed` lifecycle surface includes `operation` and, for
-context-backed runs, `turn_number`: persisted history through ordinal minus the
-selected consolidation after ordinal plus one. This is presentation metadata,
+context-backed runs, `turn_number`. This is the last State ordinal plus one. It is presentation metadata,
 not a model turn count or a new persisted counter. It is published before process
 replacement; successful execution is still reported by Run, not this event.
 
@@ -218,7 +212,7 @@ for other consumers, even though the CLI no longer prints their generic stage na
 
 Goal-backed preparation reads the selected Goal's path index through
 `goal_path_list`, checks the returned goal identity, and passes the entries to
-Context (also through Consolidate). The marked entry supplies the execution working directory, as described above.
+Context. The marked entry supplies the execution working directory, as described above.
 
 ### Referenced and inline tool profiles
 

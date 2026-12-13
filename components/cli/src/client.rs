@@ -119,9 +119,8 @@ impl Viewer {
   let selections=[
    ("answers",vec![Kind::Text,Kind::Result,Kind::Lifecycle,Kind::Data],vec!["mrc-run".into(),"mrc-submit".into(),"mrcd".into()],
     ["text","result","lifecycle","selection.resolved","interaction.admitted","conversation.input","conversation.steering","run.control.applied","queue.stop"].into_iter().map(str::to_owned).collect()),
-   ("progress",vec![Kind::Data,Kind::Lifecycle],vec!["mrc-consolidate".into(),"mrc-context".into(),"mrc-turn".into(),"mrc-execute".into(),"mrc-tool-exec".into(),"mrc-tool-tmux".into(),"mrc-flow".into()],
-    ["consolidation.synthesis","consolidation.publication","context.prepared","provider.dispatch","provider.http","provider.retry","tool.call","shell.execution","shell.output","terminal.opened","progress"].into_iter().map(str::to_owned).collect()),
-   ("consolidations",vec![Kind::Result],vec!["mrc-consolidate".into()],vec![]),
+   ("progress",vec![Kind::Data,Kind::Lifecycle],vec!["mrc-context".into(),"mrc-turn".into(),"mrc-execute".into(),"mrc-tool-exec".into(),"mrc-tool-tmux".into()],
+    ["context.prepared","provider.dispatch","provider.http","provider.retry","tool.call","shell.execution","shell.output","terminal.opened","progress"].into_iter().map(str::to_owned).collect()),
    ("messages",vec![Kind::Error,Kind::Warning],vec![],vec![]),
    ("stats",vec![Kind::Data],vec!["mrc-context".into(),"mrc-run".into(),"mrc-turn".into()],vec!["context.stats".into(),"run.stats".into(),"turn.stats".into()]),
    ("diagnostics",vec![Kind::Diagnostic],vec![],vec![]),
@@ -224,7 +223,7 @@ mod scope_tests {
   assert_ne!(a,receiver_scope("other","a"));
   assert_ne!(receiver_scope("ab","c"),receiver_scope("a","bc"));
   protocol::output::identifier(&format!("{}.answers",receiver_scope("cli",&"日本語".repeat(80)))).unwrap();
-  for suffix in ["answers","consolidations","messages","stats","diagnostics"] {
+  for suffix in ["answers","messages","stats","diagnostics"] {
    let path=format!("/home/x/.local/state/mrc/broker/out-{a}.{suffix}.sock");
    std::os::unix::net::SocketAddr::from_pathname(path).unwrap();
   }

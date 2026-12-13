@@ -9,7 +9,6 @@ mrc-discovery-protocol = { path = ".." }
 mrc-wire-artifact = { path = "../artifact" }
 mrc-wire-context = { path = "../context" }
 mrc-wire-host = { path = "../host" }
-mrc-wire-knowledge = { path = "../knowledge" }
 mrc-wire-provider = { path = "../provider" }
 mrc-wire-scratch = { path = "../scratch" }
 serde = { version = "1", features = ["derive"] }

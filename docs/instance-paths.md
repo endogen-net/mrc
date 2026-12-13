@@ -38,7 +38,6 @@ resource path while moving only these small configuration documents.
 | --- | --- |
 | Goal convenience CLI | `goal.database_path` |
 | State convenience CLI / recording / history reader | `state.database_path`, passed explicitly to the respective owner |
-| Understanding convenience CLI | `understanding.database_path` |
 | Auth convenience CLI and local Submit/Run selection | `auth.directory` |
 | CLI Host / Broker | `host.socket_path`, `broker.socket_path` |
 | CLI prompt history | `cli.prompt_history_dir` |

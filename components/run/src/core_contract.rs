@@ -12,12 +12,14 @@ pub enum Entry<R> {
     Message(Message),
     Turn(R),
     ToolResult { id: String, output: Value },
+    /// A replay selection is provisional until the complete next request fits.
+    PendingRecall { id: String, output: Value },
 }
 #[allow(async_fn_in_trait)]
 pub trait Provider {
     type Replay;
     fn owns_call(&self,_name:&str)->bool {false}
-    fn local_result(&mut self,_call:&Call)->Value {unreachable!("no provider-owned tool")}
+    async fn local_result(&mut self,_call:&Call,_cancel:&CancellationToken)->Result<Entry<Self::Replay>,Failure> {unreachable!("no provider-owned tool")}
     /// Newly persisted steering to include in the next model invocation.
     fn steering_input(&mut self, _messages: Vec<Message>) {}
     /// Buffered until a validated invocation request is prepared.
@@ -28,9 +30,17 @@ pub trait Provider {
     fn after_turn(&mut self) -> Result<(), Failure> {
         Ok(())
     }
-    /// Preparation may replace a provider-owned provisional local-tool result
-    /// with a correctable refusal before dispatch (for example oversized recall).
-    /// Native turns and externally executed tool results remain unchanged.
+    /// Adapters with deferred local results checkpoint their final values before
+    /// dispatch. Providers without local tools have no additional work here.
+    async fn turn_recorded(
+        &mut self,
+        history: &mut [Entry<Self::Replay>],
+        settings: &Settings,
+        cancel: &CancellationToken,
+        _checkpoint: impl AsyncFnMut(&[Entry<Self::Replay>], &[Value]) -> Result<(),Failure>,
+    ) -> Result<Turn<Self::Replay>, Failure> {
+        self.turn(history, settings, cancel).await
+    }
     async fn turn(
         &mut self,
         history: &mut [Entry<Self::Replay>],
@@ -93,6 +103,8 @@ pub fn failure_message(code: &str) -> &'static str {
 /// Required persistence is a sequencing boundary, not an observation.
 #[allow(async_fn_in_trait)]
 pub trait Recorder<R> {
+    /// Labels the incoming steering messages in the immediately following checkpoint.
+    fn steering(&mut self, _completed:usize) {}
     async fn checkpoint(&mut self, history:&[Entry<R>], model:&[Value], execution:&[Value], artifacts:&[crate::protocol::TurnArtifact]) -> Result<(),Failure>;
 }
 pub struct Stateless;

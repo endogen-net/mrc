@@ -1,9 +1,10 @@
-//! Read-only Git tool contracts. Git execution and porcelain decoding belong to the tool.
+//! Read-only Git and separately selected patch writer contracts. Git execution and porcelain decoding belong to the tool.
 use crate::{validation::{Invalid, Validate}, tools::Description};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 pub const COMPONENT: &str = "mrc-tool-git";
+pub const WRITER: &str = "mrc-tool-git-apply";
 pub const MAX_REQUEST: usize = 1024 * 1024;
 pub const MAX_RESPONSE: usize = 4 * 1024 * 1024;
 pub const MAX_OUTPUT: usize = 256 * 1024;
@@ -14,6 +15,7 @@ pub struct Empty {}
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    #[schemars(transform = absolute_directory)]
     pub cwd: super::tool_files::FilePath,
     #[serde(default = "git_binary")]
     pub git_binary: String,
@@ -27,6 +29,7 @@ fn limit() -> usize {100}
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StatusInput {
+    #[schemars(transform = absolute_directory)]
     pub cwd: Option<super::tool_files::FilePath>,
     #[serde(default)] #[schemars(length(max = 32))] pub paths: Vec<String>,
     #[serde(default = "limit")] #[schemars(range(min = 1, max = 100))] pub limit: usize,
@@ -40,6 +43,7 @@ pub enum DiffScope {#[default] Worktree, Staged, Revisions}
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DiffInput {
+    #[schemars(transform = absolute_directory)]
     pub cwd: Option<super::tool_files::FilePath>,
     #[serde(default)] pub mode: DiffMode,
     #[serde(default)] pub scope: DiffScope,
@@ -49,12 +53,37 @@ pub struct DiffInput {
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LogInput {
+    #[schemars(transform = absolute_directory)]
     pub cwd: Option<super::tool_files::FilePath>,
     pub revision: Option<String>,
     #[serde(default)] #[schemars(length(max = 32))] pub paths: Vec<String>,
     #[serde(default = "limit")] #[schemars(range(min = 1, max = 100))] pub limit: usize,
 }
-pub enum Operation {Describe, InvalidArguments(Invalid), Status(StatusInput), Diff(DiffInput), Log(LogInput)}
+#[derive(Copy, Clone, PartialEq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplyMode {Check, Apply}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ApplyInput {
+    /// Repository root. Defaults to the configured directory.
+    #[schemars(transform = absolute_directory)]
+    pub cwd: Option<super::tool_files::FilePath>,
+    /// Absolute path of the supplied Git patch on the executor.
+    pub patch_path: super::tool_files::FilePath,
+    pub mode: ApplyMode,
+    pub expected_sha256: Option<super::tool_files::Hash>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ApplyReport {
+    pub mode: ApplyMode, pub root: String, pub patch_sha256: String,
+    pub paths: Vec<DiffEntry>, pub exit_code: i32, pub stderr: Bytes,
+    pub effects_uncertain: bool, pub is_error: bool,
+}
+
+pub enum Operation {Describe, WriterDescribe, Apply(ApplyInput, Option<String>), InvalidArguments(Invalid), Status(StatusInput), Diff(DiffInput), Log(LogInput)}
 pub struct Request {
     pub trace_id: crate::TraceId, pub request_id: Option<String>, pub operation: Operation,
     pub config: Option<Config>, pub output_targets: Vec<crate::output::Target>,
@@ -77,8 +106,14 @@ fn page(n: usize) -> Result<(), Invalid> {if !(1..=100).contains(&n) {Err(Invali
 fn decode<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, Invalid> {
     serde_json::from_value(v).map_err(|_| Invalid("invalid Git tool shape"))
 }
-fn operation(name: &str, input: Value) -> Result<Operation, Invalid> {
+fn operation(name: &str, input: Value, capture:Option<String>) -> Result<Operation, Invalid> {
     Ok(match name {
+        "git_apply" => {
+            let a:ApplyInput=decode(input)?;
+            cwd(&a.cwd)?;
+            super::invocation::absolute(&a.patch_path.0)?;
+            Operation::Apply(a, capture)
+        },
         "git_status" => {let a: StatusInput = decode(input)?; paths(&a.paths)?; cwd(&a.cwd)?; page(a.limit)?; Operation::Status(a)},
         "git_diff" => {
             let a: DiffInput = decode(input)?; paths(&a.paths)?; cwd(&a.cwd)?;
@@ -98,27 +133,51 @@ fn operation(name: &str, input: Value) -> Result<Operation, Invalid> {
 }
 impl Request {
     pub fn parse_invocation(v: Value) -> Result<Self, Invalid> {
-        let e: crate::component::Request<Value, Value> = decode(v)?; e.validate()?;
+        Self::parse_as(v,false)
+    }
+    pub fn parse_as(v:Value, writer:bool) -> Result<Self,Invalid> {
+        let mut e: crate::component::Request<Value, Value> = decode(v)?; e.validate()?;
         let (operation, config) = if e.operation == "describe_tools" {
-            decode::<Empty>(e.input)?; decode::<Empty>(e.config)?; (Operation::Describe, None)
+            decode::<Empty>(e.input)?; decode::<Empty>(e.config)?; (if writer {Operation::WriterDescribe} else {Operation::Describe}, None)
         } else {
-            if !NAMES.contains(&e.operation.as_str()) {return Err(Invalid("unknown Git operation"));}
+            if !(if writer {e.operation=="git_apply"} else {NAMES.contains(&e.operation.as_str())}) {
+                return Err(Invalid("unknown Git operation"));
+            }
+            let capture:Option<String> = if writer {
+                e.config.as_object_mut().and_then(|o|o.remove("capture_directory")).map(decode).transpose()?
+            } else {None};
+            if let Some(path)=&capture {super::invocation::absolute(path)?;}
             let cfg: Config = decode(e.config)?;
             super::invocation::absolute(&cfg.cwd.0)?;
             super::invocation::absolute(&cfg.git_binary)?;
             if !(1..=300).contains(&cfg.timeout_seconds) {return Err(Invalid("invalid Git timeout"));}
-            (operation(&e.operation, e.input).unwrap_or_else(Operation::InvalidArguments), Some(cfg))
+            (operation(&e.operation, e.input, capture).unwrap_or_else(Operation::InvalidArguments), Some(cfg))
         };
         Ok(Self {trace_id:e.trace_id, request_id:e.request_id, operation, config,
             output_targets:e.output_targets, result_delivery:e.result_delivery})
     }
 }
 pub const NAMES: [&str; 3] = ["git_status", "git_diff", "git_log"];
+// Git accepts absolute working directories only. Keep the FilePath bounds
+// but never advertise filesystem-tool expansion or relative cwd resolution.
+fn absolute_directory(schema: &mut schemars::Schema) {
+    schema.insert("pattern".into(), json!(r"^/[^\u0000-\u001f\u007f]*$"));
+    schema.insert("description".into(), json!("Absolute directory on the executor."));
+}
 pub fn arguments_schema(name: &str) -> Value {
     match name {
         "describe_tools" => crate::schemas::generated::<Empty>(),
+        "git_apply" => crate::schemas::generated::<ApplyInput>(),
         "git_status" => crate::schemas::generated::<StatusInput>(),
-        "git_diff" => crate::schemas::generated::<DiffInput>(),
+        "git_diff" => {
+            let mut schema = crate::schemas::generated::<DiffInput>();
+            schema["allOf"] = json!([{
+                "if":{"required":["scope"],"properties":{"scope":{"const":"revisions"}}},
+                "then":{"required":["base"],"properties":{"base":{"type":"string","minLength":1}}},
+                "else":{"properties":{"base":{"type":"null"},"head":{"type":"null"}}}
+            }]);
+            schema
+        }
         "git_log" => crate::schemas::generated::<LogInput>(),
         _ => unreachable!(),
     }
@@ -126,21 +185,33 @@ pub fn arguments_schema(name: &str) -> Value {
 pub fn descriptions() -> Vec<Description> {
     NAMES.iter().map(|name| Description {
         version:1, name:(*name).into(), parameters:arguments_schema(name),
-        description: format!("{} Explicit absolute cwd overrides the configured starting directory; invalid cwd never falls back. Returned filenames are repository-root-relative.", match *name {
-            "git_status" => "Read staged, unstaged, untracked and conflict status using Git porcelain. Bounded entries; literal path filters relative to configured cwd. No index refresh writes; submodules are not inspected.",
+        description: format!("{} Omit cwd for the configured directory. Returned paths are repository-root-relative.", match *name {
+            "git_status" => "Read staged, unstaged, untracked and conflict status using Git porcelain. Bounded entries; literal path filters relative to the selected cwd. No index refresh writes; submodules are not inspected.",
             "git_diff" => "Read a patch, per-file added/deleted-line summary, or whitespace-check findings. Scope: worktree versus index (default), staged versus HEAD, or revisions (base required; optional head, otherwise worktree versus base). Renames reported as delete/add. No external diff/textconv, pager, or mutation.",
             "git_log" => "Read a bounded commit page (ID, parents, author name, timestamp, subject). Optional explicit revision or range and literal paths. No fetch, signatures, pager or mutation. Request a new revision range to continue.",
             _ => unreachable!(),
         }), capture_directory:false, working_directory_config:Some("cwd".into()), host_session_config:None, runtime_target:None,
     }).collect()
 }
+pub fn writer_descriptions() -> Vec<Description> {
+    vec![Description {
+        version:1, name:"git_apply".into(), parameters:arguments_schema("git_apply"),
+        description:"Check or apply a supplied Git patch file (up to 16 MiB) at a worktree root. Use check for a dry run, then pass patch_sha256 as expected_sha256 to bind apply to the checked bytes. Git reports destination statistics. No staging, commit or retry. For direct text edits use apply_patch.".into(),
+        capture_directory:true, working_directory_config:Some("cwd".into()), host_session_config:None, runtime_target:None,
+    }]
+}
+pub fn configuration_schema(name:&str)->Value {
+    if name=="describe_tools" {return crate::schemas::generated::<Empty>();}
+    let mut schema=crate::schemas::generated::<Config>();
+    if name=="git_apply" {schema["properties"]["capture_directory"]=json!({"type":"string","pattern":"^/"});}
+    schema
+}
 pub fn request_schema(name: &str) -> Value {
     let mut s = crate::schemas::request();
     let mut defs = serde_json::Map::new();
     s["properties"]["operation"] = json!({"const":name});
     s["properties"]["input"] = hoist(arguments_schema(name), &mut defs);
-    s["properties"]["config"] = hoist(if name == "describe_tools" {crate::schemas::generated::<Empty>()}
-        else {crate::schemas::generated::<Config>()}, &mut defs);
+    s["properties"]["config"] = hoist(configuration_schema(name), &mut defs);
     s["$defs"] = defs.into(); s
 }
 fn hoist(mut s: Value, defs: &mut serde_json::Map<String, Value>) -> Value {
@@ -178,9 +249,11 @@ pub struct OperationErrorResult {pub is_error: bool, pub error: crate::tools::Op
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PartialResult {pub result_complete: bool}
-pub fn response_schema(name: &str) -> Value {
+pub fn response_schema(name:&str)->Value {response_schema_for(name,false)}
+pub fn response_schema_for(name: &str,writer:bool) -> Value {
     let mut s = crate::schemas::product(); let mut defs = serde_json::Map::new();
-    let normal = hoist(if name == "describe_tools" {json!({"type":"object","properties":{"tools":{"const":descriptions()}},"required":["tools"],"additionalProperties":false})}
+    let normal = hoist(if name == "describe_tools" {json!({"type":"object","properties":{"tools":{"const":if writer {writer_descriptions()} else {descriptions()}}},"required":["tools"],"additionalProperties":false})}
+        else if name=="git_apply" {crate::schemas::generated::<ApplyReport>()}
         else {crate::schemas::generated::<GitResult>()}, &mut defs);
     let error = hoist(crate::schemas::generated::<OperationErrorResult>(), &mut defs);
     let partial = hoist(crate::schemas::generated::<PartialResult>(), &mut defs);

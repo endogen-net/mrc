@@ -6,7 +6,6 @@ license = "Apache-2.0"
 
 [dependencies]
 mrc-discovery-protocol = { path = ".." }
-mrc-wire-host = { path = "../host" }
 mrc-wire-routing = { path = "../routing" }
 mrc-wire-session = { path = "../session" }
 serde = { version = "1", features = ["derive"] }

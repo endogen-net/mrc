@@ -11,12 +11,12 @@ pub(crate) fn directory(path:PathBuf)->Result<PathBuf,Failure>{
  if !path.as_os_str().is_empty(){validate_directory(&path)?;return Ok(path);}
  Err(Failure::new("input_invalid",false).context("missing","tool directory"))
 }
-fn candidate(tool_directory:&Path,name:&str,document:serde_json::Value,bytes:&[u8],bindings:Option<&api::BuiltinBindings>,config:&api::Config)->Result<api::ToolProfile,Failure>{
+fn candidate(_tool_directory:&Path,name:&str,document:serde_json::Value,bytes:&[u8],bindings:Option<&api::BuiltinBindings>,config:&api::Config)->Result<api::ToolProfile,Failure>{
  let definition = if document.get("builtin").is_some() {
   let reference: BuiltinReference = serde_json::from_value(crate::resources::materialize(document.clone(),config,name,true)?).map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?;
   if reference.builtin != DEFAULT || reference.tool_settings != "compiled-in" {return Err(Failure::new("input_invalid",false));}
   let bindings=bindings.ok_or_else(||Failure::new("input_invalid",false).context("missing","config.builtin"))?;
-  builtin(tool_directory,bindings,config,&bindings.goal_database,crate::runtime::executable)?
+  builtin(bindings,&bindings.goal_database,crate::runtime::executable)?
  } else {
   if name == DEFAULT {return Err(Failure::new("input_invalid",false));}
   serde_json::from_value(crate::resources::materialize(document.clone(),config,name,true)?).map_err(|error|Failure::new("input_invalid",false).native(&error).context("source",concat!(file!(),":",line!())))?
@@ -113,16 +113,13 @@ pub fn ensure_default(directory:&Path)->Result<(),Failure>{
 /// and scope-specific bindings remain independent requirements; never invent them.
 /// Queue is optional and needs an explicit store/scope binding, so it is not part
 /// of this unconditional default set. Select it explicitly in a tool profile.
-pub(crate) fn builtin(tool_directory:&Path,bindings:&api::BuiltinBindings,environment:&api::Config,scratch_base:&Path,resolve:impl Fn(&str)->Result<PathBuf,Failure>)->Result<submit::ToolDefinition,Failure>{
+pub(crate) fn builtin(bindings:&api::BuiltinBindings,scratch_base:&Path,resolve:impl Fn(&str)->Result<PathBuf,Failure>)->Result<submit::ToolDefinition,Failure>{
  let mut definition=submit::ToolDefinition::default();
- for name in ["exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform","tmux"] {
+ for name in ["exec","files","git","git-apply","code","artifact","goal","inform","tmux"] {
   let path=resolve(&format!("mrc-tool-{name}"))?;
   let config=match name {
    "tmux"=>serde_json::json!({"tmux":{}}),
-   "host"=>serde_json::json!({"host":{"host_socket_path":bindings.host}}),
-   "broker"=>serde_json::json!({"broker":{"broker_socket_path":bindings.broker}}),
    "goal"=>serde_json::json!({"goal":{"database_path":bindings.goal_database}}),
-   "setup"=>serde_json::json!({"setup":{"directory":bindings.runtime_directory,"tool_directory":tool_directory,"builtin":bindings,"resources":environment.resources,"environment":environment.environment}}),
    _=>serde_json::json!({}),
   };
   definition.tool_config.insert(path.to_string_lossy().into_owned(),config);

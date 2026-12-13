@@ -285,9 +285,15 @@ fn discovery_advertises_operation_results_and_serialized_bound() {
         assert!(response["properties"].get("settlement").is_none());
         assert_eq!(response["additionalProperties"], false);
         let results = response["properties"]["result"]["oneOf"].as_array().unwrap();
-        assert_eq!(results.last().unwrap()["properties"]["result_complete"]["const"], false);
+        let failure = results.last().unwrap();
+        assert_eq!(failure["properties"]["result_complete"]["const"], false);
+        assert_eq!(failure["properties"]["operation_status"]["const"], "failed");
+        assert_eq!(failure["required"], json!(["result_complete","operation_status","error"]));
+        let overflow = &results[results.len() - 2];
+        assert_eq!(overflow["properties"]["omitted_payloads"]["const"], json!(["operation_result"]));
         if contract["id"] == "exec.exec" {
-            assert_eq!(results.len(), 3);
+            assert_eq!(results.len(), 4);
+            assert_eq!(results[1]["required"], json!(["capture_setup"]));
             let mut expected = mrc_discovery_protocol::schemas::generated::<mrc_wire_shell::tool_exec::ResultData>();
             expected["properties"]["result_complete"] = json!({"type":"boolean"});
             expected["properties"]["error"] = json!({"type":"object","required":["code","message"],"additionalProperties":false,
@@ -296,9 +302,15 @@ fn discovery_advertises_operation_results_and_serialized_bound() {
             expected["properties"]["settlement"] = json!({"const":"uncertain"});
             assert_eq!(results[0], expected);
         } else {
-            assert_eq!(results.len(), 2);
+            assert_eq!(results.len(), 3);
             let (_, output,_record) = run(&json!({"protocol":"mrc-component","trace_id":"12345678-1234-4234-8234-123456789abc","version":1,"operation":"describe_tools","input":{},"config":{}}));
-            assert_eq!(results[0]["properties"]["tools"]["items"]["properties"]["parameters"]["const"], output["result"]["tools"][0]["parameters"]);
+            let fields = &results[0]["properties"]["tools"]["items"]["properties"];
+            let tool = &output["result"]["tools"][0];
+            assert_eq!(fields["parameters"]["const"], tool["parameters"]);
+            assert_eq!(tool["working_directory_config"], "default_cwd");
+            for (name, value) in tool.as_object().unwrap() {
+                assert_eq!(&fields[name]["const"], value, "{name}");
+            }
         }
     }
 }

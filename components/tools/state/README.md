@@ -32,6 +32,49 @@ No new daemon or persistent adapter storage is introduced.
   recorded admission trace, which need not occur inside the execution payload.
   The existing trace interface returns full interactions including evidence.
 
+By default `state_interaction_get` and `state_history_read` return conversation
+records with ID, scope, ordinal, actor, lifecycle, outcome, prompts, answer and
+flags for incomplete records and refusals. Use `full: true` for full inspection.
+Selecting `include_evidence: true` also selects the full record. Large records
+may exceed the response limit. Use the bounded operations below for those.
+
+### Following an interaction back to its calls
+
+Use `state_interaction_calls` to look up earlier work without executing it again.
+Omit `interaction_id` to query delivered calls for the current trace when the
+configured State contains a unique match. To inspect an earlier interaction,
+use its recorded ID. An optional `scope_id` must match. The short conversation
+read also carries available facts, the recorded trace and steering positions
+by one-based prompt number.
+
+```json
+{"interaction_id":"ID","from":87,"through":95,"view":"summary"}
+```
+
+| View | What it returns |
+| --- | --- |
+| `summary` (default) | Original call number, Turn when available, ID, tool, delivery state, short identifying fields and reported outcome fields |
+| `arguments` | Decoded arguments for the selected calls |
+| `result` | Recorded delivery with available Artifact retrieval operands |
+| `changes` | Applied, unapplied and unchanged paths, hash links, qualified effects and separate Git statistics |
+| `coverage` | Returned direct line ranges grouped for this page by path and file hash, tail bytes, code selections and search limits |
+
+Use `from` and `through` for inclusive call numbers, `call_id` or `tool` for exact
+selection and `contains` for a literal in the arguments. For changes or coverage,
+`path` matches a reported path. A matching multi-file mutation keeps its complete
+receipt. Path-selected code results also show declaration names and ranges.
+A declaration, search match or unversioned tail cannot fill a gap in direct reads.
+The ranges describe returned data. They cannot establish what the model understood.
+
+The default page has 24 entries. Set `limit` to 1–100. Keep `through_items`
+unchanged and use `next_from` as `from` for later pages. State budgets 5 MiB
+for entry JSON. An oversized detail is marked explicitly. Use the versioned
+conversation field for exact retained bytes, including any omitted metadata.
+Use full evidence to investigate dispatch, incomplete or unsupported records.
+The changes view covers reporting tools only. Shell, terminal and external edits
+can be absent. A version gap between native receipts identifies a discontinuity
+without assigning a cause.
+
 ### Bounded retrieval for large interactions
 
 - `state_history_list`: same scope, ordinal interval, actor and page-limit selections as
@@ -108,7 +151,7 @@ python3 tests/components/tools/state/acceptance.py
 ```
 
 Acceptance uses private temporary storage and a private Gate; it seeds history
-through State's public API, verifies all eight tools, lightweight/legacy pagination, actor filtering,
+through State's public API, checks the discovered tool catalogue, lightweight/legacy pagination, actor filtering,
 original Unicode content, 17 MiB evidence reconstruction, split UTF-8 chunks, stale
 versions after append/settlement, rejections and unchanged database bytes.
 It does not use a provider or existing services.

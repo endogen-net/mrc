@@ -5,7 +5,7 @@ const ID: &str = "12345678-1234-4234-8234-123456789abc";
 fn config() -> Value {
     let endpoint = json!({"command":"/bin/component","args":["invoke"]});
     json!({"host_socket_path":"/host.sock","broker_socket_path":"/broker.sock","submit_endpoint":endpoint,
-        "submission":{"setup_endpoint":endpoint,"auth_endpoint":endpoint,"consolidate_endpoint":endpoint},
+        "submission":{"setup_endpoint":endpoint,"auth_endpoint":endpoint},
         "runtime_directory":"/profiles",
         "actor_id":"model"})
 }
@@ -113,8 +113,8 @@ fn result_cursors_and_collection_identity_are_validated() {
 #[test]
 fn tool_discovery_uses_shared_input_definitions() {
     let defs = Operation::schema_definitions(false);
-    assert_eq!(defs.len(), 20);
-    assert!(defs.iter().any(|(name, _, _, _)| *name == "runtime_consolidate_goal"));
+    assert_eq!(defs.len(), 19);
+    assert!(defs.iter().any(|(name, _, _, _)| *name == "runtime_submit_goal"));
     let queue_names: Vec<_> = defs
         .iter()
         .filter(|(n, _, _, _)| n.starts_with("queue_"))
@@ -142,7 +142,7 @@ fn tool_discovery_uses_shared_input_definitions() {
     for (_, input, _, _) in defs {
         assert_eq!(input["additionalProperties"], json!(false));
     }
-    assert_eq!(Operation::schema_definitions(true).len(), 19);
+    assert_eq!(Operation::schema_definitions(true).len(), 18);
 }
 #[test]
 fn goal_submission_is_explicit_and_uses_trusted_bindings(){

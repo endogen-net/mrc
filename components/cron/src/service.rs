@@ -229,7 +229,7 @@ mod tests {
                 write.write_all(format!("{response}\n").as_bytes()).await.unwrap();
             }
         });
-        let config=serde_json::from_value(json!({"host_socket_path":socket,"broker_socket_path":dir.path().join("unused-broker"),"submit_endpoint":{"command":"/bin/false","args":[]},"submission":{"setup_endpoint":{"command":"/bin/false","args":[]},"auth_endpoint":{"command":"/bin/false","args":[]},"consolidate_endpoint":{"command":"/bin/false","args":[]}},"runtime_directory":dir.path(),"actor_id":"daemon-model","timeout_seconds":2})).unwrap();
+        let config=serde_json::from_value(json!({"host_socket_path":socket,"broker_socket_path":dir.path().join("unused-broker"),"submit_endpoint":{"command":"/bin/false","args":[]},"submission":{"setup_endpoint":{"command":"/bin/false","args":[]},"auth_endpoint":{"command":"/bin/false","args":[]}},"runtime_directory":dir.path(),"actor_id":"daemon-model","timeout_seconds":2})).unwrap();
         let result=trigger(&config,&entry,fresh()).await.unwrap_or_else(|f|panic!("{}",f.error));
         assert!(matches!(result,Reply::Triggered{id,disposition:TriggerDisposition::Enqueued,invocation_id:Some(_)} if id==origin));
         tokio::time::timeout(Duration::from_secs(3),server).await.unwrap().unwrap();

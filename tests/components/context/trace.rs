@@ -8,11 +8,11 @@ fn fixture(d: &Directory, mutation: &str) -> Value {
 import json, sys, time
 r = json.loads(sys.stdin.readline())
 with open({:?}, 'a') as f: f.write(json.dumps(r)+'\n')
-result = {{'understanding':None}}
+result = None
 if r['operation']=='document_get':
     result = {{'document':{{'document_id':'policy','revision':1,'title':'policy','content':'governing','created_at':'now'}}}}
 if r['operation']=='history_read':
-    result = {{'scope_id':'scope','entries':[],'through_ordinal':0,'next_after_ordinal':None}}
+    result = {{'projection':r['input'].get('projection','full'),'scope_id':'scope','entries':[],'through_ordinal':0,'next_after_ordinal':None}}
 reply = {{'protocol':'mrc-component','version':1,'trace_id':r['trace_id'],'request_id':r['request_id'],'result':result}}
 {mutation}
 print(json.dumps(reply))
@@ -29,13 +29,13 @@ fn source_calls_and_product_share_trace() {
     assert!(output.get("result").is_some(), "{output}");
     let calls = std::fs::read_to_string(d.0.join("calls.jsonl")).unwrap();
     let calls: Vec<Value> = calls.lines().map(|s| serde_json::from_str(s).unwrap()).collect();
-    assert_eq!(calls.iter().map(|v| v["operation"].as_str().unwrap()).collect::<Vec<_>>(), ["document_get", "current", "history_read"]);
+    assert_eq!(calls.iter().map(|v| v["operation"].as_str().unwrap()).collect::<Vec<_>>(), ["document_get", "history_read"]);
     assert!(calls.iter().all(|v| v["trace_id"] == TRACE));
 }
 #[test]
 fn wrong_trace_product_and_error_never_supply_context_or_confirm_cancellation() {
     for mutation in [format!("reply['trace_id']='{OTHER}'"), format!(r#"
-record = {{'protocol':'mrc-message','version':2,'record':'report','report_id':str(__import__('uuid').uuid4()),'instance_id':str(__import__('uuid').uuid4()),'component_version':'test','facts_version':1,'facts':dict(),'disposition':'terminal','trace_id':'{OTHER}','timestamp_ms':int(time.time()*1000),'component':'mrc-understanding','request_id':r['request_id'],'level':'error','code':'cancelled','message':'stopped','outcome':'cancelled'}}
+record = {{'protocol':'mrc-message','version':2,'record':'report','report_id':str(__import__('uuid').uuid4()),'instance_id':str(__import__('uuid').uuid4()),'component_version':'test','facts_version':1,'facts':dict(),'disposition':'terminal','trace_id':'{OTHER}','timestamp_ms':int(time.time()*1000),'component':'mrc-state','request_id':r['request_id'],'level':'error','code':'cancelled','message':'stopped','outcome':'cancelled'}}
 print(json.dumps(record), file=sys.stderr)
 sys.exit(1)
 "#)] {
@@ -85,7 +85,7 @@ fn context_statistics_use_selected_output_without_changing_product() {
     assert_eq!(record.trace_id.to_string(),TRACE);assert_eq!(record.surface,"context.stats");
     let stats=&record.values[""];
     assert_eq!(stats["total_bytes"],product["result"]["budget"]["used"]);
-    assert_eq!(stats["consolidation"]["items"],0);assert_eq!(stats["history"]["items"],0);
+    assert_eq!(stats["history"]["items"],0);
     assert_eq!(stats["instructions"]["policy_count"],1);
     assert!(!stats.to_string().contains("governing"));
 }

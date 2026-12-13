@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+mrc-file-review = { path = "../tools/files/review" }
 mrc-entry-config = { path = "../entry-config" }
 mrc-reporting = { path = "../reporting", features = ["sqlite"] }
 mrc-output = { path = "../output" }

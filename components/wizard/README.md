@@ -41,12 +41,16 @@ private Goals and bind Goal Scratch to those Goals through their private Gate;
 choosing an ordinary investigation target does not merge the Scratch pads.
 Run Scratch stays local to the current Model Interaction.
 
-The shared bundled runtime template explicitly enables the live provider
-continuation window (32 continuations, 262144-byte soft target). Wizard expands
-its saved `runtime.json` template; Witch uses the bundled template. Both retain
-the common Run defaults when these fields are absent. A saved explicit custom
-setting remains authoritative. Local `run_continuations` retrieval is offered by
-Run when older continuations exist, not by an extra tool-profile binary.
+Wizard and Witch use the [four Run windows](../run/README.md#model-input-during-a-run).
+The bundled profile captures tool results under the private environment’s
+`artifact.store_root`. For Witch this is the current session’s `artifacts/` directory.
+`artifact_retrieve` and `artifact_retrieve_many` work through the private Gate even
+when no ordinary environment is available. The `mrc_` tools keep their separate
+investigation bindings.
+
+Wizard uses a saved `runtime.json` in place of its bundled template when present.
+An override needs its own `execution.artifact` selection to enable capture.
+Witch always uses the bundled template.
 
 These source defaults do not replace an installed Witch payload or restart a
 running Gate. Existing ordinary Gate processes must load a configuration with
@@ -110,3 +114,11 @@ Auth. `tests/components/wizard/wizard-bundle.py` describes the superseded bundle
 it is not acceptance of the current Witch/shared-Wizard architecture. Real account
 sign-in, model/tool interaction, Goal-local handoff and return need explicit native
 acceptance after the matching binaries are built and installed.
+
+## Ordinary runtime tools
+
+Wizard uses the existing bound tools for ordinary Host, Broker and Setup work.
+With an ordinary installation and Goal bindings it can also submit a separate
+Goal prompt with `mrc_runtime_submit_goal`, read the collection and manage queues.
+These requests carry a model identity. An explicit tools configuration selects
+the offered groups. Witch can still start without any ordinary installation.

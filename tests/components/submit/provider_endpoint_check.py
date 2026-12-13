@@ -114,7 +114,7 @@ print(json.dumps({'protocol':'mrc-component','version':1,'trace_id':r['trace_id'
                 }, "config": {
                     "setup_endpoint": endpoint(bins / "mrc-setup"),
                     "auth_endpoint": endpoint(sys.executable, str(auth)),
-                    "consolidate_endpoint": endpoint("/unused/mrc-consolidate"),
+
                 }}
             (directory / "submit.request.json").write_text(json.dumps(request))
             result = subprocess.run([str(bins / "mrc-submit"), "invoke"],

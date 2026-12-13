@@ -52,7 +52,7 @@ impl Store {
         }
         tx.execute("UPDATE counters SET next=?2 WHERE queue_id=?1",params![destination,next]).map_err(native)?;
         // Do not clean the source: unselected tombstones/reservations are not
-        // part of this transfer and may still be referenced by Flow.
+        // part of this transfer.
         tx.commit().map_err(native)?;
         Ok(CollectionChange::Transferred{source_queue_id:source.into(),destination_queue_id:destination.into(),items})
     }

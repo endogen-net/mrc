@@ -121,7 +121,10 @@ impl Decoder {
             }
         }
         let (channel, part) = match event["type"].as_str() {
-            Some("response.output_text.delta" | "response.refusal.delta") => (TextChannel::Answer, "content_index"),
+            Some("response.refusal.delta") if event["output_index"].as_u64().and_then(|i|self.phases.get(&i))==Some(&TextPhase::Commentary)
+                => (TextChannel::Answer, "content_index"),
+            // Refusal text is delivered by the authoritative final product in plain text.
+            Some("response.output_text.delta") => (TextChannel::Answer, "content_index"),
             Some("response.reasoning_summary_text.delta") if summaries => (TextChannel::ReasoningSummary, "summary_index"),
             _ => return Ok(None), // Never expose reasoning_text or encrypted/private content.
         };

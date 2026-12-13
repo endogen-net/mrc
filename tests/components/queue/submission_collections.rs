@@ -46,7 +46,7 @@ fn blocked_or_missing_selection_is_all_or_nothing_and_clear_retains_collection()
  assert_eq!(f.s().snapshot(&s).unwrap().count,2);
  rejected(f.transfer(Selection::Items{item_ids:vec![id(1),id(99)]},Policy::Append),ChangeRejection::ItemsNotFound);
  assert!(matches!(f.transfer(Selection::Items{item_ids:vec![id(1)]},Policy::Append),CollectionChange::Transferred{..}));
- // Even a soft-deleted reserved item must not lose Flow's reservation in clear.
+ // Even a soft-deleted reserved item must not lose the outstanding reservation in clear.
  f.add(3,true);assert!(f.s().delete(&s,2,false).unwrap());rejected(f.clear(),ChangeRejection::ItemsBlocked);
  assert!(f.s().release_reserved(&s,id(80)).unwrap());
  assert!(matches!(f.clear(),CollectionChange::Cleared{removed_count:1,..}));

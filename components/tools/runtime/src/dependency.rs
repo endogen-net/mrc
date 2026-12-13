@@ -20,7 +20,6 @@ impl Call {
             Operation::Describe => "describe",
             Operation::Submit(..) => "runtime_submit",
             Operation::SubmitGoal(..) => "runtime_submit_goal",
-            Operation::ConsolidateGoal(..) => "runtime_consolidate_goal",
             Operation::Read(..) => "runtime_read",
             Operation::Release(..) => "runtime_release",
             Operation::Queue(action, _) => action.name(),
@@ -37,7 +36,6 @@ impl Call {
             &operation,
             Operation::Submit(_, Binding::Tool(_))
                 | Operation::SubmitGoal(_, Binding::Tool(_))
-                | Operation::ConsolidateGoal(_, Binding::Tool(_))
                 | Operation::Queue(
                     mrc_wire_routing::tool_queue::Action::Add(_),
                     Binding::Tool(_)
@@ -51,7 +49,6 @@ impl Call {
         let (input, binding) = match &operation {
             Operation::Submit(i, b) => (json!(i), b),
             Operation::SubmitGoal(i, b) => (json!(i), b),
-            Operation::ConsolidateGoal(i, b) => (json!(i), b),
             Operation::Read(i, b) => (json!(i), b),
             Operation::Release(i, b) => (json!(i), b),
             Operation::Queue(a, b) => (json!(a)["input"].clone(), b),
@@ -128,7 +125,7 @@ impl Call {
         let mut result = RuntimeResult::default();
         result.result_complete = false;
         match &self.operation {
-            Operation::Submit(..) | Operation::SubmitGoal(..) | Operation::ConsolidateGoal(..)
+            Operation::Submit(..) | Operation::SubmitGoal(..)
             | Operation::Queue(mrc_wire_routing::tool_queue::Action::Add(_), _) => {
                 result.invocation_id = Some(self.invocation_id())
             }
@@ -221,7 +218,7 @@ impl Call {
         }
         if p.result.result_complete {
             let valid = match &self.operation {
-                Operation::Submit(..) | Operation::SubmitGoal(..) | Operation::ConsolidateGoal(..) => {
+                Operation::Submit(..) | Operation::SubmitGoal(..) => {
                     p.result.submitted
                         && p.result.invocation_id == Some(self.invocation_id())
                         && p.result.handle.is_some()
@@ -330,7 +327,7 @@ mod tests {
         let raw = json!({"protocol":"mrc-component","version":1,"trace_id":ID,"request_id":correlation,
             "operation":"runtime_submit","input":{"prompt":"work","runtime":"test"},
             "config":{"host_socket_path":"/host.sock","broker_socket_path":"/broker.sock","submit_endpoint":endpoint,
-                "submission":{"setup_endpoint":endpoint,"auth_endpoint":endpoint,"consolidate_endpoint":endpoint},
+                "submission":{"setup_endpoint":endpoint,"auth_endpoint":endpoint},
                 "runtime_directory":"/profiles",
                 "actor_id":"test"}});
         let r = Request::parse(raw, true).unwrap();
@@ -378,7 +375,7 @@ mod queue_tests {
     fn raw(name: &str, input: Value, tool: bool) -> Value {
         let ep = json!({"command":"/bin/false","args":["invoke"]});
         let config = json!({"host_socket_path":"/host.sock","broker_socket_path":"/broker.sock","submit_endpoint":ep,
-            "submission":{"setup_endpoint":ep,"auth_endpoint":ep,"consolidate_endpoint":ep},"runtime_directory":"/profiles","actor_id":"trusted-model"});
+            "submission":{"setup_endpoint":ep,"auth_endpoint":ep},"runtime_directory":"/profiles","actor_id":"trusted-model"});
         json!({"protocol":"mrc-component","version":1,"trace_id":ID,"request_id":"queue-call","operation":name,"input":input,
             "config":if tool{json!({"runtime":config,"runtime_gate":{"adapter_binary":"/adapter","socket_path":"/gate.sock"}})}else{config}})
     }

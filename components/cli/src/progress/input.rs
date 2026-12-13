@@ -2,6 +2,7 @@
 //! from human messages or accumulated best-effort progress events.
 use super::{Entry, Fields, SectionSize, Sizes};
 use serde_json::Value;
+use presentation::model::Role;
 
 fn section(value: &Value) -> Option<SectionSize> {
     Some(SectionSize {
@@ -45,7 +46,7 @@ pub(super) fn context(value: &Value) -> Vec<Entry> {
     let mut sizes = Sizes::from_lines(Vec::new());
     let mut composition = Vec::new();
     if let Some(bytes) = value["instructions"]["bytes"].as_u64() {
-        let mut line = Fields::from("Instructions ").bytes(bytes);
+        let mut line = Fields::default().push(Role::Label, "Instructions ").bytes(bytes);
         if let Some(policies) = value["instructions"]["policy_count"].as_u64() {
             line = line
                 .separator(" / ")
@@ -57,6 +58,12 @@ pub(super) fn context(value: &Value) -> Vec<Entry> {
                 });
         }
         composition.push(line);
+        for (key,label) in [("runtime","  Runtime instructions "),("policies","  Policies "),
+            ("goal","  Goal instructions "),("locations","  Goal locations ")] {
+            if let Some(bytes)=value["instructions"]["parts"][key].as_u64() {
+                composition.push(Fields::from(label).bytes(bytes));
+            }
+        }
     }
     if let Some(paths) = value["goal_paths"]["entries"].as_array().filter(|p| !p.is_empty()) {
         composition.push(Fields::from("Goal paths ").value(paths.len()));
@@ -69,30 +76,26 @@ pub(super) fn context(value: &Value) -> Vec<Entry> {
             composition.push(line);
         }
     }
-    if let Some(section) = section(&value["consolidation"]) {
-        composition.push(
-            Fields::from("Consolidation ")
-                .bytes(section.bytes)
-                .separator(" / ")
-                .quantity(section.items)
-                .description(if section.items == 1 { " item" } else { " items" }),
-        );
+    let windows = &value["windows"];
+    if let (Some(recent), Some(notes)) = (
+        windows["recent"]["bytes"].as_u64(), windows["notes"]["bytes"].as_u64(),
+    ) && let Some(total) = recent.checked_add(notes) {
+        composition.push(Fields::default().push(Role::Label, "Interaction history window ").bytes(total));
     }
     for (key, label) in [("recent", "Recent interactions"), ("notes", "Older interaction notes")] {
-        let window = &value["windows"][key];
-        if let (Some(items), Some(limit), Some(bytes)) = (window["items"].as_u64(), window["limit"].as_u64(), window["bytes"].as_u64()) {
-            composition.push(Fields::from(format!("{label} {items}/{limit} ")).bytes(bytes));
+        let w = &windows[key];
+        if let (Some(items), Some(limit), Some(bytes)) = (w["items"].as_u64(), w["limit"].as_u64(), w["bytes"].as_u64()) {
+            composition.push(Fields::from(format!("  {label} {items}/{limit} ")).bytes(bytes));
+            if key=="recent" && let Some(n)=windows["interaction_facts_bytes"].as_u64() {
+                composition.push(Fields::from("    Interaction facts ").bytes(n));
+            }
         }
     }
     if let Some(bytes) = value["prompt"]["bytes"].as_u64() {
-        composition.push(Fields::from("Prompt ").bytes(bytes));
+        composition.push(Fields::from("Current user prompt ").bytes(bytes));
     }
     for line in composition {
         sizes.push(line);
-    }
-    // Framing makes the section accounting explicit, without a separate routine row.
-    if let Some(bytes) = value["framing_bytes"].as_u64() {
-        sizes.append_metadata(Fields::from("JSON framing ").bytes(bytes));
     }
     if !sizes.is_empty() {
         if let Some(total) = value["total_bytes"].as_u64() {
@@ -221,34 +224,123 @@ pub(super) fn run(value: &Value, catalog: &mut Option<(u64, Option<u64>)>) -> Ve
 fn run_body(value: &Value) -> Vec<Entry> {
     let body = &value["body"];
     let Some(total) = body["total_bytes"].as_u64() else { return vec![]; };
+    use super::sizes::Part::{Group, Item};
+
+    let measure = |key: &str| body[key].as_u64().map(i128::from);
     let mut parts = Vec::new();
-    for (key,title) in [
-        ("tools_bytes","Tool definitions"), ("steering_bytes","Steering"),
-        ("full_results_bytes","Full tool results"), ("references_bytes","Older tool-result references"),
-        ("continuations_bytes","Provider continuations"), ("framing_bytes","Run framing"),
-    ] {
-        let Some(n) = body[key].as_u64() else {return vec![];};
-        parts.push((title,i128::from(n)));
-    }
-    let mut scratch_rows=Vec::new();
-    for (key,label) in [("goal_scratch","Goal Scratch index"),("run_scratch","Run Scratch")] {
-        if let Some(s)=body.get(key) {
-            let (Some(bytes),Some(items),Some(available))=(s["bytes"].as_u64(),s["items"].as_u64(),s["total"].as_u64()) else {return vec![];};
-            scratch_rows.push((format!("{label} {items}/{available}"),i128::from(bytes)));
+    for (key, title) in [("tools_bytes", "Tool definitions"), ("steering_bytes", "Steering")] {
+        if let Some(n) = measure(key) {
+            parts.push(Item(title, n));
         }
     }
-    for (label,bytes) in &scratch_rows {parts.push((label.as_str(),*bytes));}
-    if parts.iter().map(|(_,n)| *n).sum::<i128>() != i128::from(total) { return vec![]; }
-    let mut sizes = Sizes::breakdown("Run body", total, parts);
+
+    let mut scratch_rows = Vec::new();
+    for (key, label) in [("goal_scratch", "Goal Scratch index"), ("run_scratch", "Run Scratch")] {
+        if let Some(s) = body.get(key) {
+            let (Some(bytes), Some(items), Some(total)) =
+                (s["bytes"].as_u64(), s["items"].as_u64(), s["total"].as_u64()) else { return vec![]; };
+            scratch_rows.push((format!("{label} {items}/{total}"), bytes, s.get("parts")));
+        }
+    }
+    for (label, bytes, detail) in &scratch_rows {
+        // Older producers supply only the total. Never infer a split from the entry count.
+        if let Some(d) = detail
+            && let (Some(notes), Some(progress)) = (d["working_notes"].as_u64(), d["progress_and_prospect"].as_u64())
+            && notes.checked_add(progress) == Some(*bytes)
+        {
+            parts.push(Group(label, vec![
+                ("Working notes", i128::from(notes)),
+                ("Progress and Prospect", i128::from(progress)),
+            ]));
+        } else {
+            parts.push(Item(label, i128::from(*bytes)));
+        }
+    }
+
+    let mut results = Vec::new();
+    for (key, label) in [("full_results_bytes", "Full tool results"),
+                         ("references_bytes", "Older tool-result references"),
+                         ("unavailable_bytes", "Missing Artifact references")] {
+        if let Some(n) = measure(key) && (key != "unavailable_bytes" || n > 0) {
+            results.push((label, n));
+        }
+    }
+    if !results.is_empty() {
+        parts.push(Group("Tool results", results));
+    }
+    if let (Some(calls), Some(args)) = (measure("calls_bytes"), measure("arguments_bytes")) {
+        let mut rows = vec![("Tool calls", calls), ("Tool arguments", args)];
+        if let Some(bytes) = measure("call_references_bytes") {
+            rows.push(("Older tool-call references", bytes));
+        }
+        parts.push(Group("Tool calls and arguments", rows));
+    }
+    for (key, label) in [
+        ("assistant_messages_bytes", "Assistant messages"),
+        ("summaries_bytes", "Reasoning summaries"),
+        ("encrypted_bytes", "Encrypted reasoning"),
+        ("reasoning_fields_bytes", "Input item metadata and framing"),
+        ("continuations_bytes", "Provider continuations"), ("framing_bytes", "Run framing"),
+    ] {
+        if let Some(n) = measure(key) {
+            parts.push(Item(label, n));
+        }
+    }
+    let Some(mut sizes) = Sizes::grouped("Run body", total, parts) else { return vec![]; };
+
     let window = &value["tool_result_window"];
-    if let (Some(full),Some(limit)) = (window["full"]["items"].as_u64(),window["limit"].as_u64()) {
-        let median = if full > 0 {
-            window["full_result_sizes"]["median_bytes"].as_u64()
-        } else { None };
+    if let (Some(full), Some(limit)) = (window["full"]["items"].as_u64(), window["limit"].as_u64()) {
+        let median = window["full_result_sizes"]["median_bytes"].as_u64().filter(|_| full > 0);
         sizes.stat(&format!("Tool-result window {full}/{limit} median"), match median {
             Some(median) => Fields::default().bytes(median),
             None => Fields::default().metadata("—"),
         });
+    }
+    let mut windows = Vec::new();
+    if let (Some(used), Some(limit)) = (window["full"]["bytes"].as_u64(), window["budget_bytes"].as_u64()) {
+        windows.push(("  Tool-result window", Fields::default().bytes(used).separator(" / ").bytes(limit)));
+    }
+    let calls = &value["tool_call_window"];
+    if let (Some(used), Some(limit)) = (calls["full"]["bytes"].as_u64(), calls["budget_bytes"].as_u64()) {
+        windows.push(("  Tool-call window", Fields::default().bytes(used).separator(" / ").bytes(limit)));
+    }
+    let interactions = &value["tool_interaction_window"];
+    if let (Some(recent), Some(limit), Some(all)) =
+        (interactions["recent"].as_u64(), interactions["limit"].as_u64(), interactions["available"].as_u64())
+    {
+        windows.push(("  Tool-interaction window", Fields::default().value(recent).separator("/").value(limit)
+            .separator(" · ").value(all).description(" in Run")));
+    }
+    for (key, label, unit) in [
+        ("assistant_messages", "  Assistant-message window", " Turns"),
+        ("reasoning_summaries", "  Reasoning-summary window", " items"),
+        ("encrypted_reasoning", "  Encrypted-reasoning window", " items"),
+    ] {
+        let w = &value["windows"][key];
+        if let (Some(recent), Some(limit), Some(all)) =
+            (w["recent"].as_u64(), w["limit"].as_u64(), w["available"].as_u64())
+        {
+            windows.push((label, Fields::default().value(recent).separator("/").value(limit)
+                .description(unit).separator(" · ").value(all).description(" in Run")));
+        }
+    }
+    if !windows.is_empty() {
+        sizes.heading("Windows");
+        for (label, value) in windows {
+            sizes.stat(label, value);
+        }
+    }
+    for (counter, title) in [
+        (&calls["fresh_overflow_items"], "+ Fresh calls beyond budget"),
+        (&interactions["fresh_overflow_items"], "+ Fresh beyond interaction window"),
+        (&interactions["recalled_items"], "+ Recalled beyond interaction window"),
+    ] {
+        if let Some(n) = counter.as_u64().filter(|n| *n > 0) {
+            sizes.stat(title, Fields::default().quantity(n));
+        }
+    }
+    if let Some(n)=value["windows"]["recalled_turns"].as_u64().filter(|n| *n>0) {
+        sizes.stat("Recalled Turns",Fields::default().value(n));
     }
     let replay=&value["provider_continuation_window"];
     if let (Some(recent),Some(limit),Some(older),Some(restored))=
@@ -260,7 +352,7 @@ fn run_body(value: &Value) -> Vec<Entry> {
             sizes.stat("+ Replay byte target",Fields::default().bytes(target));
         }
     }
-    for (key,title) in [("unavailable_items","+ Older bodies kept"),("fresh_overflow_items","+ Fresh beyond window")] {
+    for (key,title) in [("unavailable_items",if window["budget_bytes"].is_number() {"+ Missing Artifact references"} else {"+ Older bodies kept"}),("fresh_overflow_items","+ Fresh beyond window")] {
         if let Some(count) = window[key].as_u64().filter(|n| *n>0) {
             sizes.stat(title,Fields::default().quantity(count));
         }
@@ -292,6 +384,73 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
+    fn native_run_fields_are_disjoint_and_zero_populations_are_visible() {
+        let v=json!({"turn":1,"unit":"serialized_utf8_bytes","body":{"total_bytes":10,"tools_bytes":2,
+            "calls_bytes":1,"arguments_bytes":1,"assistant_messages_bytes":2,"summaries_bytes":0,
+            "encrypted_bytes":3,"reasoning_fields_bytes":1},
+            "windows":{"reasoning_summaries":{"recent":0,"limit":32,"available":0}},
+            "tool_result_window":{"budget_bytes":98304,"full":{"bytes":0,"items":0}}});
+        let [Entry::Sizes(sizes)]=&run(&v,&mut None)[..] else {panic!("native breakdown")};
+        let lines=sizes.lines().join("\n");
+        assert!(lines.contains("Tool arguments") && lines.contains("Encrypted reasoning"));
+        assert!(lines.contains("Windows\n  Tool-result window 0 B / 96.0 KiB"));
+        assert!(lines.contains("Reasoning-summary window 0/32 items · 0 in Run"));
+        assert!(!lines.contains("Provider continuations") && !lines.contains("Run framing"));
+    }
+    #[test]
+    fn run_groups_keep_measurement_order_and_one_unmeasured_windows_caption() {
+        let mut v = json!({
+            "turn":37, "unit":"serialized_utf8_bytes",
+            "body":{
+                "total_bytes":920, "tools_bytes":100, "steering_bytes":10,
+                "goal_scratch":{"items":3,"total":7,"bytes":40},
+                "run_scratch":{"items":4,"total":4,"bytes":150,
+                    "parts":{"working_notes":110,"progress_and_prospect":40}},
+                "full_results_bytes":300,"references_bytes":100,"unavailable_bytes":10,
+                "calls_bytes":10,"arguments_bytes":30,"call_references_bytes":20,"assistant_messages_bytes":50,
+                "summaries_bytes":30,"encrypted_bytes":60,"reasoning_fields_bytes":10
+            },
+            "tool_result_window":{"budget_bytes":98304,"full":{"bytes":300,"items":2}},
+            "tool_call_window":{"budget_bytes":65536,"full":{"bytes":40,"items":2}},
+            "tool_interaction_window":{"limit":128,"recent":128,"available":137},
+            "windows":{
+                "assistant_messages":{"recent":2,"limit":32,"available":2},
+                "reasoning_summaries":{"recent":3,"limit":3,"available":7},
+                "encrypted_reasoning":{"recent":4,"limit":32,"available":4}
+            }
+        });
+        let [Entry::Sizes(sizes)] = &run(&v, &mut None)[..] else { panic!("Run stats") };
+        assert_eq!(sizes.lines(), [
+            "Run body 920 B", "Tool definitions 100 B", "Steering 10 B",
+            "Goal Scratch index 3/7 40 B", "Run Scratch 4/4 150 B",
+            "  Working notes 110 B", "  Progress and Prospect 40 B",
+            "Tool results 410 B", "  Full tool results 300 B", "  Older tool-result references 100 B",
+            "  Missing Artifact references 10 B",
+            "Tool calls and arguments 60 B", "  Tool calls 10 B", "  Tool arguments 30 B",
+            "  Older tool-call references 20 B",
+            "Assistant messages 50 B", "Reasoning summaries 30 B", "Encrypted reasoning 60 B",
+            "Input item metadata and framing 10 B",
+            "Windows", "  Tool-result window 300 B / 96.0 KiB",
+            "  Tool-call window 40 B / 64.0 KiB", "  Tool-interaction window 128/128 · 137 in Run",
+            "  Assistant-message window 2/32 Turns · 2 in Run",
+            "  Reasoning-summary window 3/3 items · 7 in Run",
+            "  Encrypted-reasoning window 4/32 items · 4 in Run",
+        ]);
+        let options = presentation::Options::default();
+        let output = sizes.render("[run 37]", &options, 8, 80).plain();
+        assert!(output.contains("│ Windows\n│   Tool-result window"), "{output}");
+        assert!(sizes.fields().0.contains(&(Role::Label, "Tool results".into())));
+        for width in [24, 40, 60, 80] {
+            let text = sizes.render("[run 37]", &options, 8, width).plain();
+            assert!(text.lines().all(|l| unicode_width::UnicodeWidthStr::width(l) <= width), "{text}");
+        }
+        // A stale breakdown does not invalidate the producer's confirmed parent total.
+        v["body"]["run_scratch"]["parts"]["working_notes"] = json!(50);
+        let [Entry::Sizes(old)] = &run(&v, &mut None)[..] else { panic!("parent total") };
+        assert!(old.fields().plain().contains("Run Scratch 4/4 150 B"));
+        assert!(!old.fields().plain().contains("Working notes"));
+    }
+    #[test]
     fn complete_run_breakdown_repeats_all_parts_and_keeps_statistics_separate() {
         let mut value=json!({"turn":2,"unit":"serialized_utf8_bytes",
             "body":{"total_bytes":1000,"tools_bytes":100,"steering_bytes":100,
@@ -304,7 +463,7 @@ mod tests {
             let entries=run(&value,&mut None);
             let [Entry::Sizes(sizes)] = &entries[..] else {panic!("breakdown");};
             assert_eq!(sizes.lines(),["Run body 1000 B","Tool definitions 100 B","Steering 100 B",
-                "Full tool results 500 B","Older tool-result references 100 B","Provider continuations 150 B",
+                "Tool results 600 B","  Full tool results 500 B","  Older tool-result references 100 B","Provider continuations 150 B",
                 "Run framing 50 B","Tool-result window 12/32 median 40 B",
                 "Provider continuation window 3/32 8 earlier · 1 recalled",
                 "+ Older bodies kept 2","+ Fresh beyond window 1"]);
@@ -336,11 +495,13 @@ mod tests {
     }
 
     #[test]
-    fn context_composition_uses_serialized_sections_and_accounts_for_framing() {
+    fn context_shows_history_subtotal_and_includes_string_quotes_only_in_instructions() {
         let value = json!({"unit":"serialized_utf8_bytes","total_bytes":1000,"budget_bytes":2000,
-            "instructions":{"bytes":100,"policy_count":3,"policies_utf8_bytes":9999},
-            "consolidation":{"bytes":200,"items":1},"history":{"bytes":500,"items":24,"source_interactions":12,"excluded_interactions":1,"after_ordinal":4,"through_ordinal":16},
-            "prompt":{"bytes":150,"items":1},"framing_bytes":50});
+            "instructions":{"bytes":100,"policy_count":3,"policies_utf8_bytes":9999,
+                "parts":{"runtime":40,"policies":30,"goal":20,"locations":8,"string_quotes":2}},
+            "history":{"bytes":500,"items":24,"source_interactions":12,"excluded_interactions":1,"after_ordinal":4,"through_ordinal":16},
+            "windows":{"interaction_facts_bytes":70,"recent":{"bytes":420,"items":7,"limit":16},"notes":{"bytes":80,"items":2,"limit":64}},
+            "prompt":{"bytes":200,"items":1}});
         let entries = context(&value);
         let [Entry::Status(coverage), Entry::Sizes(sizes)] = &entries[..] else {
             panic!("context summary")
@@ -350,8 +511,15 @@ mod tests {
             sizes.lines(),
             [
                 "Instructions 100 B / 3 policies",
-                "Consolidation 200 B / 1 item",
-                "Prompt 150 B · JSON framing 50 B"
+                "  Runtime instructions 40 B",
+                "  Policies 30 B",
+                "  Goal instructions 20 B",
+                "  Goal locations 8 B",
+                "Interaction history window 500 B",
+                "  Recent interactions 7/16 420 B",
+                "    Interaction facts 70 B",
+                "  Older interaction notes 2/64 80 B",
+                "Current user prompt 200 B"
             ]
         );
         assert!(!sizes.fields().plain().contains("9999"));

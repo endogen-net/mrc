@@ -107,8 +107,7 @@ mod tests {
 /// other Setup endpoints/configurations remain independently bound.
 pub fn bind_submission_setup(tools:&mut api::ToolDefinition,endpoint:&Endpoint,config:&setup::Config)->Result<(),Failure>{
  for tool in tools.tool_config.values_mut(){
-  for path in ["/runtime/submission","/flow/runtime/submission"] {
-   if let Some(submission)=tool.pointer_mut(path).and_then(serde_json::Value::as_object_mut){
+   if let Some(submission)=tool.pointer_mut("/runtime/submission").and_then(serde_json::Value::as_object_mut){
     let same=submission.get("setup_endpoint")==Some(&serde_json::to_value(endpoint).expect("endpoint"));
     if same && submission.get("setup_config").is_none_or(|v|v.as_object().is_some_and(|m|m.is_empty())) {
      submission.insert("setup_config".into(),serde_json::to_value(config).expect("Setup config"));
@@ -117,7 +116,6 @@ pub fn bind_submission_setup(tools:&mut api::ToolDefinition,endpoint:&Endpoint,c
     // authority over a destination profile; do not propagate them into tools.
     submission.remove("auth_endpoint");submission.remove("auth_directory");
    }
-  }
  }
  Ok(())
 }
@@ -129,13 +127,11 @@ pub fn bind_submission_setup(tools:&mut api::ToolDefinition,endpoint:&Endpoint,c
   let config:setup::Config=serde_json::from_value(json!({"resources":{"auth":{"directory":"/environment/auth"}}})).unwrap();
   let mut tools=api::ToolDefinition::default();
   tools.tool_config.insert("/runtime".into(),json!({"runtime":{"submission":{"setup_endpoint":endpoint,"auth_endpoint":{"command":"/caller-auth"},"auth_directory":"/caller/auth"}}}));
-  tools.tool_config.insert("/flow".into(),json!({"flow":{"runtime":{"submission":{"setup_endpoint":endpoint}}}}));
   tools.tool_config.insert("/other".into(),json!({"runtime":{"submission":{"setup_endpoint":{"command":"/other-setup","args":[]},"setup_config":{"resources":{"auth":{"directory":"/other/auth"}}}}}}));
   bind_submission_setup(&mut tools,&endpoint,&config).unwrap();
   let runtime=&tools.tool_config["/runtime"]["runtime"]["submission"];
   assert_eq!(runtime["setup_config"]["resources"]["auth"]["directory"],"/environment/auth");
   assert!(runtime.get("auth_endpoint").is_none());assert!(runtime.get("auth_directory").is_none());
-  assert_eq!(tools.tool_config["/flow"]["flow"]["runtime"]["submission"]["setup_config"],json!(config));
   assert_eq!(tools.tool_config["/other"]["runtime"]["submission"]["setup_config"]["resources"]["auth"]["directory"],"/other/auth");
  }
 }

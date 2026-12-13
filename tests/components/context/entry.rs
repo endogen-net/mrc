@@ -13,7 +13,7 @@ fn valid() -> Value {
         "config":{"database_path":"/does/not/exist/store.db"}});
     json!({"trace_id":"11111111-1111-4111-8111-111111111111","protocol":"mrc-component", "version":1, "operation":"build", "request_id":"correlation",
         "input":{"scope_id":"s", "prompt":"secret-prompt", "policies":[]},
-        "config":{"state":source, "understanding":source, "policy":source,
+        "config":{"state":source,  "policy":source,
             "replay_format":"openai_responses_v1", "budget_bytes":1}})
 }
 fn spawn(args: &[&str]) -> Child {

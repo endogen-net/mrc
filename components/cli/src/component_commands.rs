@@ -131,8 +131,8 @@ impl Commands {
     pub async fn call_cancellable(&self, operation:&str, input:Value, config:Value,
         trace:protocol::TraceId, cancel:&CancellationToken) -> Result<Value,Failure> {
         let mut config=config;
-        if self.component=="mrc-submit" && matches!(operation,"run"|"recover"|"consolidate"){
-            for (key,name) in [("setup_endpoint","mrc-setup"),("auth_endpoint","mrc-auth"),("consolidate_endpoint","mrc-consolidate")] {
+        if self.component=="mrc-submit" && matches!(operation,"run"|"recover"){
+            for (key,name) in [("setup_endpoint","mrc-setup"),("auth_endpoint","mrc-auth")] {
                 if config.get(key).is_none(){
                     config[key]=json!(crate::runtime::endpoint(name)?);
                 }

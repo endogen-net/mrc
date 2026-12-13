@@ -35,8 +35,6 @@ fn submit_serialized_recording_passes_run_admission_and_schema() {
     for origin in [
         json!({"path":"direct","previous_trace_id":null,"previous_interaction_id":null}),
         json!({"path":"queue","previous_trace_id":TRACE,"previous_interaction_id":"prior-interaction"}),
-        json!({"path":{"flow":{"flow_id":TRACE,"item_id":TRACE,"phase":"preparation"}}}),
-        json!({"path":{"flow":{"flow_id":TRACE,"item_id":TRACE,"phase":"implementation"}}}),
         json!({}),
     ] {
         let mut value = request();
@@ -59,11 +57,6 @@ fn malformed_submission_provenance_is_rejected_by_schema_and_admission() {
     for origin in [
         Value::Null,
         json!({"path":"unknown"}),
-        json!({"path":"flow"}),
-        json!({"path":{"flow":{"flow_id":TRACE,"phase":"preparation"}}}),
-        json!({"path":{"flow":{"flow_id":TRACE,"item_id":TRACE,"phase":"verification"}}}),
-        json!({"path":{"flow":{"flow_id":"bad-id","item_id":TRACE,"phase":"preparation"}}}),
-        json!({"path":{"flow":{"flow_id":TRACE,"item_id":TRACE,"phase":"preparation","extra":true}}}),
         json!({"previous_trace_id":"not-a-uuid"}),
         json!({"previous_interaction_id":42}),
         json!({"unexpected":true}),

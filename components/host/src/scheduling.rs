@@ -1,5 +1,5 @@
 //! Host's per-Session dispatch ordering. This core owns neither submission packages
-//! nor Flow/Queue semantics. The service must durably admit a unit before making
+//! nor Queue semantics. The service must durably admit a unit before making
 //! it eligible here, and durably record release before dispatching its successor.
 //!
 //! This is not a public unit-control API. Unit-specific owners signal release;

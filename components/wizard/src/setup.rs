@@ -18,10 +18,18 @@ const BUNDLED_PROFILE: &str = r###"{
     ]
   },
   "execution": {
-    "provider_continuation_window": 32,
-    "provider_continuation_bytes": 262144,
+    "artifact": {
+      "binary": "${bin}/mrc-artifact",
+      "store_root": {"resource": "artifact.store_root"}
+    },
+    "tool_call_bytes": 65536,
+    "tool_interaction_window": 128,
+    "tool_result_bytes": 98304,
+    "assistant_message_window": 32,
+    "reasoning_summary_window": 32,
+    "encrypted_reasoning_window": 32,
     "settings": {
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "instructions": "",
       "reasoning_effort": "medium",
       "reasoning_summary": "detailed",
@@ -216,10 +224,15 @@ mod profile_tests {
         let expanded = expand(bundled.clone(), &json!({"bin":"/test/bin","account":"test-account"}));
         assert_eq!(expanded["run_endpoint"]["command"], "/test/bin/mrc-run");
         assert_eq!(expanded["account"], "test-account");
+        assert_eq!(expanded["execution"]["artifact"], json!({
+            "binary":"/test/bin/mrc-artifact",
+            "store_root":{"resource":"artifact.store_root"}
+        }));
 
         let path = cfg.path().join("runtime.json");
         let mut custom = bundled.clone();
         custom["execution"]["settings"]["model"] = json!("custom-model");
+        custom["execution"].as_object_mut().unwrap().remove("artifact");
         std::fs::write(&path, serde_json::to_vec(&custom).unwrap()).unwrap();
         assert_eq!(profile(cfg.path()).unwrap(), custom);
         assert_eq!(bundled_profile().unwrap(), bundled);

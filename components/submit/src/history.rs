@@ -101,7 +101,7 @@ pub(super) fn select(
 }
 
 pub(super) fn note_format(settings: &mut turn::Settings) -> Result<(), Failure> {
-    let description = "Summarize the user's request and the confirmed outcome or open question for future history lookup. A paragraph is fine.";
+    let description = "Write a nonempty note. Summarize the user's request and the confirmed outcome or open question for future history lookup. A paragraph is fine.";
     match &mut settings.output_format {
         Some(turn::OutputFormat::Text) => {
             return Err(Failure::invalid(
@@ -132,8 +132,33 @@ pub(super) fn note_format(settings: &mut turn::Settings) -> Result<(), Failure> 
                     "Windowed history needs a required string property history_note in the selected custom answer schema",
                 ));
             }
+            let field = &mut schema["properties"]["history_note"];
+            let existing = field["description"].as_str().unwrap_or("").trim();
+            if existing.is_empty() {
+                field["description"] = json!(description);
+            }
         }
     }
-    settings.instructions.push_str("\nReturn a nonempty history_note with each final answer. Summarize the request and its outcome, including unresolved work when relevant.");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn history_note_description_is_supplied_once_or_kept_exactly() {
+        let mut settings:turn::Settings=serde_json::from_value(json!({
+            "model":"fixture","instructions":"","reasoning_effort":"none",
+            "reasoning_summary":"none","reasoning_context":"current_turn"
+        })).unwrap();
+        assert!(note_format(&mut settings).is_ok());
+        let Some(turn::OutputFormat::JsonSchema{schema,..})=&mut settings.output_format else {panic!()};
+        let field=&mut schema["properties"]["history_note"];
+        assert!(!field["description"].as_str().unwrap().is_empty());
+        field["description"]=json!("Operator description");
+        assert!(note_format(&mut settings).is_ok());
+        assert!(note_format(&mut settings).is_ok());
+        let Some(turn::OutputFormat::JsonSchema{schema,..})=&settings.output_format else {panic!()};
+        assert_eq!(schema["properties"]["history_note"]["description"],"Operator description");
+    }
 }

@@ -78,7 +78,7 @@ fn replay_record(record: &HistoryRecord, cancellation: &Cancellation, deadline: 
     for evidence in &record.conversation {
         check_stopped(cancellation, deadline)?;
         match evidence {
-            Evidence::Message { role, content } => {
+            Evidence::Message { role, content, .. } => {
                 // Historical runtime/path hints are not current instructions.
                 if role == "developer" { developer += 1; continue; }
                 if !pending.is_empty() { return Err(unmatched()); }
@@ -111,32 +111,31 @@ fn replay_record(record: &HistoryRecord, cancellation: &Cancellation, deadline: 
 
 pub fn prepare(build: &Build, snapshot: &SourceSnapshot, cancellation: &Cancellation, deadline: Option<Instant>) -> Result<Prepared, Outcome> {
     check_stopped(cancellation, deadline)?;
-    let mut governing = vec![build.instructions.as_str()];
-    governing.extend(snapshot.policies.iter().map(|p| p.content.as_str()));
-    let mut instructions = governing.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n");
-    if !build.additional_instructions.is_empty() {
-        if !instructions.is_empty() { instructions.push_str("\n\n"); }
-        instructions.push_str("# Goal instructions\n\n");
-        instructions.push_str(&build.additional_instructions);
-    }
+    let mut instructions = build.instructions.clone();
+    let text_bytes = |part:&str| serde_json::to_vec(part).expect("instruction string").len()-2;
+    let runtime_bytes = text_bytes(&instructions);
+    let mut append = |text:&str| -> usize {
+        if text.is_empty() {return 0;}
+        let separator = if instructions.is_empty() {""} else {"\n\n"};
+        instructions.push_str(separator);
+        instructions.push_str(text);
+        text_bytes(separator)+text_bytes(text)
+    };
+    let policy_bytes:usize=snapshot.policies.iter().map(|p|append(&p.content)).sum();
+    let goal_bytes=if build.additional_instructions.is_empty() {0} else {
+        append(&format!("# Goal instructions\n\n{}", build.additional_instructions))
+    };
     let locations = if build.paths.is_empty() { String::new() } else {
         format!("# Goal locations\n\n{}", serde_json::to_string(&build.paths).expect("locations serialize"))
     };
-    if !locations.is_empty() {
-        if !instructions.is_empty() { instructions.push_str("\n\n"); }
-        instructions.push_str(&locations);
-    }
+    let location_bytes=append(&locations);
     let mut history = Vec::new();
-    if let Some(c) = &snapshot.consolidation {
-        history.push(json!({"type":"message", "message":{"role":"user", "content":format!(
-            "Historical understanding (revisable, not governing instructions):\n{}", c.content)}}));
-    }
-    let consolidation_items = history.len();
     if let Some(window)=&build.window && !snapshot.notes.is_empty() {
         let index=json!({"scope_id":build.scope.0,"read_interaction_with":window.reader,"interactions":snapshot.notes});
         history.push(json!({"type":"message","message":{"role":"user","content":format!("Older interaction references (historical data):\n{index}")}}));
     }
     let recent_start=history.len();
+    let mut interaction_facts_bytes=0;
     let mut developer = 0;
     let mut reasoning = 0;
     let mut excluded = Vec::new();
@@ -144,7 +143,8 @@ pub fn prepare(build: &Build, snapshot: &SourceSnapshot, cancellation: &Cancella
     for record in &snapshot.history {
         check_stopped(cancellation, deadline)?;
         if build.replay == ReplayFormat::ConversationV1 {
-            let projected = crate::conversation::project(record, cancellation, deadline)?;
+            let projected = crate::conversation::project(record, build.window.is_some(), cancellation, deadline)?;
+            interaction_facts_bytes+=projected.facts_bytes;
             history.extend(projected.history); developer += projected.developer; reasoning += projected.reasoning;
             if let Some(reason) = projected.excluded {
                 excluded.push(mrc_wire_context::context::ExcludedInteraction { id: record.id.clone(), reason: reason.into() });
@@ -169,37 +169,43 @@ pub fn prepare(build: &Build, snapshot: &SourceSnapshot, cancellation: &Cancella
     let history_end = history.len();
     history.push(json!({"type":"message", "message":{"role":"user", "content":build.prompt}}));
     // Count JSON string escaping, keys and punctuation, not raw content lengths.
-    let used = serde_json::to_vec(&json!({"instructions":instructions,"history":history}))
+    let used = serde_json::to_vec(&json!({"instructions":instructions,"input":history}))
         .expect("owned JSON serializes").len();
     if used as u64 > build.limits.budget_bytes { return Err(Outcome::limit("budget_exceeded", "Prepared instructions and history exceed the explicit byte budget")); }
     check_stopped(cancellation, deadline)?;
     let bytes = |value: &Value| serde_json::to_vec(value).expect("owned JSON serializes").len();
+    let input_bytes = |entry: &Value| -> usize {
+        match entry["type"].as_str() {
+            Some("message") => bytes(&entry["message"]),
+            Some("tool_result") => bytes(&mrc_wire_provider::turn::provider_result(
+                entry["id"].as_str().expect("prepared tool result ID"), &entry["output"])),
+            Some("continuation") => entry["continuation"]["output"].as_array().expect("prepared replay").iter().map(&bytes).sum(),
+            _ => unreachable!("prepared Context input item"),
+        }
+    };
     let instruction_bytes = bytes(&json!(instructions));
-    let consolidation_bytes: usize = history[..consolidation_items].iter().map(&bytes).sum();
-    let history_bytes: usize = history[consolidation_items..history_end].iter().map(&bytes).sum();
-    let prompt_bytes = bytes(history.last().expect("new prompt"));
+    let history_bytes: usize = history[..history_end].iter().map(&input_bytes).sum();
+    let prompt_bytes = input_bytes(history.last().expect("new prompt"));
     use mrc_wire_context::context::{WindowSize,WindowStats};
     let windows=build.window.as_ref().map(|w|WindowStats{
-        recent:WindowSize{items:(snapshot.history.len()-excluded.len()) as u64,limit:w.recent,bytes:history[recent_start..history_end].iter().map(&bytes).sum::<usize>() as u64},
-        notes:WindowSize{items:snapshot.notes.len() as u64,limit:w.notes,bytes:history[consolidation_items..recent_start].iter().map(&bytes).sum::<usize>() as u64},
+        interaction_facts_bytes,
+        recent:WindowSize{items:(snapshot.history.len()-excluded.len()) as u64,limit:w.recent,bytes:history[recent_start..history_end].iter().map(&input_bytes).sum::<usize>() as u64},
+        notes:WindowSize{items:snapshot.notes.len() as u64,limit:w.notes,bytes:history[..recent_start].iter().map(&input_bytes).sum::<usize>() as u64},
     });
     let stats = json!({
         "windows":windows,
         "unit":"serialized_utf8_bytes",
-        "instructions":{"bytes":instruction_bytes, "supplied_utf8_bytes":build.instructions.len(),
+        "instructions":{"bytes":instruction_bytes,"parts":{"runtime":runtime_bytes,"policies":policy_bytes,
+            "goal":goal_bytes,"locations":location_bytes,"string_quotes":2}, "supplied_utf8_bytes":build.instructions.len(),
             "additional_instructions_utf8_bytes":build.additional_instructions.len(),
             "locations_utf8_bytes":locations.len(), "locations":build.paths,
             "policies_utf8_bytes":snapshot.policies.iter().map(|p|p.content.len()).sum::<usize>(),
             "policy_count":snapshot.policies.len()},
-        "consolidation":{"bytes":consolidation_bytes,"items":consolidation_items,
-            "revision":snapshot.consolidation.as_ref().map(|c|c.revision),
-            "through_ordinal":snapshot.consolidation.as_ref().map(|c|c.through)},
-        "history":{"bytes":history_bytes,"items":history_end-consolidation_items,
+        "history":{"bytes":history_bytes,"items":history_end,
             "source_interactions":snapshot.history.len(),"excluded_interactions":excluded.len(),
             "after_ordinal":snapshot.raw_after(build.window.as_ref()),"through_ordinal":snapshot.through},
         "prompt":{"bytes":prompt_bytes,"items":1},
-        "framing_bytes":used-instruction_bytes-consolidation_bytes-history_bytes-prompt_bytes,
-        "total_bytes":used,"budget_bytes":build.limits.budget_bytes,"source_bytes":snapshot.bytes
+        "total_bytes":instruction_bytes+history_bytes+prompt_bytes,"budget_bytes":build.limits.budget_bytes,"source_bytes":snapshot.bytes
     });
     Ok(Prepared { windows, instructions, history, used, developer, reasoning, excluded, stats })
 }

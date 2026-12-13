@@ -1,5 +1,6 @@
 //! In-process read-only Git tools; process execution stays with this owner.
 mod session;
+mod apply;
 mod records;
 mod publication;
 mod observation;
@@ -15,4 +16,5 @@ pub fn invoke(value: serde_json::Value, stop: &dyn Fn() -> bool, context: &mrc_r
 }
 
 /// Standalone protocol entry; embedded callers use `invoke` instead.
-pub use session::serve;
+pub fn serve()->i32 {session::serve(false)}
+pub fn serve_writer()->i32 {session::serve(true)}

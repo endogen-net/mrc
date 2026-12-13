@@ -107,7 +107,6 @@ pub fn exchange(source: &Source, protocol: &str, operation: &str, input: Value,
     match protocol {
      "mrc-state"=>{mrc_wire_session::state::Request::parse(value.clone()).map_err(|_|invalid())?;},
      "mrc-policy"=>{mrc_wire_knowledge::policy::Request::parse(value.clone()).map_err(|_|invalid())?;},
-     "mrc-understanding"=>{mrc_wire_knowledge::understanding::Request::parse(value.clone()).map_err(|_|invalid())?;},
      _=>return Err(invalid()),
     }
     exchange_request(&source.command, &source.args, source.ssh.as_ref(), protocol, value, reply_limit, source_deadline, build_deadline, cancellation, trace_id)
@@ -118,9 +117,8 @@ fn exchange_request(command:&str,args:&[String],ssh:Option<&mrc_discovery_protoc
     reply_limit:usize,source_deadline:Option<Instant>,build_deadline:Option<Instant>,cancellation:&Cancellation,
     trace_id:mrc_discovery_protocol::correlation::TraceId)->Result<(Value,usize),Outcome> {
     if cancellation.requested() {return Err(Outcome::cancelled());}
-    let publication=protocol=="mrc-understanding" && value["operation"]=="publish";
     let mut request=serde_json::to_vec(&value).map_err(|_|invalid())?;
-    let request_limit=match protocol {"mrc-state"=>128*1024*1024,"mrc-run"=>mrc_wire_session::run::INPUT_LIMIT,_=>1024*1024};
+    let request_limit=match protocol {"mrc-state"=>128*1024*1024,_=>1024*1024};
     if request.len()>request_limit {return Err(Outcome::limit("source_limit","Dependency request exceeds its declared bound"));}
     request.push(b'\n');
     let request_id=value.get("request_id").and_then(Value::as_str).map(str::to_owned);
@@ -137,7 +135,6 @@ fn exchange_request(command:&str,args:&[String],ssh:Option<&mrc_discovery_protoc
     let mut process=Process {child,ownership:Ownership::Unreaped,faults:Vec::new()};
     let mut stderr=process.child.stderr.take().expect("piped stderr");let mut eof=false;
     let result=communicate(&mut process,&request,reply_limit,source_deadline,build_deadline,cancellation,&mut observer,&mut stderr,&mut eof);
-    let unknown=|mut error:Outcome| {if publication {error.uncertain=true;} error};
     match result {
         Ok((bytes,status))=> {
             let _=process.report_faults(&mut observer);
@@ -145,11 +142,10 @@ fn exchange_request(command:&str,args:&[String],ssh:Option<&mrc_discovery_protoc
             if mrc_invocation::transport_lost(ssh,status.code()) {
                 return Err(Outcome::uncertain("source_failed","SSH exchange ended without confirmed remote settlement").dependency(reference));
             }
-            let terminal=observed.terminal_for(protocol,trace_id,request_id.as_deref(),status.code()).map_err(|_|unknown(invalid()).dependency(reference.clone()))?;
+            let terminal=observed.terminal_for(protocol,trace_id,request_id.as_deref(),status.code()).map_err(|_|invalid().dependency(reference.clone()))?;
             if let Some(terminal)=terminal {
-                let mut failure=if terminal.settlement.is_some() || (publication&&terminal.outcome==ErrorOutcome::DeliveryFailed) {
+                let mut failure=if terminal.settlement.is_some() {
                     Outcome::uncertain("source_failed","Dependency reported uncertain completion")
-                }else if publication&&terminal.code=="conflict" {Outcome::failed("conflict","Understanding changed before publication; current revision remains accepted")
                 }else if terminal.outcome==ErrorOutcome::Limit {Outcome::limit("source_limit","Dependency reported a limit")
                 }else if terminal.outcome==ErrorOutcome::Cancelled {Outcome::cancelled()
                 }else {Outcome::failed("source_failed","Dependency reported failure")};
@@ -160,15 +156,13 @@ fn exchange_request(command:&str,args:&[String],ssh:Option<&mrc_discovery_protoc
             let product=mrc_discovery_protocol::codec::decode_detailed::<mrc_discovery_protocol::component::Product<Value>>(&bytes[..size],size)
                 .and_then(|product|if product.trace_id==trace_id&&product.request_id.as_deref()==request_id.as_deref(){Ok(product)}else{Err(mrc_discovery_protocol::codec::DecodeError::Validation(mrc_discovery_protocol::validation::Invalid("dependency correlation mismatch")))});
             let result=match product{Ok(product)=>product.result,Err(error)=>{
-                let mut failure=unknown(invalid()).dependency(reference.clone());
+                let mut failure=invalid().dependency(reference.clone());
                 if let Ok(id)=context.rejected_product(reference,&error,Some((&bytes[..size],mrc_discovery_protocol::report::EndedBy::Eof))){failure.causes.push(id);}
                 return Err(failure);
             }};
-            if !publication {
                 if cancellation.requested() {return Err(Outcome::cancelled());}
                 if build_deadline.is_some_and(|end| Instant::now() >= end) {return Err(Outcome::limit("build_timeout","Build deadline exceeded"));}
                 if source_deadline.is_some_and(|end| Instant::now() >= end) {return Err(Outcome::limit("source_timeout","Dependency deadline exceeded"));}
-            }
             Ok((result,size))
         },
         Err(mut error)=> {
@@ -184,7 +178,7 @@ fn exchange_request(command:&str,args:&[String],ssh:Option<&mrc_discovery_protoc
             observer.mark_abnormal();let observed=observer.finish(eof,json!({"spawned":true,"settled":settled}));
             if let Some(terminal)=observed.terminal_summary {error.causes.push(terminal.report_id);}
             if !settled||ssh.is_some() {error.uncertain=true;error.status=crate::contract::Status::Failed;}
-            Err(unknown(error).dependency(reference))
+            Err(error.dependency(reference))
         },
     }
 }

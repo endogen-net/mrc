@@ -159,12 +159,31 @@ history is not backfilled or migrated for these execution metadata fields.
 ## Bounded interaction inspection
 
 In addition to the existing full `history_read`, `trace_read`, and `interaction_get`,
-State exposes read-only `history_list`, `trace_list`, `interaction_inspect` and
-`interaction_read` public operations (see `describe --json` for exact Wire schemas).
+State exposes read-only `history_list`, `trace_list`, `interaction_inspect`,
+`interaction_calls` and `interaction_read` public operations (see `describe --json` for exact Wire schemas).
 List operations return lightweight identity/provenance/lifecycle metadata and JSON-field
 byte lengths, never whole conversations or evidence. History intervals and actor filtering
 retain their existing ordinal semantics. Direct list limits are 1–1000; model tools cap
 pages at 100. Trace pagination uses stable interaction IDs, not inferred timestamps.
+
+Use `interaction_calls` with `{"query":{"interaction_id":"ID","from":87,"through":95}}`
+to select a range of proposals and recorded deliveries. State reads only that
+interaction's identity and conversation in one read transaction. No execution
+evidence blob is loaded. It parses the conversation for each query. Calls retain
+their one-based proposal numbers. The call ID associates deliveries regardless
+of arrival order. Duplicates are ambiguous. A missing result establishes no outcome.
+
+For `git_apply`, the summary includes the requested `mode` (`check` or
+`apply`) alongside `patch_path`. State reads both from the recorded arguments,
+including on older recordings. A check can succeed without changing any file.
+The changes view uses the separate Git application report.
+
+Omitting `interaction_id` selects the unique recording for the envelope trace,
+optionally narrowed by `scope_id`, and returns only calls with recorded deliveries.
+An absent or ambiguous trace fails explicitly. For paging, repeat the selection
+with the returned `through_items` and use `next_from` as `from`. This pins the
+append-only prefix, including which deliveries had arrived. See the [State
+tool](../tools/state/README.md) for views, filters and their limits.
 
 Inspect/list supplies a State-issued opaque `version`. `interaction_read` requires it
 as `expected_version`, along with an explicit field, byte offset and `max_bytes` in
@@ -205,10 +224,10 @@ opaque caller-supplied scope IDs continue to work; nothing rewrites their histor
 
 For a nonempty string array in `response.summary.texts`, the compact transfer carries only its last text, omitting the duplicate intermediate assistant bodies. Other response fields remain unchanged so Context can still validate the recording contract. Empty or malformed text arrays are not repaired by the projection. Context requires the returned projection to match the requested projection in both directions; there is no silent full-row fallback.
 
-This is a storage transfer view, not a Run-response interpreter: Context still validates terminal answers and represents pending/failed interactions. Transferred input and response contents remain byte-budgeted. Full reads, original-field lookup and consolidation remain unchanged. The model-facing history reader requests originals and rejects projected results. No additional database migration is needed.
+This is a storage transfer view, not a Run-response interpreter: Context still validates terminal answers and represents pending/failed interactions. Transferred input and response contents remain byte-budgeted. Both `interaction_get` and `history_read` support `conversation_v1`. The model-facing adapter defaults to that transfer and offers explicit full inspection. Native callers default to original records. No additional database migration is needed.
 
 State stores an optional `history_note` in the same transaction that settles the interaction. Both `interaction_settle` and a completing `interaction_append` accept it. The note describes the user request and confirmed outcome. Original input, response and evidence keep their existing representation.
 
-`history_window` takes a scope, a consolidation boundary and the two limits. State returns a fixed history head, the lower bound for raw reads and ordered references. Its note query selects only ordinal, ID, outcome and the note column. `history_list` and `interaction_inspect` also expose recorded notes. Use `interaction_get` for the original and `interaction_read` for bounded field reads.
+`history_window` takes a scope, a lower ordinal bound and the two limits. State returns a fixed history head, the lower bound for raw reads and ordered references. Its note query selects only ordinal, ID, outcome and the note column. `history_list` and `interaction_inspect` also expose recorded notes. Use `interaction_get` for the original and `interaction_read` for bounded field reads.
 
 Run the owner's existing `database_init` operation explicitly on each schema 11 database to migrate to schema 12. Existing rows acquire a nullable column. An absent note stays absent. New and migrated databases support the same operations.

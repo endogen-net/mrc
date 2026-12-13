@@ -107,13 +107,18 @@ def check(binaries, tmp, real_gate):
     window = dict(recent=2, notes=3, reader="state_interaction_get")
     context_input = dict(scope_id="scope", prompt="current", policies=[], window=window)
     result = run_owner(binary("context"), envelope("build", context_input, ctx))
-    history = [item["message"]["content"] for item in result["history"]]
+    history = [item["message"]["content"] for item in result["input"]]
     assert history[1:] == ["prompt-6", "answer-6", "prompt-7", "answer-7", "current"], history
     index = json.loads(history[0].split("\n", 1)[1])
     assert [row["id"] for row in index["interactions"]] == ids[2:5]
     assert [row["history_note"] for row in index["interactions"]] == ["note-3", None, "note-5"]
     assert result["windows"]["recent"]["items"] == 2 and result["windows"]["notes"]["items"] == 3
     assert result["sources"]["history"]["after_ordinal"] == 5
+    selected = dict(scope_id="scope", interaction_id=ids[3])
+    small = state("interaction_get", **selected, projection="conversation_v1", include_evidence=False)
+    assert small["projection"] == "conversation_v1" and "prompt-4" in json.dumps(small)
+    assert len(json.dumps(small)) < 4096 and "retained-tool-body" not in json.dumps(small)
+    assert "retained-tool-body" in json.dumps(state("interaction_get", **selected))
     assert state("interaction_get", scope_id="scope", interaction_id=ids[3])["interaction"]["input"][0]["message"]["content"] == "prompt-4"
     projected = state("history_read", scope_id="scope", after_ordinal=5, through_ordinal=7,
                       limit=1, include_evidence=False, projection="conversation_v1")
@@ -137,8 +142,8 @@ def check(binaries, tmp, real_gate):
 
     original_ctx = dict(ctx, max_source_bytes=2*1024*1024, max_history_interactions=10)
     full = run_owner(binary("context"), envelope("build", original, original_ctx))
-    assert "windows" not in full and len(full["history"]) == 15
-    assert full["history"][0]["message"]["content"] == "prompt-1"
+    assert "windows" not in full and len(full["input"]) == 15
+    assert full["input"][0]["message"]["content"] == "prompt-1"
     for recent, notes in [(0, 3), (2, 0)]:
         request = dict(context_input, window=dict(window, recent=recent, notes=notes))
         result = run_owner(binary("context"), envelope("build", request, ctx))

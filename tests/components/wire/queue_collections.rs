@@ -6,9 +6,9 @@ use serde_json::json;
 const ID:&str="12345678-1234-4234-8234-123456789abc";
 #[test]
 fn goal_associations_are_references_with_an_optional_unnamed_default(){
- let old:Resources=serde_json::from_value(json!({"queue_id":"default","flow_ids":[],"cron_ids":[]})).unwrap();old.validate().unwrap();assert!(old.queue_ids.is_empty());
- let refs:Resources=serde_json::from_value(json!({"queue_id":"default","queue_ids":["todo","later"],"flow_ids":[],"cron_ids":[]})).unwrap();refs.validate().unwrap();
- for mut refs in [json!({"queue_id":"default","queue_ids":["default"]}),json!({"queue_ids":["todo","todo"]}),json!({"queue_ids":[""]})]{refs["flow_ids"]=json!([]);refs["cron_ids"]=json!([]);assert!(serde_json::from_value::<Resources>(refs).unwrap().validate().is_err());}
+ let old:Resources=serde_json::from_value(json!({"queue_id":"default","cron_ids":[]})).unwrap();old.validate().unwrap();assert!(old.queue_ids.is_empty());
+ let refs:Resources=serde_json::from_value(json!({"queue_id":"default","queue_ids":["todo","later"],"cron_ids":[]})).unwrap();refs.validate().unwrap();
+ for mut refs in [json!({"queue_id":"default","queue_ids":["default"]}),json!({"queue_ids":["todo","todo"]}),json!({"queue_ids":[""]})]{refs["cron_ids"]=json!([]);assert!(serde_json::from_value::<Resources>(refs).unwrap().validate().is_err());}
 }
 #[test]
 fn transfer_tool_requires_explicit_policy_and_stable_item_selection(){

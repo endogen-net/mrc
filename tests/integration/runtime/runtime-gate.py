@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Current Gate/adapter acceptance over real AF_UNIX and processes, no credentials.
 
-Gate transport tests intentionally do not reproduce Queue/Understanding semantics.
+Gate transport tests intentionally do not reproduce Queue semantics.
 The previous version-1 cases used retired domain APIs and are not compatibility
 requirements. Component-owned domain and tool-route tests remain separate.
 """

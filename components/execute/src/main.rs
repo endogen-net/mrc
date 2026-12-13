@@ -26,28 +26,37 @@ async fn perform(
     let scratch=enabled.then(||capture::Scratch::new(mrc_reporting::Reporter::new("mrc-execute",env!("CARGO_PKG_VERSION")).context(Some(request.trace_id),request.request_id.clone(),None))).transpose()?;
     let directory=scratch.as_ref().map(|s|s.path());
     let result = async {
-    let discovered=if let Some(catalog)=catalog {
-        Host::from_catalog(request.trace_id,catalog,Duration::from_secs(timeout_seconds),directory,request.output_targets.clone(),cancel).await
-    } else {
-        Host::discover(request.trace_id,paths,Duration::from_secs(timeout_seconds),directory,request.output_targets.clone(),cancel).await
-    };
-    let mut result = match discovered {
-        Ok((mut host, discovery)) => {
-            if !catalog_only {host.configure(request.tool_config,request.runtime,request.workdir,request.session_id)?;}
-            if let Some(calls)=calls {
-                let mut publish=|event| {if let Some(c)=observer.as_mut(){c.publish(&event);}};
-                let batch=host.execute(&calls,cancel,Some(&mut publish)).await;
-                json!({"discovery":discovery,"batch":batch})
-            } else {json!({"discovery":discovery})}
-        },
-        Err(discovery)=>json!({"discovery":discovery}),
-    };
-    if let Some(scratch)=&scratch {
-        // Transfer only owned exchange files, never arbitrary tool-created trees.
-        capture::transfer(scratch.path(),&result,request.trace_id,request.request_id.clone()).await?;
-        capture::relative_evidence(&mut result,scratch.path());
-    }
-    Ok(result)
+        let timeout = Duration::from_secs(timeout_seconds);
+        let prepared = match catalog {
+            Some(catalog) => Ok((Host::from_catalog(
+                request.trace_id, catalog, timeout, directory, request.output_targets,
+            ), None)),
+            None => Host::discover(request.trace_id, paths, timeout, directory, request.output_targets, cancel)
+                .await.map(|(host, discovery)| (host, Some(discovery))),
+        };
+        let mut result = match prepared {
+            Ok((mut host, discovery)) => {
+                if !catalog_only {
+                    host.configure(request.tool_config, request.runtime, request.workdir, request.session_id)?;
+                }
+                let mut result = json!({});
+                if let Some(discovery) = discovery {
+                    result["discovery"] = json!(discovery);
+                }
+                if let Some(calls) = calls {
+                    let mut publish = |event| { if let Some(c) = observer.as_mut() { c.publish(&event); } };
+                    result["batch"] = json!(host.execute(&calls, cancel, Some(&mut publish)).await);
+                }
+                result
+            }
+            Err(discovery) => json!({"discovery":discovery}),
+        };
+        if let Some(scratch) = &scratch {
+            // Transfer only owned exchange files, never arbitrary tool-created trees.
+            capture::transfer(scratch.path(), &result, request.trace_id, request.request_id.clone()).await?;
+            capture::relative_evidence(&mut result, scratch.path());
+        }
+        Ok(result)
     }.await;
     match scratch { Some(scratch)=>scratch.finish(result), None=>result }
 }

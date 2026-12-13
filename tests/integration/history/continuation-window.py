@@ -67,7 +67,7 @@ def check(bins, root):
                                 reasoning_summary="none", reasoning_context="current_turn"),
                   turn_endpoint=dict(command=sys.executable,args=[str(Path(__file__).resolve()),"turn",str(root)]),
                   execute_endpoint=endpoint("mrc-execute"), tool_binaries=[str(bins/"mrc-tool-exec")],
-                  max_turns=6, tool_result_window=2, provider_continuation_window=1,
+                  max_turns=6, assistant_message_window=1, reasoning_summary_window=1, encrypted_reasoning_window=1,
                   recording=dict(state_endpoint=endpoint("mrc-state"), **db,
                                  scope=dict(type="scoped",scope_id="scope",expected_history_head=0)),
                   include_evidence=True, return_context=True)

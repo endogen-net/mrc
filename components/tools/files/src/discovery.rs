@@ -96,6 +96,18 @@ impl Glob {
         previous[chars.len()]
     }
 }
+// Both views describe exactly the same walk, including any omissions.
+fn listing(root: &Path, entries: Vec<Entry>, scan: Scan, detailed: bool) -> Result<Listing> {
+    let entries = if detailed {
+        ListingEntries::Detailed(entries)
+    } else {
+        ListingEntries::Compact(entries.into_iter().map(|e| CompactEntry {
+            relative_path: e.relative_path,
+            kind: e.metadata.kind,
+        }).collect())
+    };
+    Ok(Listing {root: path_text(root)?, entries, scan})
+}
 pub fn list(fs: &Filesystem<'_>, a: ListInput) -> Result<Listing> {
     let root=fs.resolve(&a.path)?;
     let mut entries=Vec::new();let mut scan=Scan::default();
@@ -103,7 +115,7 @@ pub fn list(fs: &Filesystem<'_>, a: ListInput) -> Result<Listing> {
         if entries.len()==a.limit {return Ok(false);}
         entries.push(e);Ok(true)
     })?;
-    Ok(Listing {root:path_text(&root)?,entries,scan})
+    listing(&root,entries,scan,a.detailed)
 }
 pub fn find(fs: &Filesystem<'_>, a: FindInput) -> Result<Listing> {
     let root=fs.resolve(&a.path)?;
@@ -116,7 +128,7 @@ pub fn find(fs: &Filesystem<'_>, a: FindInput) -> Result<Listing> {
         }
         Ok(true)
     })?;
-    Ok(Listing {root:path_text(&root)?,entries,scan})
+    listing(&root,entries,scan,a.detailed)
 }
 fn excerpt(line: &str) -> (String,bool) {
     let mut end=line.len().min(MAX_SEARCH_LINE);

@@ -60,7 +60,7 @@ for _ in range(80):
         ep=dict(command='/bin/false',args=['invoke'])
         cfg=dict(host_socket_path=str(host),broker_socket_path=str(d/'unused-broker.sock'),
             submit_endpoint=dict(command='/usr/bin/python3',args=[str(worker),str(d),str(bins/'mrc-submit')]),
-            submission=dict(setup_endpoint=ep,auth_endpoint=ep,consolidate_endpoint=ep),
+            submission=dict(setup_endpoint=ep,auth_endpoint=ep),
             runtime_directory=str(d),actor_id='queue-test',timeout_seconds=3)
         def invoke(name,inp,ok=True):
             request=dict(protocol='mrc-component',version=1,trace_id=str(uuid.uuid4()),request_id=str(uuid.uuid4()),operation=name,input=inp,

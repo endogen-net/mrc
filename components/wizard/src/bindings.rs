@@ -119,6 +119,70 @@ mod handoff_tests {
     use super::*;
 
     #[test]
+    #[ignore = "set MRC_TEST_BIN to the staged directory from make PROFILE=debug"]
+    fn private_wizard_routes_management_to_ordinary_only() {
+        let bin=PathBuf::from(std::env::var_os("MRC_TEST_BIN").expect("select staged binaries"));
+        let installed=json!({"goal_database":"/ordinary/goal.db","host":"/ordinary/host.sock",
+            "broker":"/ordinary/broker.sock","runtime_directory":"/ordinary/runtimes",
+            "setup_config":{"runtime_directory":"/ordinary/runtimes","tool_directory":"/ordinary/tools"}});
+        for witch in [false,true] {
+            let tmp=tempfile::tempdir().unwrap();
+            let root=tmp.path();
+            let gate=root.join("private.sock");
+            let profile=tools(&bin,root,&root.join("state.sqlite"),&root.join("private-host.sock"),
+                "scope",&json!({}),&installed,None,&gate,root,witch).unwrap();
+            let mut owners=std::collections::BTreeSet::new();
+            for entry in profile["tool_binaries"].as_array().unwrap() {
+                let path=Path::new(entry.as_str().unwrap());
+                if path.parent()!=Some(root) { continue; }
+                let binding=load(&path.with_extension("json")).unwrap();
+                for family in ["runtime","queue"] {
+                    if binding["binary"]!=json!(bin.join(format!("mrc-tool-{family}"))) {continue;}
+                    assert_eq!(binding["config"]["runtime"]["host_socket_path"],"/ordinary/host.sock");
+                    assert_eq!(binding["config"]["runtime"]["broker_socket_path"],"/ordinary/broker.sock");
+                    assert_eq!(binding["config"]["runtime_gate"]["socket_path"],json!(gate));
+                    let catalogue=invoke(path,"describe_tools",json!({}),&json!({})).unwrap();
+                    assert!(catalogue["tools"].as_array().unwrap().iter().any(|d| d["name"].as_str().unwrap().starts_with("mrc_")));
+                    owners.insert(family);
+                }
+            }
+            assert_eq!(owners.len(),if witch {0} else {2});
+        }
+    }
+
+    #[test]
+    #[ignore = "set MRC_TEST_BIN to the staged directory from make PROFILE=debug"]
+    fn private_artifact_tools_work_with_and_without_an_ordinary_target() {
+        let bin=PathBuf::from(std::env::var_os("MRC_TEST_BIN").expect("select staged binaries"));
+        for inspect in [false,true] {
+            let tmp=tempfile::tempdir().unwrap();
+            let root=tmp.path();
+            let gate=root.join("private.sock");
+            let target=if inspect {json!({"state_database":"/ordinary/state.sqlite"})} else {json!({})};
+            let profile=tools(&bin,root,&root.join("state.sqlite"),&root.join("host.sock"),
+                "scope",&target,&json!({}),None,&gate,root,false).unwrap();
+            let mut names=Vec::new();
+            for entry in profile["tool_binaries"].as_array().unwrap() {
+                let path=Path::new(entry.as_str().unwrap());
+                if path.parent()!=Some(root) { continue; }
+                let binding=load(&path.with_extension("json")).unwrap();
+                if binding["binary"]!=json!(bin.join("mrc-tool-artifact")) {continue;}
+                assert_eq!(binding["config"]["runtime_gate"]["socket_path"],json!(gate));
+                let catalogue=invoke(path,"describe_tools",json!({}),&json!({})).unwrap();
+                for tool in catalogue["tools"].as_array().unwrap() {
+                    assert!(tool.get("runtime_target").is_none());
+                    names.push(tool["name"].as_str().unwrap().to_owned());
+                }
+            }
+            names.sort();
+            let mut expected=vec!["artifact_retrieve","artifact_retrieve_many"];
+            if inspect {expected.extend(["mrc_artifact_retrieve","mrc_artifact_retrieve_many"]);}
+            assert_eq!(names,expected);
+            assert_eq!(profile["history_reader"]["name"],"wizard_state_interaction_get");
+        }
+    }
+
+    #[test]
     fn source_setup_bindings_are_not_rewritten_or_supplemented() {
         let source = json!({"environment":"ordinary", "runtime_directory":"/source/runtimes",
             "tool_directory":"/source/tools", "resources":{"auth":{"directory":"/source/auth"}},
@@ -196,6 +260,28 @@ impl Tools<'_> {
         Ok(())
     }
 }
+fn ordinary_runtime(bin: &Path, owners: &Value, target: &Value, installed: &Value, setup: &Value, scope: &str) -> Option<Value> {
+    let host = owners["host"]["host"]["host_socket_path"].as_str()?;
+    let broker = owners["broker"]["broker"]["broker_socket_path"].as_str()?;
+    let directory = target["runtime_directory"].as_str().filter(|s| !s.is_empty())
+        .or_else(|| installed["runtime_directory"].as_str())?;
+    let endpoint = |name: &str| json!({"command":bin.join(name),"args":["invoke"]});
+    let source = &target["interfaces"];
+    let setup_endpoint = source["setup"].get("endpoint").cloned().unwrap_or_else(||endpoint("mrc-setup"));
+    let goals = if source["goal"].is_object() {
+        source["goal"].clone()
+    } else {
+        json!({"endpoint":endpoint("mrc-goal"),"config":{"database_path":installed["goal_database"].as_str()?}})
+    };
+    Some(json!({
+        "actor_kind":"model","actor_id":format!("wizard-{scope}"),
+        "host_socket_path":host,"broker_socket_path":broker,
+        "submit_endpoint":endpoint("mrc-submit"),"runtime_directory":directory,
+        "submission":{"setup_endpoint":setup_endpoint,"setup_config":setup,"output_broker":broker},
+        "goals":goals
+    }))
+}
+
 pub fn tools(
     b: &Path,
     root: &Path,
@@ -243,6 +329,10 @@ pub fn tools(
         "Bundled State tools do not provide the Wizard history reader");
     tools.expose("state","wizard_","Private Wizard history.",&json!({"runtime_gate":gate,"state":{"database_path":history}}),Some(scope),None)?;
     let reader=json!({"binary":tools.paths.last().context("missing private State tools")?,"name":"wizard_state_interaction_get","scope_id":scope,"database_path":history});
+    // Current-Run references use the native names even without an ordinary
+    // investigation target. The optional mrc_ bindings below stay separate.
+    tools.expose("artifact", "", "Read this Run's retained tool output.",
+        &json!({"runtime_gate":gate}), None, None)?;
     let mut configs_by_owner = json!({});
     let origin = &target["interfaces"]["goal"];
     let goal = &target["goal"];
@@ -276,6 +366,14 @@ pub fn tools(
             "directory":root.join("observations").join(format!("{:x}",Sha256::digest(scope.as_bytes())))});
     }
     if let Some(setup) = source_setup_config(target, installed)? {
+        // The private Wizard supervises the tools. Their destination is the
+        // ordinary installation. Never bind its requests to the private session.
+        if !operator_terminal && explicit.is_none() && installed.get("wizard_tools_config").is_none() {
+            if let Some(runtime) = ordinary_runtime(b, &configs_by_owner, target, installed, &setup, scope) {
+                configs_by_owner["runtime"] = json!({"runtime":runtime});
+                configs_by_owner["queue"] = json!({"runtime":runtime});
+            }
+        }
         configs_by_owner["setup"] = json!({"setup":setup})
     }
     if let Some(socket) = target["error_socket"].as_str() {
@@ -294,11 +392,11 @@ pub fn tools(
         "goal",
         "error",
         "queue",
+        "runtime",
         "broker",
         "host",
         "setup",
         "artifact",
-        "understanding",
         "follow",
     ] {
         let family = overrides.get(owner).or(configs_by_owner.get(owner));

@@ -62,6 +62,9 @@ In Execute configuration, add the tool executable to `paths`, set
 
 `goal_list` accepts optional `location`, `after_id`, and `limit` (default/max 100),
 using Goal's public pagination. It does not need a current-Goal binding.
+Each list entry carries ID, name, revision, active status, scope, runtime reference
+and the associated session ID when present. Command changes return the Goal ID,
+revision, command count and the saved or removed name for single-command edits.
 `goal_get` returns the full public Goal definition and revision. Neither changes
 CLI attachment, defaults, or selection.
 
@@ -158,7 +161,7 @@ After an uncertain response, inspect the Goal rather than blindly retrying a wri
 ## Resource association replacement
 
 `goal_resources_set` takes required `goal: {id}|{name}`, `expected_revision`, and
-`resources: {queue_id: string|null, session_id: string|null, flow_ids: UUID[], cron_ids: UUID[]}`.
+`resources: {queue_id: string|null, session_id: string|null, cron_ids: UUID[]}`.
 Unlike optional current-Goal selection for other tools, this write requires an explicit
 selector. Returns the full Goal result with revision incremented exactly once. Stale
 revisions fail. Association replacement (including sessions) does not query/create

@@ -220,7 +220,7 @@ exports with independently allocated producer addresses, and
 Acceptance: `tests/integration/runtime/runtime-gate.py --bin-dir /absolute/build/debug` uses actual
 Unix sockets and the current v3 Gate/adapter contract. It checks opaque channels,
 correlation, explicit policy, natural waiting, post-exit settlement and no replay.
-Retired v1 Queue/Understanding/tool-domain cases are not compatibility requirements
+Retired v1 Queue/tool-domain cases are not compatibility requirements
 and are no longer part of this Gate-only harness; this is not full domain acceptance.
 `tests/ssh/runtime-gate-ssh.py` uses actual OpenSSH and two isolated chroot filesystems
 on loopback. See the OpenSSH manuals for transport configuration.
@@ -256,13 +256,6 @@ check to five seconds including connection and reply.
   "targets": {
     "runtime": {
       "command": "/usr/local/bin/mrc-runtime-client",
-      "args": [
-        "invoke"
-      ],
-      "cwd": null
-    },
-    "understanding": {
-      "command": "/usr/local/bin/mrc-understanding",
       "args": [
         "invoke"
       ],

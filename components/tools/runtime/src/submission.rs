@@ -47,56 +47,15 @@ pub fn compose_submission_as(config: &ClientConfig, input: &SubmitInput, invocat
         Ok(payload)
 }
 
-/// Dedicated Submit consolidation, not a conversational Run prompt. Goal
-/// settings and the runtime profile are resolved by Submit at Host dispatch.
-pub(crate) fn compose_goal_consolidation(
-    config: &ClientConfig,
-    goal: &mrc_wire_session::goal::Selector,
-    invocation_id: protocol::TraceId,
-) -> Result<Value, protocol::codec::DecodeError> {
-    let binding = config.goals.as_ref().expect("validated Goal binding");
-    let mut config_value = submission_config(config);
-    config_value["output_broker"] = json!(config.broker_socket_path);
-    let payload = json!({"protocol":"mrc-component","version":1,"trace_id":invocation_id,"operation":"consolidate",
-        "config":config_value,
-        "input":{"actor":actor(config,&config.actor_id),
-            "selection":{"type":"goal","endpoint":binding.endpoint,"config":binding.config,"goal":goal,"expected_revision":null},
-            "runtime":{"type":"profile","directory":config.runtime_directory,"name":null,"expected_revision":null},
-            "prompt":"","overrides":{}}});
-    let _: submit::Request = protocol::codec::decode_detailed(
-        &serde_json::to_vec(&payload).expect("JSON"), submit::MAX_REQUEST,
-    )?;
-    Ok(payload)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     fn config() -> ClientConfig {
         let ep=json!({"command":"/bin/component","args":["invoke"]});
         serde_json::from_value(json!({"host_socket_path":"/tmp/host.sock","broker_socket_path":"/tmp/broker.sock",
-            "submit_endpoint":ep,"submission":{"setup_endpoint":ep,"auth_endpoint":ep,"consolidate_endpoint":ep,"output_broker":"/tmp/other.sock"},
+            "submit_endpoint":ep,"submission":{"setup_endpoint":ep,"auth_endpoint":ep,"output_broker":"/tmp/other.sock"},
             "runtime_directory":"/tmp/profiles","actor_id":"trusted-model","current_session_id":"wrong-session",
-            "goals":{"endpoint":ep,"config":{}}})).unwrap()
-    }
-    #[test]
-    fn consolidation_is_dedicated_goal_submit_with_model_provenance() {
-        let config=config();
-        let id="12345678-1234-4234-8234-123456789abc".parse().unwrap();
-        let selector=mrc_wire_session::goal::Selector::Id{id:"goal-id".into()};
-        let payload=compose_goal_consolidation(&config,&selector,id).unwrap();
-        assert_eq!(payload["operation"],"consolidate");
-        assert_eq!(payload["trace_id"],json!(id));
-        assert_eq!(payload["input"]["prompt"],"");
-        assert_eq!(payload["input"]["actor"],json!({"kind":"model","id":"trusted-model"}));
-        assert_eq!(payload["input"]["selection"]["goal"],json!({"id":"goal-id"}));
-        assert_eq!(payload["input"]["selection"]["expected_revision"],Value::Null);
-        assert_eq!(payload["input"]["runtime"]["name"],Value::Null);
-        assert!(payload["input"].get("tools").is_none());
-        assert!(payload.get("mailbox").is_none());
-        assert!(payload["config"].get("control").is_none());
-        assert_eq!(payload["config"]["output_broker"],"/tmp/broker.sock");
-        assert!(payload["input"].get("parent").is_none());
+            "goals":{"endpoint":ep,"config":{"database_path":"/tmp/goals.db"}}})).unwrap()
     }
     #[test]
     fn interactive_client_uses_native_user_actor_without_model_id() {
@@ -104,16 +63,9 @@ mod tests {
         config.actor_kind=mrc_wire_routing::tool_runtime::ActorKind::User;
         let id="12345678-1234-4234-8234-123456789abc".parse().unwrap();
         let selector=mrc_wire_session::goal::Selector::Id{id:"goal-id".into()};
-        let consolidate=compose_goal_consolidation(&config,&selector,id).unwrap();
-        assert_eq!(consolidate["input"]["actor"],json!({"kind":"user"}));
-        let _:mrc_wire_session::state::Actor=serde_json::from_value(consolidate["input"]["actor"].clone()).unwrap();
         let input=SubmitInput{prompt:"hello".into(),runtime:None,session_id:Some("session".into()),scope_id:None};
         let run=compose_goal_submission(&config,&input,&selector,id).unwrap();
         assert_eq!(run["input"]["actor"],json!({"kind":"user"}));
-        let request=json!({"protocol":"mrc-component","version":1,"trace_id":id,"operation":"runtime_consolidate_goal","input":{"goal":{"id":"goal-id"}},"config":config});
-        assert!(mrc_wire_routing::tool_runtime::Request::parse(request.clone(),true).is_ok());
-        let mut model=request;model["config"]=json!({"runtime":config,"runtime_gate":{"adapter_binary":"/bin/invoke","socket_path":"/tmp/gate.sock"}});
-        assert!(mrc_wire_routing::tool_runtime::Request::parse(model,false).is_err());
     }
     #[test]
     fn ordinary_goal_submission_still_has_run_semantics() {

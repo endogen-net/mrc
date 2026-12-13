@@ -24,7 +24,7 @@ independent: Host is not a diagnostic collector or Broker client.
 `{"name":"/projects/…"}`) and `prompt`. It submits a new independent mrcd unit
 in that Goal's **existing associated Host session**. It neither steers nor
 cancels the current interaction, adds a Queue item, nor waits for execution.
-Consolidation and earlier units finish first. A missing association, inactive
+Earlier units finish first. A missing association, inactive
 Goal, or failed Goal lookup is an explicit failure; no session is provisioned
 and no uncertain submission is retried.
 
@@ -52,24 +52,6 @@ execution or completion. Run publishes the prompt through `conversation.input`
 when execution begins; the attached CLI follows Host-confirmed same-session
 successors and renders it without a second client-side prompt injection.
 
-## Goal consolidation
-
-`runtime_consolidate_goal({"goal":{"id":"GOAL_ID"}})` requests the same dedicated
-Submit `consolidate` operation used by the CLI. A name selector is also accepted.
-It resolves the Goal's existing Host session, pins the stable Goal ID, and admits
-an independent FIFO unit. Submit resolves fresh Goal/runtime/tool settings at
-dispatch. The caller remains model-attributed; no normal prompt, CLI mailbox,
-Queue item, new session, or service provisioning is involved.
-
-The result is an admission/output handle, not completed consolidation or
-Understanding publication. Work waits behind the current interaction in that
-session: return from the current interaction instead of waiting for it to finish.
-Use `runtime_read` for later observation and `runtime_release` after settlement.
-Never automatically retry uncertain admission. The existing runtime Gate target
-and configured Goal binding are reused; no new route is needed. Matching Runtime
-adapter/client binaries and refreshed tool discovery are required to expose the
-new operation to a model.
-
 ## Archived failure diagnostics
 
 Pre-dispatch input/configuration rejections (including a missing Goal binding)
@@ -86,7 +68,7 @@ python3 tests/components/tools/runtime/tool_rejection_check.py --bin-dir /absolu
 ```
 
 It requires Run, Execute, the Runtime/Broker clients and the Runtime, Queue,
-Understanding, Broker, Files, Code, Git, Exec, Goal, State and Error tool binaries.
+Broker, Files, Code, Git, Exec, Goal, State and Error tool binaries.
 
 The immediate caller retains this composer's stderr through ordinary Invocation
 and the selected Error destination. Runtime error reports identify the tool
@@ -152,7 +134,7 @@ is not application; never automatically retry uncertain submissions or controls.
 Execute binds the session through the tool's ordinary declaration
 `host_session_config: "runtime.current_session_id"`. This is explicit execution
 context, not discovery through a Goal or tool-name special handling. Independent
-follow-up submissions queue as new units; they never inherit a Flow/Queue child's
+follow-up submissions queue as new units; they never inherit a Queue child's
 parent ownership privilege.
 
 `runtime_read` reads collected bytes and queries Host for process status. It
@@ -252,8 +234,7 @@ The tool configuration (inside that profile's entry for its executable) is:
     "submission":{
       "output_mode":"stream",
       "setup_endpoint":{"command":"/usr/local/bin/mrc-setup","args":["invoke"]},
-      "auth_endpoint":{"command":"/usr/local/bin/mrc-auth","args":["invoke"]},
-      "consolidate_endpoint":{"command":"/usr/local/bin/mrc-consolidate","args":["invoke"]}
+      "auth_endpoint":{"command":"/usr/local/bin/mrc-auth","args":["invoke"]}
     },
     "runtime_directory":"/home/me/.config/mrc/runtimes",
     "tools":{

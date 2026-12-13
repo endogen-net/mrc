@@ -132,6 +132,53 @@ pub async fn run_session_recorded<P:Provider,H:ToolHost>(
     run_session_controlled(provider,host,history,settings,limits,cancel,observer,recorder,&mut crate::control::Disabled).await
 }
 pub async fn run_session_controlled<P:Provider,H:ToolHost>(
+    provider:&mut P, host:&mut H, history:&mut Vec<Entry<P::Replay>>, settings:Settings,
+    limits:Limits, cancel:&CancellationToken, observer:&mut impl Observer,
+    recorder:&mut impl Recorder<P::Replay>, steering:&mut impl crate::control::Input,
+) -> Outcome {
+    let outcome=run_loop(provider,host,history,settings,limits,cancel,observer,recorder,steering).await;
+    // Cancellation or a preparation failure can leave a selection
+    // without a next request. Never publish that selection as successful.
+    if outcome.status!="final" && abandon_recalls(history) {
+        if let Err(mut failure)=recorder.checkpoint(history,provider.received(),host.received(),host.artifacts()).await {
+            failure.uncertain |= outcome.effects_uncertain;
+            return outcome.stop(failure);
+        }
+    }
+    outcome
+}
+
+fn abandon_recalls<R>(history:&mut [Entry<R>])->bool {
+    let mut changed=false;
+    for entry in history {
+        if let Entry::PendingRecall {id,..}=entry {
+            *entry=Entry::ToolResult { id:id.clone(), output:serde_json::json!({
+                "is_error":true,"error":{"code":"continuation_recall_not_prepared",
+                    "message":"The Run ended before the next request was prepared."}
+            }) };
+            changed=true;
+        }
+    }
+    changed
+}
+
+#[cfg(test)]
+#[test]
+fn abandoned_recall_leaves_other_results_unchanged() {
+    let selected=serde_json::json!({"selected_for_next_request":[1,2]});
+    let mut history:Vec<Entry<()>>=vec![
+        Entry::PendingRecall{id:"pending".into(),output:selected.clone()},
+        Entry::ToolResult{id:"complete".into(),output:selected.clone()},
+    ];
+    assert!(abandon_recalls(&mut history));
+    assert!(matches!(&history[0], Entry::ToolResult{id,output}
+        if id=="pending" && output["error"]["code"]=="continuation_recall_not_prepared"
+        && output.get("selected_for_next_request").is_none()));
+    assert!(matches!(&history[1], Entry::ToolResult{id,output} if id=="complete" && *output==selected));
+    assert!(!abandon_recalls(&mut history));
+}
+
+async fn run_loop<P:Provider,H:ToolHost>(
     provider:&mut P, host:&mut H, history:&mut Vec<Entry<P::Replay>>, mut settings:Settings,
     limits:Limits, cancel:&CancellationToken, observer:&mut impl Observer,
     recorder:&mut impl Recorder<P::Replay>, steering:&mut impl crate::control::Input,
@@ -192,9 +239,13 @@ pub async fn run_session_controlled<P:Provider,H:ToolHost>(
             turn: Some(index + 1),
             tool_index: None,
         });
-        if let Err(f)=apply_controls(provider,host,history,recorder,steering,&mut settings,&mut pending_effort,false,&mut paused,observer,Some((index+1,out.tool_calls_completed,None)),cancel).await {if paused && f.code=="cancelled"{out.error_details.as_mut().unwrap().stage="paused";}return out.stop(f);}
+        if let Err(f)=apply_controls(provider,host,history,recorder,steering,&mut settings,&mut pending_effort,false,&mut paused,observer,out.tool_calls_completed,Some((index+1,None)),cancel).await {if paused && f.code=="cancelled"{out.error_details.as_mut().unwrap().stage="paused";}return out.stop(f);}
         observer.emit(Event::ModelStarted { turn: index + 1 });
-        let turn = match provider.turn(history, &settings, cancel).await {
+        let prepared = provider.turn_recorded(history, &settings, cancel,
+            async |entries: &[Entry<P::Replay>], model: &[serde_json::Value]| {
+                recorder.checkpoint(entries,model,host.received(),host.artifacts()).await
+            }).await;
+        let turn = match prepared {
             Ok(t) => t,
             Err(f) => {
                 if let Err(recording)=recorder.checkpoint(history,provider.received(),host.received(),host.artifacts()).await { return out.stop(Failure {code:recording.code,uncertain:f.uncertain||recording.uncertain,links:{let mut links=f.links;links.merge(recording.links);links}}); }
@@ -216,7 +267,7 @@ pub async fn run_session_controlled<P:Provider,H:ToolHost>(
             // Atomically close admission only if no input remains. A final response
             // with queued steering must yield another model turn, not lose input.
             if max_turns.is_none_or(|limit| out.turns < limit) {
-                match apply_controls(provider,host,history,recorder,steering,&mut settings,&mut pending_effort,true,&mut paused,observer,None,cancel).await {
+                match apply_controls(provider,host,history,recorder,steering,&mut settings,&mut pending_effort,true,&mut paused,observer,out.tool_calls_completed,None,cancel).await {
                     Ok(true)=>continue,
                     Ok(false)=>{},
                     Err(f)=>return out.stop(f),
@@ -275,7 +326,7 @@ pub async fn run_session_controlled<P:Provider,H:ToolHost>(
                 tool_index: Some(tool_index + 1),
             });
             if let Err(f)=apply_controls(provider,host,history,recorder,steering,&mut settings,
-                &mut pending_effort,false,&mut paused,observer,Some((index+1,out.tool_calls_completed,Some(&call))),cancel).await {
+                &mut pending_effort,false,&mut paused,observer,out.tool_calls_completed,Some((index+1,Some(&call))),cancel).await {
                 if paused && f.code=="cancelled" {out.error_details.as_mut().unwrap().stage="paused";}
                 return out.stop(f);
             }
@@ -288,8 +339,10 @@ pub async fn run_session_controlled<P:Provider,H:ToolHost>(
                 return out.stop(Failure::new("cancelled"));
             }
             let executed=if provider.owns_call(&call.name) {
-                Ok(provider.local_result(&call))
-            } else {host.execute(&call,cancel).await};
+                provider.local_result(&call,cancel).await
+            } else {
+                host.execute(&call,cancel).await.map(|output| Entry::ToolResult{id:call.id,output})
+            };
             let result = match executed {
                 Ok(r) => r,
                 Err(f) => {
@@ -298,10 +351,7 @@ pub async fn run_session_controlled<P:Provider,H:ToolHost>(
                 }
             };
             out.tool_calls_completed += 1;
-            history.push(Entry::ToolResult {
-                id: call.id,
-                output: result,
-            });
+            history.push(result);
             let after_call=host.after_call();
             if let Err(f)=recorder.checkpoint(history,provider.received(),host.received(),host.artifacts()).await { return out.stop(Failure {code:f.code,uncertain:f.uncertain||after_call.as_ref().err().is_some_and(|f|f.uncertain),links:{let mut links=f.links;if let Err(prior)=&after_call{links.merge(prior.links.clone());}links}}); }
             if let Err(f) = after_call {
@@ -319,9 +369,9 @@ pub async fn run_session_controlled<P:Provider,H:ToolHost>(
 #[allow(clippy::too_many_arguments)]
 async fn apply_controls<P:Provider,H:ToolHost>(provider:&mut P,host:&H,history:&mut Vec<Entry<P::Replay>>,
     recorder:&mut impl Recorder<P::Replay>,controls:&mut impl crate::control::Input,
-    settings:&mut Settings,pending_effort:&mut Option<(::protocol::TraceId,Effort)>,finish:bool,paused:&mut bool,observer:&mut impl Observer,boundary:Option<(usize,usize,Option<&Call>)>,cancel:&CancellationToken)->Result<bool,Failure> {
+    settings:&mut Settings,pending_effort:&mut Option<(::protocol::TraceId,Effort)>,finish:bool,paused:&mut bool,observer:&mut impl Observer,completed:usize,boundary:Option<(usize,Option<&Call>)>,cancel:&CancellationToken)->Result<bool,Failure> {
     use mrc_wire_session::run::{RuntimeControl, RuntimeChange};
-    let tool_boundary=boundary.is_some_and(|(_,_,call)|call.is_some());
+    let tool_boundary=boundary.is_some_and(|(_,call)|call.is_some());
     let mut waiting=None;
     let mut changed=true;
     loop {
@@ -346,6 +396,7 @@ async fn apply_controls<P:Provider,H:ToolHost>(provider:&mut P,host:&H,history:&
     }
     let has_input=!input.is_empty();
     if has_input {
+        recorder.steering(completed);
         history.extend(input.iter().cloned().map(Entry::Message));
         // Consumption follows confirmed conversation persistence.
         recorder.checkpoint(history,provider.received(),host.received(),host.artifacts()).await?;
@@ -355,7 +406,7 @@ async fn apply_controls<P:Provider,H:ToolHost>(provider:&mut P,host:&H,history:&
     if has_input {provider.steering_input(input);}
     // Final-response inspection can collect settings, but only the next normal
     // invocation boundary may apply them. This also coalesces boundary races.
-    if let Some((turn,completed,call))=boundary {
+    if let Some((turn,call))=boundary {
         if changed {
             let last=completed+usize::from(!*paused && call.is_some());
             let mut view=serde_json::json!({"paused":*paused,"turn":turn,"dispatched":last,

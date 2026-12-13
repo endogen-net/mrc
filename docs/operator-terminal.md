@@ -41,7 +41,7 @@ The values `local` and `remote_executor` are reserved. With no explicit override
 
 ## Ownership and results
 
-Each interactive CLI attachment creates a private leased Mailbox service and one logical mailbox with a dedicated terminal interface. The requester socket admits only a typed terminal offer for that binding. Its owner and consumer sockets remain private. Submit binds the requester when composing the opted-in tool configuration for a direct submission. Run and Execute follow their ordinary tool path. Detached submissions without a return address, one-shot CLI input, and queue or flow work return `no_attached_cli` when the tool is invoked.
+Each interactive CLI attachment creates a private leased Mailbox service and one logical mailbox with a dedicated terminal interface. The requester socket admits only a typed terminal offer for that binding. Its owner and consumer sockets remain private. Submit binds the requester when composing the opted-in tool configuration for a direct submission. Run and Execute follow their ordinary tool path. Detached submissions without a return address, one-shot CLI input, and queued work return `no_attached_cli` when the tool is invoked.
 
 | Result | Meaning |
 | --- | --- |

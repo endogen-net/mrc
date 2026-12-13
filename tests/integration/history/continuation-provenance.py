@@ -30,8 +30,8 @@ def check(bins, root):
                 requests.append(request)
                 n = len(requests)
                 items = request["input"]
-                calls = [v for v in items if v["type"] == "function_call"]
-                outputs = [v for v in items if v["type"] == "function_call_output"]
+                calls = [v for v in items if v.get("type") == "function_call"]
+                outputs = [v for v in items if v.get("type") == "function_call_output"]
                 assert [v["call_id"] for v in calls] == [v["call_id"] for v in outputs]
                 assert len({v["call_id"] for v in calls}) == len(calls)
                 private = [v["encrypted_content"] for v in items if "encrypted_content" in v]
@@ -47,24 +47,38 @@ def check(bins, root):
                     old = [json.loads(v["output"]) for v in outputs[:2]]
                     assert old[0]["output_omitted"] and old[0]["reference"]["retrieve_response"]
                     if n == 3:
-                        assert old[1] == originals[1]  # independent full-result window
+                        assert old[1]["output_omitted"] and old[1]["reference"]["retrieve_response"]
                     for item in items:
-                        if item["type"] == "message" and item.get("role") == "assistant":
+                        if item.get("role") == "assistant":
                             assert "tool output" not in json.dumps(item)
+                # Summary and encrypted-content expiry must also survive the real Turn adapter.
+                summaries = [part["text"] for item in items if item.get("type") == "reasoning"
+                             for part in item["summary"]]
+                expected = {1: [], 2: [1], 3: [1, 2], 4: [1, 2, 3], 5: [3, 4]}[n]
+                assert summaries == [f"summary-{i}" for i in expected]
+                offered = {tool["name"] for group in request["tools"] if group["name"] == "mrc"
+                           for tool in group["tools"]}
+                assert ("run_continuations" in offered) == (n >= 3)
                 planned = []
                 if n == 1:
                     for word in ("first", "second"):
                         planned.append(dict(type="function_call", id=f"fc-{word}", call_id=word, name="exec",
                             arguments=json.dumps(dict(command=f"echo {word} >> ran; printf '{word} tool output'",
                                 cwd=str(root), timeout_seconds=5, max_output_bytes=1024)), status="completed"))
-                elif n in (2, 3, 4):
+                elif n == 2:
+                    # No earlier item has left the one-item window yet.
+                    planned = [dict(type="function_call", id="fc-advance", call_id="advance", name="exec",
+                        arguments=json.dumps(dict(command="printf advance", cwd=str(root),
+                            timeout_seconds=5, max_output_bytes=1024)), status="completed")]
+                elif n in (3, 4):
                     planned = [dict(type="function_call", id=f"fc-local-{n}", call_id=f"local-{n}", name="run_continuations",
                         arguments=json.dumps(dict(action="replay" if n == 3 else "list", start=1, end=1)), status="completed")]
                 else:
                     assert n == 5
                     planned = [dict(type="message", id=f"msg-{n}", role="assistant", status="completed",
                         content=[dict(type="output_text", text="provenance verified", annotations=[])])]
-                output = [dict(type="reasoning", id=f"reasoning-{n}", encrypted_content=f"private-{n}", summary=[])] + planned
+                output = [dict(type="reasoning", id=f"reasoning-{n}", encrypted_content=f"private-{n}",
+                               summary=[dict(type="summary_text", text=f"summary-{n}")])] + planned
                 event = dict(type="response.completed", response=dict(id=f"response-{n}", status="completed", output=output))
                 body = ("data: " + json.dumps(event) + "\n\n").encode()
                 self.send_response(200)
@@ -98,7 +112,7 @@ def check(bins, root):
             turn_endpoint=endpoint("mrc-turn"), response_url=f"http://127.0.0.1:{server.server_port}/",
             execute_endpoint=endpoint("mrc-execute"), tool_binaries=[str(bins/"mrc-tool-exec"), str(bins/"mrc-tool-artifact")],
             runtime=dict(gate_sockets=dict(artifact=str(socket))), artifact=dict(binary=str(bins/"mrc-artifact"), store_root=str(root/"store")),
-            max_turns=5, tool_result_window=2, provider_continuation_window=1, include_evidence=True)
+            max_turns=5, tool_result_bytes=1, reasoning_summary_window=2, encrypted_reasoning_window=1, include_evidence=True)
         result = invoke(bins/"mrc-run", "run", dict(history=[], items=[dict(type="message", message=dict(role="user", content="fixture"))]), config)
         assert not failures, failures
         assert len(requests) == 5 and result["result_complete"]

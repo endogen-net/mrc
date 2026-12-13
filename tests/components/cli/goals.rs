@@ -6,7 +6,7 @@ fn owner_page_schema_accepts_a_serialized_goal() {
     let goal:mrc_wire_session::goal::Goal=serde_json::from_value(serde_json::json!({
         "id":"goal","revision":1,"name":"test","instructions":"test","locations":[],
         "scope_id":"goal-scope","runtime_ref":"test","account":"fixture",
-        "resources":{"session_id":"session-goal","queue_id":"queue-goal","flow_ids":[],"cron_ids":[]}
+        "resources":{"session_id":"session-goal","queue_id":"queue-goal","cron_ids":[]}
     })).unwrap();
     let result=serde_json::json!({"entries":[goal],"next_after_id":null});
     let response=mrc_wire_session::goal::response_schema();

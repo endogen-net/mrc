@@ -31,7 +31,7 @@ fn contracts_validate_and_do_not_advertise_static_support_as_instances(){
             "history_previous"=>c::LiveCommand::HistoryPrevious{},"history_next"=>c::LiveCommand::HistoryNext{},
             "command_mode"=>c::LiveCommand::CommandMode{},"insert_mode"=>c::LiveCommand::InsertMode{},
             "reasoning_mode"=>c::LiveCommand::ReasoningMode{},
-            "consolidate"=>c::LiveCommand::Consolidate{goal_id:"g".into()},"last_answer"=>c::LiveCommand::LastAnswer{goal_id:"g".into()},
+            "last_answer"=>c::LiveCommand::LastAnswer{goal_id:"g".into()},
             "inspect"=>c::LiveCommand::Inspect{goal_id:"g".into(),query:"".into()},
             "scratch"=>c::LiveCommand::Scratch{goal_id:"g".into(),scope:c::ScratchScope::Both,before:None},
             "goal_command"=>c::LiveCommand::GoalCommand{goal_id:"g".into(),action:"list".into(),name:None,key:None},
@@ -52,7 +52,7 @@ fn contracts_validate_and_do_not_advertise_static_support_as_instances(){
         }else if cap.command.operation.starts_with("goal_"){
             let selection=json!({"goal_id":"g","session_id":null,"previous_goal_id":null});
             if cap.command.operation=="goal_choose"{json!({"selected":false,"selection":selection})}else{selection}
-        }else if matches!(cap.command.operation,"consolidate"|"queue_append"|"submit_prompt"){json!({"invocation_id":mrc_cli::client::trace()})}
+        }else if matches!(cap.command.operation,"queue_append"|"submit_prompt"){json!({"invocation_id":mrc_cli::client::trace()})}
         else if cap.command.operation=="last_answer"{json!({"state":"no_state"})}
         else if matches!(cap.command.operation,"wizard_open"|"spawn"|"environment_switch"){json!({"handoff_requested":true})}
         else if cap.command.operation=="target"{json!({"target":"ordinary","choices":["ordinary","wizard"]})}
@@ -72,7 +72,6 @@ fn snapshots_preserve_missing_partial_and_selected_trace(){
     let history=stats.snapshot(c::Measurement::History);
     assert_eq!(history.value,Some(json!({"items":3})));assert!(!history.observation_complete);
     assert_eq!(history.timestamp_ms,Some(17));assert_eq!(history.trace_id,Some(trace));
-    let missing=stats.snapshot(c::Measurement::Consolidation);assert!(missing.value.is_none());assert_eq!(missing.timestamp_ms,Some(17));
     stats.select(mrc_cli::client::trace());assert!(stats.snapshot(c::Measurement::History).value.is_none());
 }
 #[test]

@@ -16,8 +16,8 @@ import threading
 
 TRACE = '12345678-1234-4234-8234-123456789abc'
 OPERATIONS = {
-    'runtime': 'runtime_consolidate_goal', 'queue': 'queue_add',
-    'understanding': 'understanding_publish', 'broker': 'endpoint_read',
+    'runtime': 'runtime_submit_goal', 'queue': 'queue_add',
+    'broker': 'endpoint_read',
     'files': 'write', 'code': 'code_outline', 'git': 'git_diff',
     'exec': 'exec', 'goal': 'goal_create', 'state': 'state_history',
     'error': 'error_list',
@@ -119,8 +119,7 @@ def runtime_config(directory, client=False):
     endpoint = dict(command='/bin/false', args=['invoke'])
     runtime = dict(host_socket_path=str(directory/'host.sock'),
         broker_socket_path=str(directory/'broker.sock'), submit_endpoint=endpoint,
-        submission=dict(setup_endpoint=endpoint, auth_endpoint=endpoint,
-                        consolidate_endpoint=endpoint),
+        submission=dict(setup_endpoint=endpoint, auth_endpoint=endpoint),
         runtime_directory=str(directory/'profiles'),
         actor_id='synthetic-model')
     if client:
@@ -133,7 +132,7 @@ TURN = """import json,sys
 r=json.load(sys.stdin)
 results=[e for e in r['input']['context'] if e['type']=='tool_result']
 if not results:
- calls=[dict(id='rejected-call',name='runtime_consolidate_goal',arguments=dict(goal=dict(name='/test')))]
+ calls=[dict(id='rejected-call',name='runtime_submit_goal',arguments=dict(goal=dict(name='/test'),prompt='test'))]
  text=''
 elif len(results)==1:
  value=results[0]['output']['output']
@@ -158,8 +157,8 @@ def run_check(binaries, env, directory):
     (directory/'witness').write_text('source')
     # Valid trusted config, specifically missing only the optional Goal binding.
     config = runtime_config(directory)
-    out = invoke(tool, envelope('runtime_consolidate_goal', config,
-                 dict(goal=dict(name='/test'))), env)
+    out = invoke(tool, envelope('runtime_submit_goal', config,
+                 dict(goal=dict(name='/test'),prompt='test')), env)
     assert_rejected(out)
     assert_product(json.loads(out.stdout))
     assert 'Goal endpoint' in json.loads(out.stdout)['result']['error']['message']

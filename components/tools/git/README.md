@@ -40,8 +40,9 @@ cargo test --locked --manifest-path components/tools/git/Cargo.toml
 cargo build --locked --release --manifest-path components/tools/git/Cargo.toml
 ```
 
-Root `make`/`make install` include this executable. It is also selected by Setup's
-compiled-in `default-tools`; explicit custom tool profiles must add it themselves.
+Root `make` and `make install` include both executables in this package.
+Setup's compiled-in `default-tools` selects both. An explicit custom profile
+can select just the reader, just the writer or both.
 Install on the execution host, then include its path in the selected tool profile's
 `tool_binaries`. Execute supplies the configured working directory through existing
 `working_directory_config: "cwd"` discovery.
@@ -80,3 +81,36 @@ The tool is not a filesystem snapshot: another writer may change files between
 observations. Builds and mutations remain in Exec/Files.
 
 Error reporting and retention: [common architecture](../../../docs/error-architecture.md).
+
+## Separate writer · `mrc-tool-git-apply`
+
+This executable offers one tool, `git_apply`. The reader above continues to
+offer only status, diff and log. Use the writer for a supplied Git patch file.
+Use the Files tool `apply_patch` for MRC's own text-edit format.
+
+```json
+{"mode":"check","cwd":"/project","patch_path":"/tmp/update.patch"}
+```
+
+Check reads the patch and reports the digest and Git's outcome. To apply those
+bytes, select `mode` `apply` and set `expected_sha256` to the returned
+`patch_sha256`. The digest is optional. The same bytes feed hashing, capture
+when selected, and Git. The writer accepts regular files up to 16 MiB. The
+absolute working directory must resolve to the root of a Git worktree.
+
+Each request runs Git's root check and one fixed `git apply` invocation with
+NUL-delimited numstat and the requested mode. There is no automatic check,
+retry, staging, commit or generic switch passthrough. An interrupted or failed
+application can leave effects uncertain. Inspect the worktree before deciding
+what to do next.
+
+`paths` describes Git's own statistics. A rename or copy may report only
+the destination. Binary and mode-only changes may lack line counts. An
+empty list supplies no path evidence. Retaining the patch does not establish
+the precise offsets Git matched in the worktree.
+
+When automatic capture is active, Execute supplies a private output directory.
+The writer places `submitted.patch` there before invoking Git. After Artifact
+acknowledges the file, the recorded result can carry `reference.retrieve_patch`.
+This retains the submitted input, including any removed lines already present
+in it. The writer never takes a separate backup of target contents.

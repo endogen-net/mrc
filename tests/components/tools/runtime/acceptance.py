@@ -110,8 +110,7 @@ class Acceptance(unittest.TestCase):
         self.start([BINS / 'mrc-runtime-gate', 'serve', '--config', gate_config], self.gate)
         self.cfg = dict(host_socket_path=str(self.host), broker_socket_path=str(self.broker),
             submit_endpoint=dict(command='/usr/bin/python3', args=[str(self.worker), str(self.d)]),
-            submission=dict(setup_endpoint=ep('mrc-setup'), auth_endpoint=ep('mrc-auth'),
-                            consolidate_endpoint=ep('mrc-consolidate')),
+            submission=dict(setup_endpoint=ep('mrc-setup'), auth_endpoint=ep('mrc-auth')),
             runtime_directory=str(self.d), actor_id='test-model', timeout_seconds=2, collection_max_bytes=1048576)
 
     def start(self, args, path):
@@ -209,7 +208,7 @@ class Acceptance(unittest.TestCase):
         goal=self.goal('goal_create',dict(definition=dict(name='/test/target',instructions='test',locations=[],
             runtime_ref='goal-profile',scope_id='goal-scope',model='goal-model',reasoning_effort='low',tool_profiles=[])))['goal']
         goal=self.goal('goal_resources_set',dict(goal=dict(id=goal['id']),expected_revision=goal['revision'],
-            resources=dict(session_id=session,queue_ids=[],flow_ids=[],cron_ids=[])))['goal']
+            resources=dict(session_id=session,queue_ids=[],cron_ids=[])))['goal']
         cfg=dict(self.cfg,current_session_id='deliberately-wrong-session',goals=dict(endpoint=ep('mrc-goal'),
             config=dict(database_path=str(self.d/'goals.sqlite')),tools=dict(type='goal',directory=str(self.d),default_profiles=[])))
         first,_=self.invoke('runtime_submit',dict(prompt='ordering-barrier',runtime='test',session_id=session))

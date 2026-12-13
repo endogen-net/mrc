@@ -29,7 +29,3 @@ path = "src/main.rs"
 [[bin]]
 name = "mrc-runtime-client"
 path = "src/client.rs"
-
-[[test]]
-name = "consolidation"
-path = "../../../tests/components/tools/runtime/consolidation.rs"

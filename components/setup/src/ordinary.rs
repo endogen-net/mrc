@@ -56,7 +56,6 @@ struct Local {
     entry: Entry,
     state: PathBuf,
     goals: PathBuf,
-    understanding: PathBuf,
     workdir: PathBuf,
     runtime: submit::RuntimeDefinition,
     tools: submit::ToolDefinition,
@@ -76,7 +75,6 @@ impl Local {
         let path = |key: &str| entry.resource_path(key).map_err(invalid);
         let state = path("state.database_path")?;
         let goals = path("goal.database_path")?;
-        let understanding = path("understanding.database_path")?;
         let host = path("host.socket_path")?;
         let broker = path("broker.socket_path")?;
         let broker_dir = path("broker.directory")?;
@@ -99,13 +97,11 @@ impl Local {
         };
         config.validate().map_err(invalid)?;
         let mut tools = tool_profiles::builtin(
-            &entry.paths.tool_profile_dir,
             &bindings,
-            &config,
             &state,
             exe,
         )?;
-        for name in ["files", "git", "code", "tmux", "exec"] {
+        for name in ["files", "git", "git-apply", "code", "tmux", "exec"] {
             let key = bin.join(format!("mrc-tool-{name}"));
             let t = tools
                 .tool_config
@@ -137,12 +133,8 @@ impl Local {
         let mut routes = json!({});
         for (target, name) in [
             ("goal", "mrc-goal"),
-            ("host", "mrc-host-client"),
-            ("broker", "mrc-broker-client"),
-            ("setup", "mrc-setup"),
             ("artifact", "mrc-artifact"),
             ("state", "mrc-state"),
-            ("understanding", "mrc-understanding"),
             ("goal_scratch", "mrc-goal-scratch"),
         ] {
             targets[target] = json!({"command":exe(name)?,"args":["invoke"],"cwd":workdir});
@@ -172,7 +164,6 @@ impl Local {
         doc["recording"] = json!({"state_endpoint":endpoint("mrc-state")?,"database_path":state,"timeout_seconds":30});
         doc["context"] = json!({"endpoint":endpoint("mrc-context")?,"policies":[],"config":{
             "state":{"endpoint":endpoint("mrc-state")?,"config":{"database_path":state}},
-            "understanding":{"endpoint":endpoint("mrc-understanding")?,"config":{"database_path":understanding}},
             "replay_format":"openai_responses_v1","budget_bytes":8388608,"max_source_bytes":33554432,
             "history_page_size":100,"max_history_interactions":10000}});
         let runtime = runtime::from_document(doc, terminal::RUNTIME, None, None)?;
@@ -192,7 +183,6 @@ impl Local {
             entry,
             state,
             goals,
-            understanding,
             workdir: workdir.to_owned(),
             runtime,
             tools,
@@ -231,7 +221,6 @@ impl Local {
             paths.config.join("gate.json"),
             self.goals.clone(),
             self.state.clone(),
-            self.understanding.clone(),
         ] {
             if !distinct.insert(dest.clone())
                 || !matches!(dest.symlink_metadata(),Err(e) if e.kind()==std::io::ErrorKind::NotFound)
@@ -269,7 +258,6 @@ impl Local {
             "host.units_path",
             "goal.database_path",
             "state.database_path",
-            "understanding.database_path",
         ] {
             let path = self.entry.resource_path(key).map_err(invalid)?;
             directory(path.parent().ok_or_else(|| invalid(key))?)?;
@@ -311,7 +299,6 @@ impl Local {
         .map_err(owner_error)?;
         for (name, db) in [
             ("mrc-state", &self.state),
-            ("mrc-understanding", &self.understanding),
         ] {
             let product = defaults::call_owner(
                 &self.bin.join(name),

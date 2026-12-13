@@ -10,48 +10,35 @@ instructions/history only when every required read, replay check and bound succe
 
 A static discovery/CLI entry; one bounded newline request per process; authoritative
 schemas and validation/normalization in `src/contract.rs`; owned source/core values;
-public executable Policy/Understanding/State adapters; replay assembly and byte
+public executable Policy/State adapters; replay assembly and byte
 budgeting; checked output, cancellation/owned-child cleanup; and separate optional
 secret-safe observations. Its local package dependencies are transport-only Output and protocol-only
 `../wire`, never a sibling implementation crate.
 
 ## What it produces
 
-A completed `build` result has `instructions`, `history`, separate `sources`,
+A completed `build` result has `instructions`, `input`, separate `sources`,
 `budget` and `replay` metadata. Ordered pinned Policy revisions supply governing
-instructions. Current scoped Understanding consolidation is labeled **revisable
-historical understanding**, never policy. Replayable post-coverage State
-conversation follows, then the current prompt exactly once, last. Historical
-runtime/developer path hints and optional readable reasoning are excluded and
-counted; required canonical provider data stays intact, with correlated results
-and no extracted duplicate calls/messages.
+instructions. State supplies the selected conversation in chronological order.
+The current prompt appears once at the end. The State head stays fixed while
+Context pages through the selection.
 
-Positive consolidation coverage must match a same-scope settled State ID/ordinal.
-Only the owner's completed null current result means absence. History pagination
-uses one fixed upper boundary throughout and reports completeness. Pending and non-completed interactions are excluded from model replay. Completed
-interactions with incomplete or unmatched exchanges are also excluded atomically,
-not partially replayed. Their IDs and reasons are returned in
-`replay.excluded_interactions`; source outcomes and the actual history head remain
-unchanged. State evidence is never rewritten, deleted or marked completed.
-This lets the next prompt continue from usable history without inventing tool
-results. Clients may display these exclusions. Ambiguous, unsupported or malformed
-completed evidence, required source-read failures and bounds still fail plainly.
+Conversation history includes the original task, recorded steering and the
+confirmed final answer. Context removes a reserved top-level `history_note`
+only when State records the matching note separately. A failed or cancelled
+interaction carries an outcome marker. Pending interactions and unsupported
+records are reported in `replay.excluded_interactions`. Explicit execution replay
+uses the original exchanges and requires matching calls and results.
 
-Budget usage measures compact serialized UTF-8 JSON of `{instructions,history}`,
+Budget usage measures compact serialized UTF-8 JSON of `{instructions,input}`,
 including escaping, not tokens or a model context window. Aggregate source intake
 and the full response have independent bounds. Metadata is not model content.
 Callers must bound their complete Run request separately.
 
-The secret-safe `context.stats` measurement separates prepared post-consolidation
-history bytes/items from consolidation and the new prompt. Location metadata is
-accounted for within instructions, not as a conversation message. It
-includes source/excluded interaction counts and the fixed after/through State
-ordinals. Consolidation measurements identify the included revision and its
-covered-through ordinal (null when no consolidation was included). These are
-facts about this successful preparation, not live retained-history totals or
-token counts, and contain no consolidation or conversation text. CLI presents
-them through `/stats history` and `/stats consolidation` without reconstructing
-Context's selection logic or accessing State storage.
+The `context.stats` measurement reports instruction, history and prompt sizes,
+source and excluded counts, and the State ordinal range. It contains no
+conversation text. The CLI shows the prepared snapshot through `/stats`
+and `/stats history`.
 
 ### Runtime instructions versus conversation input
 
@@ -67,8 +54,7 @@ hierarchy. Submit forwards the assembled instructions in Run's settings, separat
 from the prompt/history input lane. No instruction template or shell rewriting
 is involved.
 
-Tool-use preferences belong in that runtime instruction field, not in historical
-understanding or appended prompt text. Scope them to the runtime's purpose and
+Put runtime tool preferences in the instruction field. Scope them to the runtime's purpose and
 available tools: for example, prefer dedicated Files/Code/Git tools where they
 cover inspection, and Exec for real command execution or uncovered operations.
 Changes to a saved profile apply to future submissions using that profile; they
@@ -103,9 +89,8 @@ constructed errors/warnings use stderr. Exits are 0 success, 1 production failur
 output targets are bounded and best effort; the frozen target list passes to source adapters.
 
 `build` requires explicit scope, prompt, ordered pinned policy refs, replay format,
-byte budget and a State executable/store configuration. Policy and Understanding
-sources are optional, explicitly selected additions; pinned policy references
-require a Policy source. With neither selected, Context prepares State history
+byte budget and a State executable/store configuration. Pinned policy references
+require a Policy source. Without a policy selection, Context prepares State history
 and the current prompt, returning the actual fixed history head (zero for an
 empty scope). No additional stores are queried or initialized. Commands/arguments are
 structural data passed directly, with no shell, mode insertion, probing or inferred
@@ -133,11 +118,7 @@ settle that interaction. Context never clears a possibly live execution.
 `source_timeout_seconds` and `build_timeout_seconds` default to `0` (unlimited),
 including when omitted. Positive values impose explicit source and preparation
 limits; cancellation and bounded process cleanup remain available in either mode.
-Context performs only read-only preparation. Explicit synthesis/publication belongs
-to [Consolidate](../consolidate/README.md), which gives publication a fresh source/build
-allowance. Context rejects the old `consolidate` operation and Run configuration.
-
-Clients do not impose a whole-consolidation duration limit.
+Context reads the configured sources without modifying them.
 
 ### Goal location context
 
@@ -171,8 +152,24 @@ Submit selects the history policy for an ordinary scoped conversation in the run
 "history": {"mode":"windowed","recent":16,"notes":64}
 ```
 
-An interaction is one recorded exchange, including its user input and terminal answer. The recent window takes the last 16 ordinals after consolidation. The note window takes the preceding 128 in the same scope. A zero limit disables one window. The existing projection rules still govern pending and failed interactions. An old interaction without a note has an ID and outcome in the index. Full originals remain available from State.
+The default history includes the most recent 16 interactions and an index for
+the preceding 64 in this scope. Each interaction occupies one ordinal. A zero
+limit disables that window. Older records without notes still have an ID and
+outcome. Earlier material remains available through the selected State reader.
 
-Context pins the head once, reads the compact index from State, and pages the recent interval with State's explicit `history_read` projection `conversation_v1`. State filters tool/continuation bodies and intermediate assistant messages before transfer, omits execution settings, and substitutes count-only developer/reasoning markers. Context still owns terminal-answer interpretation and validation; State does not construct provider replay. The reported raw coverage describes precisely that interval. Both windows are measured as serialized Context item bytes. Run repeats the measurements for each provider invocation. These bytes already belong to the initial context. Tool-result window counts and median sizes describe tool output accumulated during the current Run.
+For each recent interaction with prompts, Context includes a short historical
+label with the interaction ID, ordinal, time and outcome. When available, Run
+also supplies the Turn count, completed call count, working directory, distinct
+paths with applied Files receipts and failure or uncertainty details. A steering
+prompt can carry a separate label showing how many calls had completed when Run
+incorporated it. Older records can lack these fields.
 
-Set `"history":{"mode":"full"}` to select all history rather than a bounded ordinal window. The independent replay choice governs transfer: conversational builds request the reduced view over that range, including only the last Run response text with unchanged validation metadata; `openai_responses_v1` execution replay requests originals. Context requires an exact transfer-projection match in both directions, even for empty pages, rather than silently accepting full rows for a compact request. Consolidate asks Context for the previous understanding and the original post-boundary conversation, with the history window omitted. Context reads State and validates the covered boundary through `interaction_inspect` for every build: only identity, scope, ordinal and settled status are needed, so already-covered bodies do not consume the source budget. The 16/128 history-window selection belongs to ordinary windowed submissions. Projections do not change retained data, pagination or pending/failed visibility.
+The CLI's `Interaction facts` line measures those labels within `Recent interactions`.
+The subtotal includes the labels once. They leave the request with their interaction.
+Older notes, instructions and explicit execution replay keep their existing formats.
+
+Context pins the head once, reads the compact index from State, and pages the recent interval with State's explicit `history_read` projection `conversation_v1`. State filters tool/continuation bodies and intermediate assistant messages before transfer, omits execution settings, and substitutes count-only developer/reasoning markers. Context still owns terminal-answer interpretation and validation; State does not construct provider replay. The reported raw coverage describes precisely that interval. Context reports the serialized provider-item bytes for both history windows. These bytes already belong to the initial context. Tool-result window counts and median sizes describe tool output accumulated during the current Run.
+
+Set `"history":{"mode":"full"}` for all history within the configured bounds.
+Conversation replay requests the reduced projection. Explicit execution replay
+requests originals. Context checks the returned projection even on empty pages.

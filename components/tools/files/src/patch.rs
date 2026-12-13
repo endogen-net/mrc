@@ -144,6 +144,7 @@ pub fn apply(fs: &Filesystem<'_>, input: PatchInput) -> Result<MutationResult> {
     let changes=parse(&input.input)?;
     let mut expected:HashMap<_,_>=input.expected.into_iter().map(|e|(e.path.0,e.sha256)).collect();
     let mut reserved=HashSet::new();
+    let mut moves=Vec::new();
     let mut actions=Vec::new();
     let mut unchanged=Vec::new();
     let mut bytes=0;
@@ -175,6 +176,7 @@ pub fn apply(fs: &Filesystem<'_>, input: PatchInput) -> Result<MutationResult> {
                     let dest=fs.mutation_path(&destination)?;
                     if !reserved.insert(dest.clone()) {let mut e=invalid("Move destination is used more than once in this patch");e.facts.insert("path".into(),destination.0.into());return Err(e);}
                     fs.absent(&dest)?;
+                    moves.push(FileMove{from:path_text(&p)?,to:path_text(&dest)?});
                     actions.push(Action{path:dest,before:None,next:Some(next)});
                     actions.push(Action{path:p,before:Some(before),next:None});
                 } else if before.text==next {unchanged.push(path_text(&p)?);}
@@ -184,8 +186,11 @@ pub fn apply(fs: &Filesystem<'_>, input: PatchInput) -> Result<MutationResult> {
         if bytes>MAX_COMBINED {return Err(Error::new(Code::Limit));}
     }
     if !expected.is_empty() {return Err(invalid("Expected hashes include paths not used by this patch"));}
-    match fs.commit(actions) {
-        Ok(mut receipt)=>{receipt.unchanged=unchanged;Ok(receipt)},
-        Err(mut e)=>{e.effects.unchanged=unchanged;Err(e)},
-    }
+    let mut result=fs.commit(actions);
+    let receipt=match &mut result {Ok(r)=>r,Err(e)=>&mut e.effects};
+    receipt.unchanged=unchanged;
+    receipt.moves=moves.into_iter().filter(|m| {
+        [&m.from,&m.to].iter().all(|p|receipt.applied.iter().any(|e|&e.path==*p))
+    }).collect();
+    result
 }

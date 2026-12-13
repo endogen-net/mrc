@@ -89,9 +89,9 @@ impl Operation {
   let config=crate::schemas::generated::<Config>();
   vec![
    ("describe_tools",crate::schemas::generated::<Empty>(),crate::schemas::generated::<Empty>(),"Describe tools without storage effects."),
-   ("goal_create",crate::schemas::generated::<CreateInput>(),config.clone(),"Create a Goal from a complete definition through Goal's public interface. Does not select or attach it, create directories, or resolve runtime/tool profiles. Do not automatically retry an uncertain mutation."),
+   ("goal_create",crate::schemas::generated::<CreateInput>(),config.clone(),"Create a Goal from a complete definition. Use locations for discovery. To set the default tool directory, use goal_path_add with definition.working_directory=true. Creation does not select or attach the Goal, create directories or resolve profiles. Do not automatically retry an uncertain mutation."),
    ("goal_update",crate::schemas::generated::<DefinitionUpdateInput>(),config.clone(),"Replace a Goal definition using its expected revision. Read with goal_get first; omitted optional settings are cleared. Preserves Goal identity, resources, active state and path index. Does not modify an ongoing interaction or resolve profiles. Do not automatically retry an uncertain mutation."),
-   ("goal_list",crate::schemas::generated::<ListInput>(),config.clone(),"List a bounded page of Goals, active by default; status selects inactive or all, with optional location filtering. Continue with the returned next_after_id. Location host must use the stored host identity; do not substitute local for a known host label. Prefer goal_get with a known ID instead of rediscovering by location. Does not select a Goal."),
+   ("goal_list",crate::schemas::generated::<ListInput>(),config.clone(),"List Goal identities, revisions, scopes, session and runtime selections. Use goal_get for complete definitions. One bounded page, active by default; status selects inactive or all, with optional location filtering. Continue with the returned next_after_id. Location host must use the stored host identity; do not substitute local for a known host label. Prefer goal_get with a known ID instead of rediscovering by location. Does not select a Goal."),
    ("goal_command_set",crate::schemas::generated::<CommandSetInput>(),config.clone(),"Create or replace one named Goal shell command. Read goal_get for the revision. Supply the complete command entry with name, purpose, literal command and optional key. Omit key to clear its binding. Other commands keep their bindings and order. Saving does not execute it."),
    ("goal_command_remove",crate::schemas::generated::<CommandRemoveInput>(),config.clone(),"Remove one named Goal shell command and its key binding. Use the exact name and current revision from goal_get."),
    ("goal_commands_set",crate::schemas::generated::<CommandsInput>(),config.clone(),"Save the complete list of named Goal shell commands. Use goal_get first, retain other commands, and pass the current revision. Set key to a chord such as ctrl+1. Saving never executes a command."),
@@ -157,8 +157,26 @@ pub fn request_schema()->Value{json!({"oneOf":Operation::schema_definitions().in
  let mut s=crate::schemas::request();s["properties"]["operation"]=json!({"const":op});s["properties"]["input"]=input;s["properties"]["config"]=config;s
 }).collect::<Vec<_>>()})}
 pub use crate::tools::storage::RejectedResult;
+#[derive(serde::Serialize,JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Navigation {
+ pub id:String, pub name:String, pub active:bool, pub revision:i64,
+ pub scope_id:String, pub runtime_ref:String,
+ #[serde(skip_serializing_if="Option::is_none")] pub session_id:Option<String>,
+}
+#[derive(serde::Serialize,JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CommandReceipt {
+ pub goal_id:String, pub revision:i64, pub command_count:usize,
+ #[serde(skip_serializing_if="Option::is_none")] pub saved:Option<String>,
+ #[serde(skip_serializing_if="Option::is_none")] pub removed:Option<String>,
+}
 pub fn response_schema()->Value{
  let mut schema=super::goal::response_schema();
+ schema["x-mrc-operation-results"]["goal_list"]=crate::schemas::generated::<super::state::Page<Navigation>>();
+ for name in ["goal_command_set","goal_command_remove","goal_commands_set"] {
+  schema["x-mrc-operation-results"][name]=crate::schemas::generated::<CommandReceipt>();
+ }
  schema["x-mrc-operation-rejection"]=crate::schemas::generated::<RejectedResult>();
  schema["x-mrc-operation-results"].as_object_mut().expect("Goal results").retain(|op,_|op.starts_with("goal_path_")||op=="goal_list"||op=="goal_get"||op=="goal_resources_set"||op=="goal_command_set"||op=="goal_command_remove"||op=="goal_commands_set"||op=="goal_active_set"||op=="goal_create"||op=="goal_update");
  schema

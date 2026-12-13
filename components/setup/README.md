@@ -22,7 +22,7 @@ for custom work. It describes a fresh local default, independent of any saved pr
 
 With `--create`, Setup checks the executable contracts and composed tool catalogue,
 publishes editable `default-custom`, `ordinary-tools`, `operator-terminal` and `gate.json`,
-and requests new stores from Goal, State and Understanding. State allocates the scope.
+and requests new stores from Goal and State. State allocates the scope.
 Goal creates and selects `/main` with the requested working directory. Context, recording
 and the State reader share one database. Automatic Artifact capture and the Artifact
 retrieval tool are both enabled. The ordinary entry must select its local Error socket
@@ -104,6 +104,11 @@ for configuration, outcomes and SSH routing.
 
 ## Observable model terminals
 
+The ordinary preset selects Exec, Files, Git, Code, Artifact, Goal, Inform,
+tmux, Scratch and Compare. The saved `ordinary-tools` profile adds State
+history. The operator terminal has its own profile. Host, Broker and Setup
+management belong to Wizard by default. Existing custom selections remain explicit.
+
 The built-in `default-tools` selection includes `mrc-tool-tmux`. The external
 tmux program is optional until the model uses that tool. For a saved custom
 selection, add the installed executable to `tool_binaries` and give that exact
@@ -121,10 +126,8 @@ Goal-aware Submit binds Goal Scratch to the selected Goal and routes it through
 the owning Gate target. Without a selected Goal, Run Scratch remains available
 but Goal Scratch is omitted rather than assigned an invented Goal.
 
-The built-in execution settings explicitly keep up to 32 live provider
-continuations with a 262144-byte soft target, using Run's shared defaults.
-These are separate from the conversational history and tool-result windows.
-Ordinary CLI, Wizard and Witch all use the same Run mechanism. See
+Ordinary CLI, Wizard and Witch use the [four Run windows](../run/README.md#model-input-during-a-run).
+Saved runtime profiles can configure these separately under `execution`. See
 [private mode defaults](../wizard/README.md#scratch-and-live-provider-continuations).
 
 ## Provider address

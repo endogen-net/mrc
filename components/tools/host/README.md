@@ -23,7 +23,7 @@ The two entries share their private framing, delivery and contract adaptation.
   restart administration: archives and abandons an interrupted owner, then permits
   waiting units to dispatch. Never replays the abandoned unit or certifies external
   work stopped. Requires deliberate authorization; do not retry an uncertain reply.
-  This is separate from mechanical `flow_recover` and from activity controls.
+  Activity controls operate on live work.
 - `activity_list`: `input: {goal_id?, after_id?, limit?}`. One bounded Host page,
   default/max 16; returns `activities` and `next_after` without scanning all pages.
   Activities include their optional goal association and process settlement facts.

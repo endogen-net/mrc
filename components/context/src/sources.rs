@@ -40,33 +40,15 @@ impl<'a> Sources<'a> {
         if doc.document_id!=reference.document || doc.revision as u64!=reference.revision {return Err(invalid());}
         Ok(PolicyDocument { reference:PinnedPolicy {document:reference.document.clone(),revision:reference.revision},content:doc.content })
     }
-    pub fn current(&mut self, source: &Source, scope: &ScopeId) -> Result<Option<Consolidation>, Outcome> {
-        // Understanding has aligned its public request/response to mrc-component.
-        // No retry with its obsolete envelope is permitted.
-        let result = self.query(source, "mrc-understanding", "current",
-            json!({"scope_id":scope.0,"understanding_type":"consolidation"}))?;
-        let product:mrc_wire_knowledge::understanding::CurrentResult=serde_json::from_value(result).map_err(|_|invalid())?;
-        let Some(record)=product.understanding else {return Ok(None)};
-        let consolidation=Consolidation {id:record.id.0,scope:record.scope_id.0,revision:record.revision as u64,content:record.content.0,through:record.coverage.through_ordinal.0 as u64,boundary:record.coverage.through_interaction_id.map(|id|id.0)};
-        if consolidation.scope!=scope.0 {return Err(Outcome::failed("coverage_invalid","Consolidation scope does not match the selected history"));}
-        Ok(Some(consolidation))
-    }
-    pub fn check_boundary(&mut self,source:&Source,scope:&ScopeId,id:&str,ordinal:u64)->Result<bool,Outcome>{
-        use mrc_wire_session::state::{InteractionInspectResult,Lifecycle};
-        let value=self.query(source,"mrc-state","interaction_inspect",json!({"scope_id":scope.0,"interaction_id":id}))?;
-        let row:InteractionInspectResult=serde_json::from_value(value).map_err(|_|invalid())?;
-        let item=row.interaction;
-        Ok(item.id==id && item.scope_id.as_ref()==Some(&scope.0) && item.ordinal==Some(ordinal as i64) && matches!(item.lifecycle,Lifecycle::Settled))
-    }
-    pub fn window(&mut self,source:&Source,scope:&ScopeId,after:u64,
+    pub fn window(&mut self,source:&Source,scope:&ScopeId,
         window:&mrc_wire_context::context::WindowRequest
     )->Result<mrc_wire_session::state::HistoryWindowResult,Outcome>{
         let value=self.query(source,"mrc-state","history_window",json!({
-            "scope_id":scope.0,"after_ordinal":after,"recent":window.recent,"notes":window.notes}))?;
+            "scope_id":scope.0,"after_ordinal":0,"recent":window.recent,"notes":window.notes}))?;
         let page:mrc_wire_session::state::HistoryWindowResult=serde_json::from_value(value).map_err(|_|invalid())?;
-        let first=after.max(page.recent_after.saturating_sub(window.notes));
-        if page.scope_id!=scope.0 || page.through_ordinal<after
-            || page.recent_after!=after.max(page.through_ordinal.saturating_sub(window.recent))
+        let first=page.recent_after.saturating_sub(window.notes);
+        if page.scope_id!=scope.0
+            || page.recent_after!=page.through_ordinal.saturating_sub(window.recent)
             || page.notes.len() as u64!=page.recent_after-first
             || page.notes.iter().enumerate().any(|(i,n)| n.ordinal!=first+i as u64+1 || n.id.is_empty()){
             return Err(invalid());
@@ -102,19 +84,19 @@ fn record(value: mrc_wire_session::state::Interaction) -> Result<HistoryRecord, 
     let conversation=if settled && !legacy {
         value.conversation.as_array().ok_or_else(invalid)?.iter().map(evidence).collect::<Result<_,_>>()?
     } else {Vec::new()};
-    Ok(HistoryRecord {id:value.id,scope:value.scope_id.ok_or_else(invalid)?,
+    Ok(HistoryRecord {created_at:value.created_at,model_submitted:matches!(value.actor, state::Actor::Model {..}),history_note:value.history_note,id:value.id,scope:value.scope_id.ok_or_else(invalid)?,
         ordinal:value.ordinal.ok_or_else(invalid)? as u64,settled,outcome,conversation,input:value.input,response:value.response,legacy})
 }
 fn evidence(value: &Value) -> Result<Evidence, Outcome> {
     use mrc_wire_session::state::{Content,Role};
     let item:Content=serde_json::from_value(value.clone()).map_err(|_|invalid())?;
     Ok(match item {
-        Content::Message {role,content} => Evidence::Message {role:match role {
+        Content::Message {role,content,steering_after_calls} => Evidence::Message {steering_after_calls,role:match role {
             Role::User=>"user",Role::Assistant=>"assistant",Role::Developer=>"developer",
         }.to_owned(),content},
         Content::Reasoning {..}=>Evidence::Reasoning,
         Content::ToolCall {..}=>Evidence::ToolCall,
-        Content::ToolResult {call_id,result}=>Evidence::ToolResult {id:call_id,result},
+        Content::ToolResult {call_id,result,..}=>Evidence::ToolResult {id:call_id,result},
         Content::Continuation {provider,data}=>Evidence::Continuation {provider,data},
     })
 }

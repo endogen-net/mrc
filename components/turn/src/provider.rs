@@ -24,33 +24,12 @@ pub struct OpenAi {
     reporting:mrc_reporting::Context,
     credential_source: Option<(mrc_wire_provider::auth::CredentialSource, protocol::TraceId, Vec<protocol::output::Target>)>,
 }
-/// Account for the final provider representation, including string escaping.
-/// Syntax belongs to framing; content values belong to their explicit origin.
-fn request_body_parts(request: &Value, context: &[Entry], initial_entries: usize, tools: &[ToolDefinition]) -> mrc_wire_provider::turn::RequestBodyParts {
-    let bytes = |value: &Value| serde_json::to_vec(value).expect("provider JSON serializes").len();
-    let initial_items: usize = context[..initial_entries].iter().map(|entry| match entry {
-        Entry::Continuation { continuation } => continuation.output().len(),
-        _ => 1,
-    }).sum();
-    let input = request["input"].as_array().expect("prepared input array");
-    let fields = request.as_object().expect("prepared request object");
-    let mut initial_bytes = bytes(&request["instructions"]);
-    let mut run_bytes = request.get("tools").map_or(0, bytes);
-    for (index, item) in input.iter().enumerate() {
-        if index < initial_items { initial_bytes += bytes(item); }
-        else { run_bytes += bytes(item); }
-    }
-    let mut settings_framing_bytes = 2 + fields.len().saturating_sub(1)
-        + 2 + input.len().saturating_sub(1); // object and input-array brackets/commas
-    for (key, value) in fields {
-        settings_framing_bytes += serde_json::to_vec(key).expect("JSON key").len() + 1;
-        if !matches!(key.as_str(), "instructions" | "tools" | "input") {
-            settings_framing_bytes += bytes(value);
-        }
-    }
-    mrc_wire_provider::turn::RequestBodyParts { initial_bytes, run_bytes, settings_framing_bytes,
-        prepared_run_bytes: Some(serde_json::to_vec(&context[initial_entries..]).expect("prepared context").len()
-            + serde_json::to_vec(tools).expect("prepared tools").len()) }
+/// Partition the JSON bytes sent by Turn into top-level values and object syntax.
+fn request_body_parts(request: &Value, request_bytes: usize) -> mrc_wire_provider::turn::RequestBodyParts {
+    let fields: std::collections::BTreeMap<_,_> = request.as_object().expect("prepared request").iter()
+        .map(|(key,value)|(key.clone(),serde_json::to_vec(value).expect("prepared value").len())).collect();
+    let object_syntax_bytes=request_bytes-fields.values().sum::<usize>();
+    mrc_wire_provider::turn::RequestBodyParts::Fields{fields,object_syntax_bytes}
 }
 
 impl OpenAi {
@@ -92,7 +71,7 @@ impl OpenAi {
                 Entry::Message { message: m } => input.push(serde_json::to_value(m).unwrap()),
                 Entry::Continuation { continuation: r } => input.extend(r.output().to_vec()),
                 Entry::ToolResult { id, output } => input.push(
-                    json!({"type":"function_call_output","call_id":id,"output":output.to_string()}),
+                    mrc_wire_provider::turn::provider_result(id, output),
                 ),
             }
         }
@@ -128,7 +107,7 @@ impl OpenAi {
             v["max_output_tokens"] = json!(tokens);
         }
         if !tools.is_empty() {
-            v["tools"] = json!([{"type":"namespace","name":"mrc","description":"Caller-supplied function tools.","tools":tools.iter().map(|d|json!({"type":"function","name":d.name,"description":d.description,"parameters":d.parameters,"strict":false})).collect::<Vec<_>>()}]);
+            v["tools"] = mrc_wire_provider::turn::provider_tools(tools);
         }
         v
     }
@@ -269,10 +248,9 @@ impl OpenAi {
         let summaries = !matches!(request.settings.reasoning_summary, ReasoningSummary::None);
         let prepared = request;
         let request = self.request(&prepared.context, &prepared.settings, &prepared.tools);
-        let body_parts = prepared.origin.map(|origin|
-            request_body_parts(&request, &prepared.context, origin.initial_entries, &prepared.tools));
         let invocation = prepared.origin.map(|origin| origin.invocation);
         let body = serde_json::to_vec(&request).expect("prepared provider request serializes");
+        let body_parts=Some(request_body_parts(&request,body.len()));
         let size = |key: &str| request.get(key).map(|v| serde_json::to_vec(v).expect("JSON serializes").len());
         let stats = json!({"unit":"serialized_utf8_bytes","request_bytes":body.len(),
             "input_bytes":size("input"),"tools_bytes":size("tools"),"instructions_bytes":size("instructions"),
@@ -811,16 +789,9 @@ mod tests {
         r.context.push(Entry::ToolResult { id:"c1".into(), output:json!({"text":"é\n\"quoted\""}) });
         let body = provider.request(&r.context, &r.settings, &r.tools);
         let size = serde_json::to_vec(&body).unwrap().len();
-        for boundary in 0..=r.context.len() {
-            let parts = request_body_parts(&body, &r.context, boundary, &r.tools);
-            assert_eq!(parts.initial_bytes + parts.run_bytes + parts.settings_framing_bytes, size);
-            let prepared=serde_json::to_vec(&r.context[boundary..]).unwrap().len()
-                + serde_json::to_vec(&r.tools).unwrap().len();
-            assert_eq!(parts.prepared_run_bytes,Some(prepared));
-            assert_eq!(parts.initial_bytes as i128 + prepared as i128
-                + (parts.run_bytes as i128 - prepared as i128)
-                + parts.settings_framing_bytes as i128, size as i128);
-        }
+        let mrc_wire_provider::turn::RequestBodyParts::Fields{fields,object_syntax_bytes}=request_body_parts(&body,size) else {panic!("native fields")};
+        assert_eq!(fields.values().sum::<usize>()+object_syntax_bytes,size);
+        assert_eq!(fields["input"],serde_json::to_vec(&body["input"]).unwrap().len());
     }
     #[test]
     fn multiple_tool_calls_default_on_and_can_be_disabled() {
@@ -1447,9 +1418,8 @@ mod tests {
         assert_eq!(dispatch.attempt,1);
         assert_eq!(dispatch.invocation,Some(12));
         let parts=dispatch.body_parts.as_ref().unwrap();
-        assert_eq!(parts.initial_bytes+parts.run_bytes+parts.settings_framing_bytes,dispatch.request_bytes);
-        assert_eq!(parts.prepared_run_bytes,Some(4)); // two empty prepared arrays; neither is sent
-        assert_eq!(parts.run_bytes,0);
+        let mrc_wire_provider::turn::RequestBodyParts::Fields{fields,object_syntax_bytes}=parts else {panic!("native fields")};
+        assert_eq!(fields.values().sum::<usize>()+*object_syntax_bytes,dispatch.request_bytes);
         assert!(!serde_json::to_string(dispatch).unwrap().contains("private prompt"));
         assert!(!serde_json::to_string(dispatch).unwrap().contains("fixture-secret"));
         let stats=stats.0.unwrap();

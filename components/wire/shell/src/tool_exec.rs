@@ -99,7 +99,7 @@ pub fn request_schema(operation: &str) -> Value {
     schema
 }
 
-pub const DESCRIPTION: &str = "Run an unrestricted /bin/sh command with host privileges in an absolute cwd selected by input.cwd or config.default_cwd. Explicit input overrides the configured default; invalid input never falls back. Wait for exit and captured output; no retained sessions or background jobs. A nonzero command exit is returned, not hidden. Outputs are bounded excerpts: valid UTF-8 is text; other bytes are base64, explicitly labelled by encoding. Excerpts are never full retention claims. Optional request capture_directory records exact stdout.bin/stderr.bin in that existing directory; omission writes no output files.";
+pub const DESCRIPTION: &str = "Run one /bin/sh command as the executor user. Prefer dedicated file or Git patch tools for edits they support so changes have receipts. Supply absolute cwd and max_output_bytes per stream. Returns exit status and separate bounded stdout/stderr excerpts (UTF-8 or base64). timeout_seconds defaults to 0 for no timeout. No persistent shell or background jobs.";
 
 // Output schemas describe deliberately owned wire results, not internal process state.
 pub fn response_schema(operation: &str) -> Value {
@@ -108,7 +108,8 @@ pub fn response_schema(operation: &str) -> Value {
     let normal = if operation == "exec" { crate::schemas::generated::<ResultData>() } else { json!({"type":"object","additionalProperties":false,
         "required":["tools"],"properties":{"tools":{"type":"array","minItems":1,"maxItems":1,"items":{
             "type":"object","additionalProperties":false,"required":["version","name","description","parameters"],
-            "properties":{"version":{"const":1},"name":{"const":"exec"},"description":{"const":DESCRIPTION},"parameters":{"const":arguments_schema()},"capture_directory":{"const":true}}}}}}) };
+            "properties":{"version":{"const":1},"name":{"const":"exec"},"description":{"const":DESCRIPTION},"parameters":{"const":arguments_schema()},
+                "working_directory_config":{"const":"default_cwd"},"capture_directory":{"const":true}}}}}}) };
     let summary = json!({"type":"object","additionalProperties":false,"required":["recording_selected","recording_complete"],
         "properties":{"bytes_observed":{"type":"integer","minimum":0},"eof":{"type":"boolean"},
             "recording_selected":{"type":"boolean"},"recording_complete":{"type":"boolean"}}});

@@ -27,8 +27,8 @@ aliases and connection policy. No tunnel or service is required for invocation.
 Broker diagnostic exports and Gate callbacks are separate public mechanisms.
 
 Users include Run's Execute/Turn/Auth/State/Artifact adapters, Context source
-calls, Submit preparation and exec handoff, Consolidate, Setup endpoint discovery
-and tests, CLI component queries, Host process launch, Gate target launch and Flow.
+calls, Submit preparation and exec handoff, Setup endpoint discovery
+and tests, CLI component queries, Host process launch, Gate target launch.
 Artifact retention options carry the same optional SSH connection independently
 of Execute. Outbound capabilities are explicit, not ambient component dependencies.
 

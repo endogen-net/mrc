@@ -109,7 +109,7 @@ impl Context<'_> {
     let profile=mrc_cli::state_commands::profile_configured(directory,&self.current.goal,&self.options.entry().auth().map_err(|e|fail().native(e))?,&self.options.setup_config()).await?;
     if !profile.runtime.queue{return Err(Failure::new("queue_unconfigured",false));}
     if self.ui.detaching(){return Err(Failure::new("conflict",false));}
-    let (id,mut invocation)=compose_submission(self.options,self.goals,self.current,Some(prompt.clone()),self.ui.effort())?;
+    let (id,mut invocation)=compose_submission(self.options,self.goals,self.current,prompt.clone(),self.ui.effort())?;
     invocation.payload["input"]["submission"]["path"]=serde_json::json!("queue");
     let submission=mrc_wire_host::queue::QueuedSubmission{text:prompt,origin_id:None,invocation,queue_id:queue_id.clone(),mailbox:true};
     match client::control(self.options.host()?,id,Command::QueueAppend{submission}).await
@@ -156,8 +156,7 @@ impl Context<'_> {
     let registry=self.registry()?;
     serde_json::to_value(wire::HandoffRequested{handoff_requested:self.handoff(Some(goal),&name,true,&registry).await?})
    },
-   C::Consolidate{..}|C::SubmitPrompt{..}=>{
-    let prompt=match command {C::Consolidate{goal_id}=>{self.expected(&goal_id)?;None},C::SubmitPrompt{text}=>Some(text),_=>unreachable!()};
+   C::SubmitPrompt{text:prompt}=>{
     if self.ui.detaching() || self.picker.active() || *self.registrations_pending{return Err(Failure::new("conflict",false));}
     use mrc_cli::connection::Service;
     if self.connections.lost(Service::Host)||self.connections.lost(Service::Broker){return Err(Failure::new("control_transport_failed",false));}

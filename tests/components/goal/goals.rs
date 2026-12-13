@@ -100,7 +100,7 @@ fn definitions_revision_location_and_page_have_one_owner(){
 }
 #[test]
 fn import_preserves_identity_and_revisions_and_conflicts_rollback_the_whole_page(){
- let (_d,db)=store();let mut a=definition("old");a["resources"]=json!({"queue_id":null,"session_id":null,"flow_ids":[],"cron_ids":[]});a["id"]=json!("legacy-id");a["revision"]=json!(7);a["active"]=json!(true);
+ let (_d,db)=store();let mut a=definition("old");a["resources"]=json!({"queue_id":null,"session_id":null,"cron_ids":[]});a["id"]=json!("legacy-id");a["revision"]=json!(7);a["active"]=json!(true);
  assert_eq!(call(&db,"goal_import",json!({"goals":[a]}))["result"]["imported"],1);
  assert_eq!(call(&db,"goal_get",json!({"goal":{"id":"legacy-id"}}))["result"]["goal"],a);
  let mut b=definition("new");b["id"]=json!("new-id");b["revision"]=json!(2);
@@ -158,7 +158,7 @@ fn explicit_v10_upgrade_preserves_goal_instructions_and_associations(){
  d["instructions"]=json!("## Work\n\nKeep documents in docs/.\nDestination: host:/srv/λ");
  let created=call(&db,"goal_create",json!({"definition":d}))["result"]["goal"].clone();
  let id=created["id"].clone();
- call(&db,"goal_resources_set",json!({"goal":{"id":id},"expected_revision":0,"resources":{"queue_id":"q","session_id":"s","flow_ids":[],"cron_ids":[]}}));
+ call(&db,"goal_resources_set",json!({"goal":{"id":id},"expected_revision":0,"resources":{"queue_id":"q","session_id":"s","cron_ids":[]}}));
  call(&db,"goal_path_add",json!({"goal":{"id":id},"definition":{"path":"/tmp","description":"Work","working_directory":true}}));
  call(&db,"default_set",json!({"goal":{"id":id}}));
  let before=call(&db,"goal_get",json!({"goal":{"id":id}}))["result"].clone();
@@ -439,9 +439,9 @@ fn inactive_goals_preserve_data_filter_before_paging_and_reactivate() {
 fn resources_are_separate_revisioned_associations_without_resource_lookups() {
  let (_dir,db)=store();
  let created=call(&db,"goal_create",json!({"definition":definition("resources")}))["result"]["goal"].clone();
- let empty=json!({"queue_id":null,"session_id":null,"flow_ids":[],"cron_ids":[]});
+ let empty=json!({"queue_id":null,"session_id":null,"cron_ids":[]});
  assert_eq!(created["resources"],empty);
- let resources=json!({"queue_id":"opaque-queue","session_id":"not-a-live-session","flow_ids":[TRACE],"cron_ids":[TRACE]});
+ let resources=json!({"queue_id":"opaque-queue","session_id":"not-a-live-session","cron_ids":[TRACE]});
  let selector=json!({"id":created["id"]});
  let set=call(&db,"goal_resources_set",json!({"goal":selector,"expected_revision":0,"resources":resources}))["result"]["goal"].clone();
  assert_eq!(set["resources"],resources);assert_eq!(set["revision"],1);assert_eq!(set["id"],created["id"]);
@@ -471,12 +471,11 @@ fn resources_admission_and_storage_failures_do_not_advance_revision() {
  let (_dir,db)=store();
  let created=call(&db,"goal_create",json!({"definition":definition("rollback")}))["result"]["goal"].clone();
  let selector=json!({"id":created["id"]});
- let resources=json!({"queue_id":"q","session_id":"s","flow_ids":[],"cron_ids":[]});
+ let resources=json!({"queue_id":"q","session_id":"s","cron_ids":[]});
  for input in [
   json!({"goal":selector,"resources":resources}),
   json!({"goal":selector,"expected_revision":-1,"resources":resources}),
-  json!({"goal":selector,"expected_revision":0,"resources":{"flow_ids":["not-uuid"],"cron_ids":[]}}),
-  json!({"goal":selector,"expected_revision":0,"resources":{"queue_id":"","session_id":null,"flow_ids":[],"cron_ids":[]}})
+  json!({"goal":selector,"expected_revision":0,"resources":{"queue_id":"","session_id":null,"cron_ids":[]}})
  ] {assert_eq!(call(&db,"goal_resources_set",input)["code"],"invalid_request");}
  let sql=rusqlite::Connection::open(&db).unwrap();
  sql.execute_batch("CREATE TRIGGER refuse_resource BEFORE INSERT ON goal_resources BEGIN SELECT RAISE(ABORT,'blocked'); END;").unwrap();

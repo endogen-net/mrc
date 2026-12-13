@@ -77,8 +77,7 @@ def cron(bins, archive, env, root):
         start([sys.executable, __file__, "--host-fixture", str(host_path)], host_path)
         endpoint = dict(command="/bin/false", args=[])
         runtime = dict(host_socket_path=str(host_path), broker_socket_path=str(root/"unused-broker"),
-                       submit_endpoint=endpoint, submission=dict(setup_endpoint=endpoint, auth_endpoint=endpoint,
-                       consolidate_endpoint=endpoint), runtime_directory=str(root),
+                       submit_endpoint=endpoint, submission=dict(setup_endpoint=endpoint, auth_endpoint=endpoint), runtime_directory=str(root),
                        actor_id="fixture-model", timeout_seconds=2)
         config = root/"cron.json"
         config.write_text(json.dumps(dict(socket_path=str(cron_path), database_path=str(root/"cron.sqlite"), runtime=runtime)))

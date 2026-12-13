@@ -22,7 +22,7 @@ r=json.loads(sys.stdin.readline());g=json.loads(pathlib.Path(__file__).with_name
 result=dict(goal=g) if r['operation']=='goal_get' else dict(goal_id=g['id'],entries=[])
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r.get('request_id'),result=result)))
 "#).unwrap();
- r["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{},"goal":{"id":"goal-id"}});
+ r["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{"database_path":"/tmp/fixture-goals.sqlite"},"goal":{"id":"goal-id"}});
  let mut goal=json!({"id":"goal-id","revision":0,"name":"/project","instructions":"work","scope_id":"scope","runtime_ref":"default","locations":[],"account":"synthetic-account"});
  r["input"]["inline_tool_profiles"]=json!([inline_profile("caller","/executor/caller")]);
  for path in ["/executor/first","/executor/second"] {
@@ -117,8 +117,8 @@ fn malformed_inline_profiles_are_rejected_without_preparation(){
 }
 
 #[test]
-fn scoped_preparation_and_consolidation_do_not_require_a_goal() {
- for operation in ["run", "consolidate"] {
+fn scoped_preparation_does_not_require_a_goal() {
+ { let operation="run";
   let d=tempfile::tempdir().unwrap();let mut request=request(d.path());
   let context=d.path().join("context.py");
   std::fs::write(&context,r#"import json,sys
@@ -127,7 +127,7 @@ assert i['scope_id']=='history-scope'
 assert i['additional_instructions']=='Caller-owned instructions'
 assert i['paths']==[dict(path='/tmp',working_directory=True)]
 assert not any(k.startswith('goal') for k in i)
-result=dict(instructions=i['additional_instructions'],history=[dict(type='message',message=dict(role='user',content=i['prompt']))],sources=dict(scope_id='history-scope',policies=[],consolidation=None,history=dict(after_ordinal=0,through_ordinal=0,complete=True,interactions=[])),budget=dict(unit='serialized_utf8_bytes',limit=10000,used=1,source_bytes=0),replay=dict(format='openai_responses_v1',projection='conversation_v1',excluded_developer_messages=0,excluded_readable_reasoning=0,excluded_interactions=[]))
+result=dict(instructions=i['additional_instructions'],input=[dict(type='message',message=dict(role='user',content=i['prompt']))],sources=dict(scope_id='history-scope',policies=[],history=dict(after_ordinal=0,through_ordinal=0,complete=True,interactions=[])),budget=dict(unit='serialized_utf8_bytes',limit=10000,used=1,source_bytes=0),replay=dict(format='openai_responses_v1',projection='conversation_v1',excluded_developer_messages=0,excluded_readable_reasoning=0,excluded_interactions=[]))
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r.get('request_id'),result=result)))
 "#).unwrap();
   request["input"]["selection"]=json!({"type":"scoped","scope_id":"history-scope","instructions":"Caller-owned instructions","paths":[{"path":"/tmp","working_directory":true}]});
@@ -135,23 +135,12 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
   std::fs::write(d.path().join("run.py"),"import json,sys\nprint(json.dumps(json.loads(sys.stdin.readline())))\n").unwrap();
   request["input"]["runtime"]["definition"]["recording"]=json!({"state_endpoint":{"command":"/unused-state","args":[]},"database_path":"/unused","timeout_seconds":10});
   request["operation"]=json!(operation);
-  if operation=="consolidate" {
-   request["input"]["prompt"]=json!("");
-   request["config"]["consolidate_endpoint"]=endpoint(&d.path().join("run.py"));
-  }
   let output=spawn(&request).wait_with_output().unwrap();
   assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
   let result:Value=serde_json::from_slice(&output.stdout).unwrap();
-  if operation=="run" {
    assert_eq!(result["config"]["recording"]["scope"]["type"],"scoped");
    assert_eq!(result["config"]["recording"]["scope"]["scope_id"],"history-scope");
    assert_eq!(result["config"]["workdir"],"/tmp");
-  } else {
-   assert_eq!(result["input"]["scope_id"],"history-scope");
-   assert_eq!(result["input"]["instructions"],"Caller-owned instructions");
-   assert_eq!(result["input"]["paths"][0]["path"],"/tmp");
-   assert!(result["input"].get("goal").is_none());
-  }
  }
 }
 #[test]
@@ -187,7 +176,7 @@ sys.exit(7)
  runtime["run_endpoint"]=endpoint(&target);runtime["auth_endpoint"]=json!({"command":"/never-invoked-auth","args":["invoke"]});
  json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"request_id":"transfer-test","operation":"run",
   "input":{"selection":{"type":"standalone"},"runtime":{"type":"snapshot","definition":runtime},"prompt":"hello"},
-  "config":{"setup_endpoint":{"command":"/unused-setup","args":[]},"auth_endpoint":{"command":"/unused-auth","args":[]},"consolidate_endpoint":{"command":"/unused-consolidate","args":[]}}})
+  "config":{"setup_endpoint":{"command":"/unused-setup","args":[]},"auth_endpoint":{"command":"/unused-auth","args":[]}}})
 }
 fn spawn(request:&Value)->std::process::Child {
  let state=request["input"]["runtime"]["definition"]["launch_cwd"].as_str().or_else(||request["input"]["runtime"]["directory"].as_str()).map(std::path::PathBuf::from).expect("test state directory");
@@ -280,7 +269,7 @@ r=json.loads(sys.stdin.readline())
 g=json.loads(pathlib.Path(__file__).with_name('goal.json').read_text())
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r.get('request_id'),result=dict(goal=g) if r['operation']=='goal_get' else dict(goal_id=g['id'],entries=json.loads(pathlib.Path(__file__).with_name('paths.json').read_text())))))
 "#).unwrap();
-  request["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{},"goal":{"id":"goal-id"},"expected_revision":3});
+  request["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{"database_path":"/tmp/fixture-goals.sqlite"},"goal":{"id":"goal-id"},"expected_revision":3});
   std::fs::write(d.path().join("run.py"),r#"import json,sys,os
 r=json.loads(sys.stdin.readline())
 print(json.dumps(dict(config=r['config'],input=r['input'],cwd=os.getcwd())))
@@ -337,8 +326,8 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
 }
 
 #[test]
-fn goal_path_index_drives_workdir_and_is_forwarded_to_context_and_consolidation() {
- for operation in ["run","consolidate"] {
+fn goal_path_index_drives_workdir_and_is_forwarded_to_context() {
+ { let operation="run";
   let d=tempfile::tempdir().unwrap();let mut request=request(d.path());
   let goal=json!({"id":"goal-id","revision":3,"name":"project","instructions":"work","scope_id":"scope","runtime_ref":"default","locations":[],"account":"synthetic-account","model":"test-model","reasoning_effort":"low"});
   let paths=json!([{"id":"local","path":"/example/project","working_directory":true,"description":"Development"},{"id":"remote","path":"web:/var/www/mrc","working_directory":false}]);
@@ -356,7 +345,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
 r=json.loads(sys.stdin.readline()); p=pathlib.Path(__file__).parent
 assert r['input']['paths']==[{k:v for k,v in item.items() if k!='id'} for item in json.loads((p/'paths.json').read_text())]
 assert '/example/project' not in r['input']['instructions']
-result=dict(instructions=r['input']['instructions'],history=[dict(type='message',message=dict(role='user',content=r['input']['prompt']))],sources=dict(scope_id='scope',policies=[],consolidation=None,history=dict(after_ordinal=0,through_ordinal=0,complete=True,interactions=[])),budget=dict(unit='serialized_utf8_bytes',limit=10000,used=1,source_bytes=0),replay=dict(format='openai_responses_v1',projection='conversation_v1',excluded_developer_messages=0,excluded_readable_reasoning=0,excluded_interactions=[]))
+result=dict(instructions=r['input']['instructions'],input=[dict(type='message',message=dict(role='user',content=r['input']['prompt']))],sources=dict(scope_id='scope',policies=[],history=dict(after_ordinal=0,through_ordinal=0,complete=True,interactions=[])),budget=dict(unit='serialized_utf8_bytes',limit=10000,used=1,source_bytes=0),replay=dict(format='openai_responses_v1',projection='conversation_v1',excluded_developer_messages=0,excluded_readable_reasoning=0,excluded_interactions=[]))
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r.get('request_id'),result=result)))
 "#).unwrap();
   let runtime=&mut request["input"]["runtime"]["definition"];
@@ -365,21 +354,14 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
 r=json.loads(sys.stdin.readline()); assert r['config']['return_context'] is False
 print(json.dumps(r))
 "#).unwrap();
-  request["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{},"goal":{"id":"goal-id"}});
+  request["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{"database_path":"/tmp/fixture-goals.sqlite"},"goal":{"id":"goal-id"}});
   request["operation"]=json!(operation);
-  if operation=="consolidate" {
-   request["input"]["prompt"]=json!("");
-   let sink=d.path().join("consolidate.py");
-   std::fs::write(&sink,"import json,sys\nprint(json.dumps(json.loads(sys.stdin.readline())))\n").unwrap();
-   request["config"]["consolidate_endpoint"]=endpoint(&sink);
-  }
   let output=spawn(&request).wait_with_output().unwrap();
   assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
   let result:Value=serde_json::from_slice(&output.stdout).unwrap();
-  let workdir=if operation=="consolidate" {&result["config"]["execution"]["workdir"]} else {&result["config"]["workdir"]};
+  let workdir=&result["config"]["workdir"];
   assert_eq!(workdir,"/example/project");
-  if operation=="consolidate" { let mut expected=paths.clone();for p in expected.as_array_mut().unwrap(){p.as_object_mut().unwrap().remove("id");}assert_eq!(result["input"]["paths"],expected); }
-  else { assert_eq!(result["input"]["turn_number"],1); assert_eq!(result["input"]["items"][0]["message"]["content"],"hello"); }
+  { assert_eq!(result["input"]["turn_number"],1); assert_eq!(result["input"]["items"][0]["message"]["content"],"hello"); }
  }
 }
 
@@ -453,7 +435,7 @@ r=json.loads(sys.stdin.readline())
 pathlib.Path(__file__).with_name('goal.json').write_text('{}')
 print(json.dumps(r['config']))
 "#).unwrap();
- request["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{},"goal":{"id":"goal-id"}});
+ request["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{"database_path":"/tmp/fixture-goals.sqlite"},"goal":{"id":"goal-id"}});
  request["input"]["runtime"]["definition"]["tool_directory"]=json!(d.path());
  request["config"]["setup_endpoint"]=endpoint(&setup);
  for (profiles,expected) in [(json!([{"name":"programming"}]),json!(["/executor/programming"])),
@@ -478,7 +460,7 @@ fn inactive_goal_rejects_before_context_profile_resolution_or_run_transfer() {
 r=json.loads(sys.stdin.readline());assert r['operation']=='goal_get'
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(goal=dict(id='inactive',active=False,revision=2,name='/inactive',instructions='test',locations=[],scope_id='s',runtime_ref='test')))))
 "#).unwrap();
- input["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&leaf),"config":{},"goal":{"id":"inactive"}});
+ input["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&leaf),"config":{"database_path":"/tmp/fixture-goals.sqlite"},"goal":{"id":"inactive"}});
  input["input"]["runtime"]=json!({"type":"profile","directory":d.path(),"name":"test"});
  let output=spawn(&input).wait_with_output().unwrap();
  assert_eq!(output.status.code(),Some(1));assert!(output.stdout.is_empty());
@@ -587,7 +569,7 @@ if {failure}: sys.exit(1)
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(trace_id='{previous}',scope_id='scope',interaction_id='prior-interaction'))))
 "#,failure=if failure{"True"}else{"False"})).unwrap();
   input["operation"]=json!("recover");
-  input["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{},"goal":{"id":"goal-id"}});
+  input["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{"database_path":"/tmp/fixture-goals.sqlite"},"goal":{"id":"goal-id"}});
   input["input"]["submission"]=json!({"path":"queue","previous_trace_id":previous});
   // Keep an otherwise valid tools selection; unavailable executable proves no resolution is attempted.
   input["input"]["runtime"]["definition"]["tool_directory"]=json!(d.path());
@@ -694,7 +676,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
   let context=dir.path().join("context.py");
   std::fs::write(&context,r#"import json,sys
 r=json.loads(sys.stdin.readline());i=r['input'];assert r['config']['state']['endpoint']['ssh']['destination']=='fixture-host'
-result=dict(instructions=i['instructions'],history=[dict(type='message',message=dict(role='user',content=i['prompt']))],sources=dict(scope_id='scope',policies=[],consolidation=None,history=dict(after_ordinal=0,through_ordinal=0,complete=True,interactions=[])),budget=dict(unit='serialized_utf8_bytes',limit=10000,used=1,source_bytes=0),replay=dict(format='openai_responses_v1',projection='conversation_v1',excluded_developer_messages=0,excluded_readable_reasoning=0,excluded_interactions=[]))
+result=dict(instructions=i['instructions'],input=[dict(type='message',message=dict(role='user',content=i['prompt']))],sources=dict(scope_id='scope',policies=[],history=dict(after_ordinal=0,through_ordinal=0,complete=True,interactions=[])),budget=dict(unit='serialized_utf8_bytes',limit=10000,used=1,source_bytes=0),replay=dict(format='openai_responses_v1',projection='conversation_v1',excluded_developer_messages=0,excluded_readable_reasoning=0,excluded_interactions=[]))
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=result)))
 "#).unwrap();
   input["operation"]=json!(operation);
@@ -728,7 +710,7 @@ g=json.loads(pathlib.Path(__file__).with_name('failure-goal.json').read_text())
 result=dict(goal=g) if r['operation']=='goal_get' else dict(goal_id=g['id'],entries=[])
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=result)))
 "#).unwrap();
- input["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{},"goal":{"id":"goal-id"}});
+ input["input"]["selection"]=json!({"type":"goal","endpoint":endpoint(&source),"config":{"database_path":"/tmp/fixture-goals.sqlite"},"goal":{"id":"goal-id"}});
  input["input"]["prompt"]=json!("PRIVATE PROMPT MUST NOT BE REPORTED");
  input
 }
@@ -738,7 +720,7 @@ fn failure_goal()->Value {
 #[test]
 fn preparation_rejections_explain_the_failed_condition_without_request_dumps() {
  for (case,phase,field,reason) in [
-  ("account","account_selection","account","default authentication account"),
+  ("account","account_selection","account","destination Auth default"),
   ("database","recording_validation","runtime.recording.database_path","same State database"),
   ("endpoint","recording_validation","runtime.recording.state_endpoint","same State endpoint"),
  ] {
@@ -751,7 +733,8 @@ fn preparation_rejections_explain_the_failed_condition_without_request_dumps() {
 r=json.loads(sys.stdin.readline())
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(default_account=None))))
 "#).unwrap();
-    input["config"]["auth_endpoint"]=endpoint(&auth);
+    input["input"]["runtime"]["definition"]["auth_endpoint"]=endpoint(&auth);
+    input["input"]["runtime"]["definition"]["auth_directory"]=json!(dir.path());
    },
    _=>{
     let runtime=&mut input["input"]["runtime"]["definition"];
@@ -855,7 +838,7 @@ fn goal_model_and_effort_use_override_then_goal_then_runtime() {
 r=json.loads(sys.stdin.readline());assert r['operation'] in ('profile_auth_get','profile_get')
 runtime=json.loads(pathlib.Path(__file__).with_name('runtime.json').read_text())
 if r['operation']=='profile_auth_get':
- print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='personal',revision='a'*64,endpoint=runtime['auth_endpoint'],directory='/test/auth'))));sys.exit(0)
+ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='default',revision='a'*64,endpoint=runtime['auth_endpoint'],directory='/test/auth'))));sys.exit(0)
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=dict(name='default',revision='a'*64,writable=True,document=runtime,runtime=runtime,metadata=dict(description='synthetic')))))
 "#).unwrap();
        input["config"]["setup_endpoint"]=endpoint(&setup);

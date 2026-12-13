@@ -8,7 +8,7 @@ fn valid() -> Value {
     json!({"trace_id":trace(), "protocol":"mrc-component", "version":1, "operation":"build",
         "input":{"scope_id":" scope/unchanged ", "prompt":"\nλ\u{0000}",
             "policies":[{"document_id":"p", "revision":2}, {"document_id":"p", "revision":2}]},
-        "config":{"state":source, "understanding":source, "policy":source,
+        "config":{"state":source, "policy":source,
             "replay_format":"openai_responses_v1", "budget_bytes":1048576}})
 }
 
@@ -72,7 +72,7 @@ fn explicit_omission_and_integer_token_rules() {
         for key in request.pointer(pointer).unwrap().as_object().unwrap().keys() {
             let mut changed = request.clone();
             changed.pointer_mut(pointer).unwrap().as_object_mut().unwrap().remove(key);
-            if (pointer == "/config" && key == "understanding") || (pointer == "/input" && key == "prompt") {
+            if pointer == "/input" && key == "prompt" {
                 assert!(contract::normalize(&changed).is_ok());
             } else {
                 assert!(contract::normalize(&changed).is_err(), "{pointer}/{key}");
@@ -99,15 +99,13 @@ fn explicit_omission_and_integer_token_rules() {
 fn history_only_configuration_is_explicit_and_policies_require_a_source() {
     let mut request = valid();
     request["input"]["policies"] = json!([]);
-    request["config"].as_object_mut().unwrap().remove("understanding");
     request["config"].as_object_mut().unwrap().remove("policy");
     let admitted = contract::normalize(&request).unwrap_or_else(|_| panic!("State-only request"));
-    assert!(admitted.build.understanding.is_none());
     assert!(admitted.build.policy.is_none());
     request["input"]["policies"] = json!([{"document_id":"required","revision":1}]);
     assert!(contract::normalize(&request).is_err());
     request["input"]["policies"] = json!([]);
-    request["config"]["understanding"] = Value::Null;
+    request["config"]["policy"] = Value::Null;
     assert!(contract::normalize(&request).is_err());
 }
 
@@ -177,8 +175,8 @@ fn malformed_error_records_are_rejected_by_the_shared_encoder() {
 }
 
 #[test]
-fn preparation_rejects_run_and_consolidation_inputs() {
- let mut request=valid();request["operation"]=json!("consolidate");assert!(contract::normalize(&request).is_err());
+fn preparation_rejects_run_and_unknown_inputs() {
+ let mut request=valid();request["operation"]=json!("unknown");assert!(contract::normalize(&request).is_err());
  request["operation"]=json!("build");request["input"]["run"]=json!({});assert!(contract::normalize(&request).is_err());
 }
 

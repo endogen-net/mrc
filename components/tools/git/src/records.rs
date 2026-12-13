@@ -4,15 +4,16 @@ use serde_json::{Value,json};
 use protocol::message::{ErrorCode,ErrorOutcome,Settlement};
 use std::{io,time::{Duration,Instant}};
 pub struct Records {
+    component:&'static str,
     pub trace_id:Option<protocol::TraceId>,pub request_id:Option<String>,pub instance_id:String,
     publisher:Option<crate::publication::Publisher>,pub result_delivery:protocol::output::ResultDelivery,
     pub causes:Vec<String>,pub dependencies:Vec<protocol::report::ObservationRef>,delivery_failed:bool,
 }
 impl Records {
-    pub fn new()->Self{Self{trace_id:None,request_id:None,instance_id:mrc_reporting::instance_id().into(),publisher:None,result_delivery:Default::default(),causes:Vec::new(),dependencies:Vec::new(),delivery_failed:false}}
+    pub fn new(component:&'static str)->Self{Self{component,trace_id:None,request_id:None,instance_id:mrc_reporting::instance_id().into(),publisher:None,result_delivery:Default::default(),causes:Vec::new(),dependencies:Vec::new(),delivery_failed:false}}
     pub fn select(&mut self,targets:&[protocol::output::Target],delivery:protocol::output::ResultDelivery) {
         self.result_delivery=delivery;
-        if let Some(trace)=self.trace_id {self.publisher=Some(crate::publication::Publisher::new(targets,trace,"mrc-tool-git",&self.instance_id));}
+        if let Some(trace)=self.trace_id {self.publisher=Some(crate::publication::Publisher::new(targets,trace,self.component,&self.instance_id));}
     }
     pub fn publish(&self,kind:protocol::output::Kind,value:&impl serde::Serialize){if let Some(p)=&self.publisher{p.emit(kind,value);}}
     pub fn deliver_product(&self,bytes:&[u8])->io::Result<()>{
@@ -22,7 +23,7 @@ impl Records {
     pub fn error(&mut self,code:ErrorCode,outcome:ErrorOutcome,uncertain:bool,details:Option<Value>)->io::Result<()>{
         if self.delivery_failed{return Err(io::Error::other("report delivery already failed"));}
         let facts=match details {None=>Default::default(),Some(Value::Object(facts))=>facts,Some(_)=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"owner facts must be an object"))};
-        let context=mrc_reporting::Reporter::new("mrc-tool-git",env!("CARGO_PKG_VERSION")).context(self.trace_id,self.request_id.clone(),None);
+        let context=mrc_reporting::Reporter::new(self.component,env!("CARGO_PKG_VERSION")).context(self.trace_id,self.request_id.clone(),None);
         let mut header=context.header(protocol::report::Level::Error,protocol::report::Disposition::Terminal,code.as_str(),"The requested operation did not complete",facts)?;
         header.outcome=Some(outcome);header.settlement=uncertain.then_some(Settlement::Uncertain);
         if !self.causes.is_empty(){header.causes=Some(self.causes.clone());}

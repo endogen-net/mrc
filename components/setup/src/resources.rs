@@ -44,8 +44,8 @@ pub fn materialize(mut value:Value,config:&Config,profile:&str,tool:bool)->Resul
   }
  }
  if !tool {
-  for path in ["/launch_cwd","/execution/workdir","/auth_directory","/tool_directory","/error_socket","/caller_error_socket","/recording/database_path","/context/config/state/config/database_path","/context/config/understanding/config/database_path","/context/config/understanding/config/state_database_path","/context/config/policy/config/database_path","/execution/artifact/store_root","/execution/artifact/binary","/execution/gate/control_socket_path"] {at(&mut value,path,config,profile)?;}
-  for path in ["/auth_endpoint","/run_endpoint","/execution/turn_endpoint","/execution/execute_endpoint","/context/endpoint","/recording/state_endpoint","/context/config/state/endpoint","/context/config/understanding/endpoint","/context/config/policy/endpoint"] {
+  for path in ["/launch_cwd","/execution/workdir","/auth_directory","/tool_directory","/error_socket","/caller_error_socket","/recording/database_path","/context/config/state/config/database_path","/context/config/policy/config/database_path","/execution/artifact/store_root","/execution/artifact/binary","/execution/gate/control_socket_path"] {at(&mut value,path,config,profile)?;}
+  for path in ["/auth_endpoint","/run_endpoint","/execution/turn_endpoint","/execution/execute_endpoint","/context/endpoint","/recording/state_endpoint","/context/config/state/endpoint","/context/config/policy/endpoint"] {
    if let Some(v)=value.pointer_mut(path){endpoint(v,config,profile,path)?;}
   }
   if let Some(v)=value.pointer_mut("/execution/artifact/ssh"){connection(v,config,profile,"/execution/artifact/ssh")?;}
@@ -59,16 +59,16 @@ pub fn materialize(mut value:Value,config:&Config,profile:&str,tool:bool)->Resul
    for (binary,tool_config) in configs {
     // Only documented first-party owner config fields are interpreted here.
     for path in [
-     "/state/database_path","/goal/database_path","/understanding/database_path","/understanding/state_database_path",
-     "/flow/database_path","/artifact/store_root","/host/host_socket_path","/broker/broker_socket_path",
+     "/state/database_path","/goal/database_path",
+     "/artifact/store_root","/host/host_socket_path","/broker/broker_socket_path",
      "/setup/directory","/setup/tool_directory","/setup/builtin/host","/setup/builtin/broker","/setup/builtin/goal_database","/setup/builtin/runtime_directory",
      "/runtime/host_socket_path","/runtime/broker_socket_path","/runtime/runtime_directory","/runtime/goals/config/database_path",
      "/runtime/submission/auth_directory","/runtime/submission/output_broker/socket_path","/runtime/submission/setup_config/runtime_directory","/runtime/submission/setup_config/tool_directory",
      "/runtime/submission/setup_config/builtin/host","/runtime/submission/setup_config/builtin/broker","/runtime/submission/setup_config/builtin/goal_database","/runtime/submission/setup_config/builtin/runtime_directory",
      "/goal/runtime/directory","/goal/runtime/auth_directory","/goal/runtime/setup_config/runtime_directory","/goal/runtime/setup_config/tool_directory",
-     "/flow/host_socket_path","/flow/broker_socket_path","/flow/runtime_directory","/error/socket_path",
+     "/error/socket_path",
     ] {if let Some(v)=tool_config.pointer_mut(path){leaf(v,config,profile,&format!("tool_config[{binary}]{path}"))?;}}
-    for path in ["/runtime/submit_endpoint","/runtime/goals/endpoint","/runtime/submission/setup_endpoint","/runtime/submission/auth_endpoint","/runtime/submission/consolidate_endpoint","/goal/runtime/setup_endpoint","/goal/runtime/auth_endpoint"] {
+    for path in ["/runtime/submit_endpoint","/runtime/goals/endpoint","/runtime/submission/setup_endpoint","/runtime/submission/auth_endpoint","/goal/runtime/setup_endpoint","/goal/runtime/auth_endpoint"] {
      if let Some(v)=tool_config.pointer_mut(path){endpoint(v,config,profile,&format!("tool_config[{binary}]{path}"))?;}
     }
    }

@@ -67,7 +67,7 @@ pub fn normalize(value: &Value) -> Result<Admission, Outcome> {
             policies: request.input.policies.into_iter().map(|p| PinnedPolicy {
                 document: p.document_id, revision: p.revision,
             }).collect(),
-            state: source(config.state), understanding: config.understanding.map(source), policy: config.policy.map(source),
+            state: source(config.state), policy: config.policy.map(source),
             replay: if config.history_projection == "conversation_v1" { ReplayFormat::ConversationV1 } else { ReplayFormat::OpenAiResponsesV1 },
             limits: BuildLimits { budget_bytes: config.budget_bytes, max_source_bytes: config.max_source_bytes,
                 history_page_size: config.history_page_size, max_history_interactions: config.max_history_interactions,

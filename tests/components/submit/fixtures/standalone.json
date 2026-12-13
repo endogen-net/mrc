@@ -68,12 +68,6 @@
         "invoke"
       ]
     },
-    "consolidate_endpoint": {
-      "command": "/usr/local/bin/mrc-consolidate",
-      "args": [
-        "invoke"
-      ]
-    },
     "output_mode": "single"
   }
 }

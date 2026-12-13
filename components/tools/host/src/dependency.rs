@@ -50,10 +50,16 @@ impl Call {
                 let invocation_id = input.invocation_id.or(binding.host().current_activity_id).expect("admitted reference");
                 ("activity_cancel", json!({"invocation_id":invocation_id}), host::Command::Cancel { invocation_id }, binding)
             }
-            Operation::Steer(input, binding) => {
+            Operation::Steer(mut input, binding) => {
+                // Add the source at tool ingress, before constructing the Gate request.
+                // The native client passes through the exact text it received.
+                if matches!(&binding, Binding::Tool(_)) {
+                    input.text.insert_str(0,"[MRC · model steering] ");
+                }
+                let steering=mrc_wire_session::run::RuntimeControl::Steering { text: input.text.clone() };
+                steering.validate().map_err(|_|output::failure("limit","request_limit",false))?;
                 live=Some(LiveSubmission { invocation_id: input.invocation_id,
-                    submission_id: input.submission_id,
-                    command: json!(mrc_wire_session::run::RuntimeControl::Steering { text: input.text.clone() }) });
+                    submission_id: input.submission_id, command: json!(steering) });
                 let command=host::Command::MailboxDescribe{invocation_id:input.invocation_id};
                 ("activity_steer", json!(input), command, binding)
             }
@@ -242,13 +248,18 @@ mod tests {
         let gate: Value = serde_json::from_slice(&outer.gate.as_ref().unwrap().request).unwrap();
         let req = Request::parse(gate["call"]["request"].clone(), true).unwrap();
         let inner = Call::prepare(req.trace_id, req.operation, req.request_id, &[]).ok().unwrap();
+        let mut native=gate["call"]["request"].clone();
+        native["input"]["text"]=json!("Operator text");
+        let req=Request::parse(native,true).unwrap();
+        let direct=Call::prepare(req.trace_id,req.operation,req.request_id,&[]).ok().unwrap();
+        assert_eq!(direct.live.unwrap().command["text"],"Operator text");
         for call in [&outer, &inner] {
             let LiveSubmission { invocation_id, submission_id, command } = call.live.as_ref().expect("steering control");
             assert!(matches!(call.host_request.command,host::Command::MailboxDescribe{..}));
             let text=command["text"].as_str().unwrap();
             assert_eq!(invocation_id.to_string(), OTHER);
             assert_eq!(submission_id.to_string(), ID);
-            assert_eq!(text, "Check this finding.");
+            assert_eq!(text, "[MRC · model steering] Check this finding.");
             assert!(call.may_write());
             assert!(call.validate_result(&ActivityResult::SteeringRequested { invocation_id: *invocation_id, submission_id: *submission_id }).is_ok());
             assert!(call.validate_result(&ActivityResult::SteeringRequested { invocation_id: *submission_id, submission_id: *invocation_id }).is_err());

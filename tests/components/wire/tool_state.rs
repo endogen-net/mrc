@@ -5,6 +5,8 @@ fn request(op:&str,input:Value)->Value{json!({"protocol":"mrc-component","versio
 fn discovery_schemas_match_read_only_requests(){
  let schema=jsonschema::validator_for(&tool_state::request_schema()).unwrap();
  for (op,input) in [
+  ("state_interaction_calls",json!({"view":"changes","interaction_id":"i","from":4,"through":10})),
+  ("state_interaction_calls",json!({})),
   ("state_history_index",json!({"scope_id":"s","offset":0})),
   ("state_history_read",json!({"scope_id":"s","limit":100,"actor":{"kind":"model","id":"tester"}})),
   ("state_interaction_get",json!({"interaction_id":"i","include_evidence":true})),
@@ -18,7 +20,7 @@ fn discovery_schemas_match_read_only_requests(){
 }
 #[test]
 fn result_catalog_includes_scope_allocation_not_history_mutations(){
- let schema=tool_state::response_schema();let results=schema["x-mrc-operation-results"].as_object().unwrap();assert_eq!(results.len(),9);
+ let schema=tool_state::response_schema();let results=schema["x-mrc-operation-results"].as_object().unwrap();assert_eq!(results.len(),10);
  assert!(results.contains_key("scope_create"));assert!(!results.contains_key("state_interaction_settle"));
  for name in ["state_history_index","state_history_read","state_interaction_get","state_trace_read"] {jsonschema::validator_for(&results[name]).unwrap();}
 }
@@ -52,7 +54,7 @@ fn bounded_read_schemas_match_parser_and_result_contracts() {
  }
  let chunk:s::InteractionChunk=serde_json::from_value(good).unwrap();chunk.validate().unwrap();
  let catalog=tool_state::response_schema();
- for op in ["state_history_list","state_trace_list","state_interaction_inspect","state_interaction_read"] {jsonschema::validator_for(&catalog["x-mrc-operation-results"][op]).unwrap();}
+ for op in ["state_history_list","state_trace_list","state_interaction_inspect","state_interaction_read","state_interaction_calls"] {jsonschema::validator_for(&catalog["x-mrc-operation-results"][op]).unwrap();}
 }
 
 #[test]

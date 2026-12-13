@@ -12,7 +12,7 @@ fn goal()->Goal {
  serde_json::from_value(serde_json::json!({
   "id":"organizer","revision":7,"name":"test","instructions":"test","locations":[],
   "scope_id":"state-owned","runtime_ref":"test","resources":{
-   "flow_ids":["11111111-1111-4111-8111-111111111111"],"cron_ids":[]
+   "cron_ids":["11111111-1111-4111-8111-111111111111"]
   }
  })).unwrap()
 }
@@ -60,7 +60,7 @@ async fn independent_resources_are_saved_in_order_preserving_other_associations(
  assert!(linked.resources.queue_id.is_none());
  let updated=goals.associate_queue(linked,&path).await.unwrap();worker.await.unwrap();
  assert_eq!(updated.revision,9);assert_eq!(updated.resources.session_id.as_deref(),Some("session-owned"));
- assert_eq!(updated.resources.queue_id.as_deref(),Some("queue-owned"));assert_eq!(updated.resources.flow_ids,original.resources.flow_ids);
+ assert_eq!(updated.resources.queue_id.as_deref(),Some("queue-owned"));assert_eq!(updated.resources.cron_ids,original.resources.cron_ids);
  let calls=calls(&dir);assert_eq!(calls.len(),2);assert_eq!(calls[0]["expected_revision"],7);assert_eq!(calls[1]["expected_revision"],8);
  assert_eq!(calls[0]["resources"]["session_id"],"session-owned");assert!(calls[0]["resources"]["queue_id"].is_null());
  assert_eq!(calls[1]["resources"]["queue_id"],"queue-owned");

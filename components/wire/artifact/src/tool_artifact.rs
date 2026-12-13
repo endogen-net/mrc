@@ -39,11 +39,11 @@ impl Request {
 impl Operation {
     pub fn schema_definitions()->Vec<(&'static str,Value,Value,&'static str)> {
         vec![("describe_tools",json!({"type":"object","additionalProperties":false}),json!({"type":"object","additionalProperties":false}),"Describe the read-only Artifact tool."),
-            ("artifact_retrieve",super::artifact::retrieval_arguments(true).schema(),crate::schemas::generated::<Config>(),"Read retained artifact bytes through Runtime Gate. Store paths belong to the Artifact host; returns bounded base64 bytes and explicit completeness/read errors."),
+            ("artifact_retrieve",super::artifact::retrieval_arguments(true).schema(),crate::schemas::generated::<Config>(),"Read a retained Artifact range as UTF-8 when valid, otherwise base64. Pass reference.retrieve_response for a tool reply or reference.retrieve_stdout / retrieve_stderr for captured bytes beyond a shell excerpt. Check eof and read_error. Advance offset by bytes_read."),
             ("artifact_retrieve_many",super::artifact::retrieval_many_arguments().schema(),crate::schemas::generated::<Config>(),super::artifact::BATCH_TOOL_DESCRIPTION)]
     }
 }
-pub fn response_schema()->Value {super::artifact::response_schema(None)}
+pub fn response_schema()->Value {super::artifact::schema_for(None,true)}
 pub fn request_schema()->Value {
     json!({"oneOf":Operation::schema_definitions().into_iter().map(|(name,input,config,_)|{let mut s=crate::schemas::request();s["properties"]["operation"]=json!({"const":name});s["properties"]["input"]=input;s["properties"]["config"]=config;s}).collect::<Vec<_>>()})
 }

@@ -4,7 +4,7 @@ use serde_json::json;
 #[test]
 fn routes_and_metadata_are_explicit_and_protected(){
  let base=json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc","operation":"describe","input":{},
- "config":{"paths":["/tool"],"runtime":{"gate_sockets":{"queue":"/run/mrc/q.sock","understanding":"/run/mrc/u.sock"}},"tool_config":{"/tool":{"database_path":"/other-host/store"}}}});
+ "config":{"paths":["/tool"],"runtime":{"gate_sockets":{"queue":"/run/mrc/q.sock","state":"/run/mrc/s.sock"}},"tool_config":{"/tool":{"database_path":"/other-host/store"}}}});
  let parsed=execute::Request::from_value(base.clone()).unwrap();assert_eq!(parsed.runtime.gate_sockets.len(),2);
  let round=serde_json::to_value(parsed).unwrap();assert_eq!(round["config"]["runtime"],base["config"]["runtime"]);
  for invalid in [json!({"gate_sockets":{"queue":"relative"}}),json!({"gate_sockets":{"":"/s"}}),json!({"gate_sockets":{},"extra":true})]{

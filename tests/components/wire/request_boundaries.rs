@@ -16,7 +16,7 @@ fn context_request() -> Value {
     let source = json!({"endpoint":{"command":"chosen","args":["invoke"]},"config":{"database_path":"/not-present/store.db"}});
     json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"build",
         "input":{"scope_id":"scope","prompt":"hello","policies":[]},
-        "config":{"state":source,"policy":source,"understanding":source,
+        "config":{"state":source,"policy":source,
             "replay_format":"openai_responses_v1","budget_bytes":4096}})
 }
 fn decode<T: DeserializeOwned + Validate>(value: &Value) -> Result<T, mrc_discovery_protocol::validation::Invalid> {

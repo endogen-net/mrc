@@ -492,7 +492,6 @@ dependencies = [
  "mrc-wire-artifact",
  "mrc-wire-context",
  "mrc-wire-host",
- "mrc-wire-knowledge",
  "mrc-wire-provider",
  "mrc-wire-scratch",
  "schemars",

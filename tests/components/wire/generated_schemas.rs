@@ -72,7 +72,6 @@ fn auth_generated_operations_and_nullable_products_match_decoding() {
 fn storage_operation_projections_preserve_required_nullable_evidence() {
     use mrc_wire_session::state;
     use mrc_wire_knowledge::policy;
-    use mrc_wire_knowledge::understanding;
     let validator = jsonschema::validator_for(&state::request_schema()).unwrap();
     let request = json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":"interaction_record",
         "input":{"input":null,"execution":null,"settlement":null},"config":{"database_path":"/tmp/state.sqlite"}});
@@ -84,7 +83,7 @@ fn storage_operation_projections_preserve_required_nullable_evidence() {
         assert!(state::Request::parse(invalid).is_err());
     }
     // Shapes shared by every operation come from the common envelope projection.
-    for schema in [state::request_schema(),policy::request_schema(),understanding::request_schema()] {
+    for schema in [state::request_schema(),policy::request_schema()] {
         jsonschema::validator_for(&schema).unwrap();
         for variant in schema["oneOf"].as_array().unwrap() {
             for field in ["protocol","version","request_id","output_targets","result_delivery"] {
@@ -203,35 +202,6 @@ fn artifact_and_tool_products_reuse_shared_shape_projections() {
     assert!(validator.is_valid(&json!({"capture_directory":null})));
     assert!(validator.is_valid(&json!({"capture_directory":"/tmp/capture"})));
     assert!(!validator.is_valid(&json!({"capture_directory":"relative"})));
-}
-
-#[test]
-fn understanding_tool_discovery_projects_its_parser_and_common_envelopes() {
-    use mrc_wire_knowledge::tool_understanding as tool;
-    let schema = tool::request_schema();
-    let validator = jsonschema::validator_for(&schema).unwrap();
-    for (operation, input, config) in [
-        ("describe_tools", json!({}), json!({})),
-        ("understanding_current", json!({}), json!({"runtime_gate":{"adapter_binary":"/tmp/mrc-runtime-invoke","socket_path":"/tmp/gate.sock"},"database_path":"/tmp/understanding.sqlite","scope_id":"scope"})),
-        ("understanding_publish", json!({"content":"summary"}), json!({"runtime_gate":{"adapter_binary":"/tmp/mrc-runtime-invoke","socket_path":"/tmp/gate.sock"},"database_path":"/tmp/understanding.sqlite","scope_id":"scope","coverage":{"through_ordinal":0,"through_interaction_id":null},"expected_revision":0})),
-    ] {
-        let request = json!({"trace_id":"550e8400-e29b-41d4-a716-446655440000","protocol":"mrc-component","version":1,"operation":operation,"input":input,"config":config});
-        assert!(validator.is_valid(&request), "{operation}: {request}");
-        assert!(tool::Request::parse(request.clone()).is_ok());
-        for (field,value) in [("request_id",json!(null)),("observation",json!({"socket_path":"relative"})),("error_socket",json!(null)),("extra",json!(true))] {
-            let mut invalid = request.clone(); invalid[field] = value;
-            assert!(!validator.is_valid(&invalid), "{operation}: {field}");
-            assert!(tool::Request::parse(invalid).is_err(), "{operation}: {field}");
-        }
-    }
-    for variant in schema["oneOf"].as_array().unwrap() {
-        for field in ["protocol","version","request_id","output_targets","result_delivery"] {
-            assert_eq!(variant["properties"][field], schemas::request()["properties"][field]);
-        }
-    }
-    let schema = tool::response_schema();
-    jsonschema::validator_for(&schema).unwrap();
-    assert_eq!(schema["properties"]["request_id"], schemas::product()["properties"]["request_id"]);
 }
 
 #[test]
@@ -377,4 +347,46 @@ fn state_database_status_contract_is_strict() {
     assert!(validator.is_valid(&json!({"exists":true})));
     assert!(validator.is_valid(&json!({"exists":false})));
     assert!(!validator.is_valid(&json!({})));
+}
+
+#[test]
+fn tool_parameters_match_git_scope_and_directory_checks() {
+    use mrc_wire_files::tool_git;
+    for name in tool_git::NAMES {
+        let v = jsonschema::validator_for(&tool_git::arguments_schema(name)).unwrap();
+        assert!(v.is_valid(&json!({})));
+        assert!(v.is_valid(&json!({"cwd":"/repo"})));
+        assert!(!v.is_valid(&json!({"cwd":"repo"})));
+        assert!(!v.is_valid(&json!({"cwd":"~/repo"})));
+    }
+    let v = jsonschema::validator_for(&tool_git::arguments_schema("git_diff")).unwrap();
+    assert!(v.is_valid(&json!({"scope":"revisions","base":"HEAD"})));
+    assert!(v.is_valid(&json!({"scope":"revisions","base":"HEAD~1","head":"HEAD"})));
+    assert!(v.is_valid(&json!({"scope":"staged","base":null,"head":null})));
+    for args in [json!({"scope":"revisions"}), json!({"scope":"revisions","base":null}),
+                 json!({"scope":"staged","base":"HEAD"}), json!({"head":"HEAD"})] {
+        assert!(!v.is_valid(&args), "{args}");
+    }
+}
+
+#[test]
+fn queue_collection_lookup_bounds_are_advertised() {
+    let schema = mrc_wire_routing::tool_queue::schema_definitions(false)
+        .into_iter().find(|t| t.0 == "queue_collections").unwrap().1;
+    let v = jsonschema::validator_for(&schema).unwrap();
+    for count in [0, 1, 64, 65] {
+        let ids: Vec<_> = (0..count).map(|i| format!("id-{i}")).collect();
+        assert_eq!(v.is_valid(&json!({"queue_ids":ids})), (1..=64).contains(&count));
+    }
+}
+
+#[test]
+fn artifact_range_arguments_are_independent_of_result_encoding() {
+    use mrc_wire_artifact::artifact;
+    let range = artifact::retrieval_arguments(true).schema();
+    let batch = artifact::retrieval_many_arguments().schema();
+    assert_eq!(batch["properties"]["items"]["items"], range);
+    assert_eq!(range["properties"]["relative_path"]["x-mrc-sensitive"], true);
+    assert!(!range["description"].as_str().unwrap().contains("base64"));
+    assert!(!range["properties"]["max_bytes"]["description"].as_str().unwrap().contains("base64"));
 }

@@ -63,10 +63,7 @@ fn prepare(mut package:mrc_wire_host::queue::QueuedSubmission,trace:TraceId,prev
  request.0.input.submission.path=mrc_wire_session::run::SubmissionPath::Queue;
  request.0.input.submission.previous_trace_id=previous;
  request.0.input.submission.previous_interaction_id=None;
- request.0.input.prompt=match previous{
-  Some(previous)=>format!("This task is being resumed after an interruption or explicit stop. The previous execution may have made partial or complete progress; completion is unconfirmed. Inspect current state and the previous State interaction and handoff before repeating actions. Avoid duplicating effects. Previous State trace: {previous}.\n\nOriginal task:\n{}",package.text),
-  None=>package.text.clone(),
- };
+ request.0.input.prompt=package.text.clone();
  // Resubmittable packages never retain a previous instance's consumer route.
  request.0.mailbox=None;
  if acknowledge{request.0.operation="recover".into();package.mailbox=false;}
@@ -77,7 +74,7 @@ fn prepare(mut package:mrc_wire_host::queue::QueuedSubmission,trace:TraceId,prev
 pub async fn run(request:&api::Request,cancel:&CancellationToken)->Result<host::QueueStatus,Failure>{
  let client=Client{config:&request.0.config,cancel};let queue=&request.0.input.queue_id;
  let (trace,command)=match &request.0.input.action{
-  api::Action::Stop{}=>(fresh(),host::Command::QueueStop{queue_id:queue.clone(),command:mrc_wire_session::run::RuntimeControl::Steering{text:"Stop the current task gracefully. Do not continue ordinary task work. After already-dispatched tool work has settled, provide a concise handoff describing completed progress, remaining work, important references, and uncertainties, then finish your response. Do not interrupt ongoing external operations merely to stop quickly.".into()}}),
+  api::Action::Stop{}=>(fresh(),host::Command::QueueStop{queue_id:queue.clone(),command:mrc_wire_session::run::RuntimeControl::Steering{text:"[MRC Queue · graceful stop requested] Stop the current task gracefully. Do not continue ordinary task work. After already-dispatched tool work has settled, provide a concise handoff describing completed progress, remaining work, important references, and uncertainties, then finish your response. Do not interrupt ongoing external operations merely to stop quickly.".into()}}),
   api::Action::Start{session_id}=>{
    let status=client.status(queue,0,1).await?;
    if status.unresolved_handoffs.is_empty(){(fresh(),host::Command::QueueStart{queue_id:queue.clone(),session_id:session_id.clone()})}
@@ -137,7 +134,7 @@ pub fn entry(value:serde_json::Value,boundary:&mut crate::error_path::Boundary)-
  use super::*;
  fn package()->mrc_wire_host::queue::QueuedSubmission{
   let trace=fresh();let ep=json!({"command":"/bin/false","args":["invoke"]});
-  serde_json::from_value(json!({"queue_id":"queue","text":"original task","mailbox":true,"invocation":{"endpoint":ep,"cwd":null,"payload":{"protocol":"mrc-component","version":1,"trace_id":trace,"operation":"run","input":{"actor":{"kind":"user"},"selection":{"type":"scoped","scope_id":"history","instructions":"","paths":[]},"runtime":{"type":"profile","directory":"/profiles","name":"test","expected_revision":null},"prompt":"original task"},"config":{"setup_endpoint":ep,"auth_endpoint":ep,"consolidate_endpoint":ep}}}})).unwrap()
+  serde_json::from_value(json!({"queue_id":"queue","text":"original task","mailbox":true,"invocation":{"endpoint":ep,"cwd":null,"payload":{"protocol":"mrc-component","version":1,"trace_id":trace,"operation":"run","input":{"actor":{"kind":"user"},"selection":{"type":"scoped","scope_id":"history","instructions":"","paths":[]},"runtime":{"type":"profile","directory":"/profiles","name":"test","expected_revision":null},"prompt":"original task"},"config":{"setup_endpoint":ep,"auth_endpoint":ep}}}})).unwrap()
  }
  #[test]fn resume_and_edit_use_original_text_once_and_preserve_selection(){
   let p=package();let previous=p.trace().unwrap();let next=fresh();let selection=p.invocation.payload["input"]["selection"].clone();
@@ -147,14 +144,14 @@ pub fn entry(value:serde_json::Value,boundary:&mut crate::error_path::Boundary)-
   let input=&edited.invocation.payload["input"];
   assert_eq!(input["selection"],selection);assert_eq!(input["actor"],json!({"kind":"user"}));
   assert_eq!(input["submission"]["previous_trace_id"],json!(previous));
-  let prompt=input["prompt"].as_str().unwrap();assert!(prompt.ends_with("edited task"));assert_eq!(prompt.matches("Original task:").count(),1);assert!(!prompt.contains("original task"));
+  assert_eq!(input["prompt"],"edited task");
  }
  #[test]fn abandonment_has_separate_acknowledgement_and_restorable_identities(){
   let p=package();let previous=p.trace().unwrap();let ack=prepare(p.clone(),fresh(),Some(previous),None,true).unwrap();let restored=prepare(p,fresh(),Some(previous),None,false).unwrap();
   assert_eq!(ack.invocation.payload["operation"],"recover");assert!(ack.invocation.payload.get("mailbox").is_none());assert!(!ack.mailbox);
   assert_eq!(restored.invocation.payload["operation"],"run");assert!(restored.mailbox);assert_ne!(ack.trace().unwrap(),restored.trace().unwrap());assert_ne!(previous,restored.trace().unwrap());
  }
- #[test]fn expanded_prompt_limit_is_checked_before_any_queue_change(){
-  let p=package();let previous=p.trace().unwrap();assert!(prepare(p,fresh(),Some(previous),Some(&"x".repeat(submit::MAX_PROMPT)),false).is_err());
+ #[test]fn prompt_limit_is_checked_before_any_queue_change(){
+  let p=package();let previous=p.trace().unwrap();assert!(prepare(p,fresh(),Some(previous),Some(&"x".repeat(submit::MAX_PROMPT + 1)),false).is_err());
  }
 }

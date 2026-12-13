@@ -12,7 +12,6 @@ const BUNDLED_COMMANDS: &str = r###"/cancel: {call: /bin host activity_cancel, i
 /quota: {call: /bin auth account_query, input: {query: {source: usage}, account_id: {from: optional_argument}}}
 /goals: {call: /bin goal goal_list, input: {limit: 100}}
 /last: {call: /cli last_answer, input: {goal_id: {from: goal_id}}}
-/consolidate: {call: /cli consolidate, input: {goal_id: {from: goal_id}}}
 /detach: {call: /cli detach}
 /goal: {builtin: /goal}
 /wizard: {builtin: /wizard}

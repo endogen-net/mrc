@@ -89,7 +89,7 @@ pub struct IndexResult {#[schemars(schema_with="artifact_id_schema")] pub artifa
 pub fn validate_result(operation:&str,value:Value)->Result<(),crate::validation::Invalid> {
  use crate::validation::Invalid;
  match operation {
-  "append"=>{let r:AppendResult=serde_json::from_value(value).map_err(|_|Invalid("invalid append result"))?;validate_artifact_id(&r.artifact_id)?;if r.offset.checked_add(r.bytes_written)!=Some(r.next_offset){return Err(Invalid("invalid append offset"));}},
+  "append"=>{let r:AppendResult=serde_json::from_value(value).map_err(|_|Invalid("invalid append result"))?;validate_artifact_id(&r.artifact_id)?;if r.eof != r.retrieve_response.is_some() {return Err(Invalid("invalid append retrieval receipt"));}if r.offset.checked_add(r.bytes_written)!=Some(r.next_offset){return Err(Invalid("invalid append offset"));}},
   "allocate"=> {let result:Allocation=serde_json::from_value(value).map_err(|_|Invalid("invalid allocation result"))?;validate_artifact_id(&result.artifact_id)?;validate_store_root(&result.directory)?;},
   "retrieve"|"artifact_retrieve"=> {let result:RetrievalResult=serde_json::from_value(value).map_err(|_|Invalid("invalid retrieval result"))?;validate_artifact_id(&result.artifact_id)?;if result.encoding!=RETRIEVAL_ENCODING {return Err(Invalid("invalid retrieval encoding"));}},
   "artifact_retrieve_many"=>validate_many_result(value)?,
@@ -102,6 +102,7 @@ pub fn validate_result(operation:&str,value:Value)->Result<(),crate::validation:
 
 #[path="artifact_schema.rs"] mod schema;
 pub use schema::response_schema;
+pub(crate) use schema::schema_for;
 
 const RETRIEVAL_ENCODING: &str = "base64";
 fn validate_many_result(value:Value)->Result<(),crate::validation::Invalid> {
@@ -164,4 +165,7 @@ pub struct Location {
 
 #[derive(Debug,Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct AppendResult {pub artifact_id:String,pub relative_path:PathValue,pub offset:u64,pub bytes_written:u64,pub next_offset:u64,pub eof:bool}
+pub struct AppendResult {
+ pub artifact_id:String,pub relative_path:PathValue,pub offset:u64,pub bytes_written:u64,pub next_offset:u64,pub eof:bool,
+ #[serde(default,skip_serializing_if="Option::is_none")] pub retrieve_response:Option<Retrieval>,
+}

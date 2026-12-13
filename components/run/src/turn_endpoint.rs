@@ -20,13 +20,13 @@ pub struct TurnEndpoint<'a> {
     tools: Vec<t::ToolDefinition>,
     output_targets: Vec<protocol::output::Target>,
     publisher: Option<crate::publication::Publisher>,
-    initial_messages: usize,
     initial_entries: usize,
-    tool_result_window: usize,
-    pub(crate) continuation_window: usize,
-    pub(crate) continuation_bytes: usize,
+    pub(crate) artifact: Option<mrc_wire_artifact::artifact::ArtifactOptions>,
+    pub(crate) tool_call_bytes: usize,
+    pub(crate) tool_interaction_window: usize,
+    pub(crate) tool_result_bytes: usize,
+    pub(crate) replay_limits: [usize; 3],
     register: crate::continuations::Register,
-    recall_calls: Vec<String>,
     lookup_offered: bool,
     presented_history: Option<usize>,
     scratch: crate::scratch::Projection,
@@ -46,6 +46,7 @@ pub(crate) fn to_turn_context(history: &[c::Entry<Replay>]) -> Vec<t::Entry> {
             c::Entry::Turn(continuation) => t::Entry::Continuation {
                 continuation: t::readable_provider_data(continuation),
             },
+            c::Entry::PendingRecall { .. } => unreachable!("pending recall cannot be exported"),
             c::Entry::ToolResult { id, output } => t::Entry::ToolResult {
                 id: id.clone(),
                 output: output.clone(),
@@ -54,14 +55,12 @@ pub(crate) fn to_turn_context(history: &[c::Entry<Replay>]) -> Vec<t::Entry> {
         .collect()
 }
 impl<'a> TurnEndpoint<'a> {
-    pub fn tool_result_window(&mut self, count: usize) { self.tool_result_window = count; }
     pub fn select_streaming(&mut self, text: Option<&'a mut dyn crate::text::TextSink>) { self.text=text; }
     pub fn select_outputs(&mut self, output_targets: Vec<protocol::output::Target>, publisher: crate::publication::Publisher) {
         self.publisher=Some(publisher);
         self.output_targets=output_targets;
     }
     pub fn user_input(&mut self, messages: Vec<t::Message>) {self.user_input=messages;}
-    pub fn initial_messages(&mut self, count: usize) {self.initial_messages=count;}
     pub fn initial_entries(&mut self, count: usize) {self.initial_entries=count;}
     pub fn into_responses(self) -> Vec<serde_json::Value> {
         self.responses
@@ -78,12 +77,13 @@ impl<'a> TurnEndpoint<'a> {
             tools: vec![],
             output_targets: vec![],
             publisher: None,
-            initial_messages: 0,
             initial_entries: 0,
-            tool_result_window: mrc_wire_session::run::DEFAULT_TOOL_RESULT_WINDOW,
-            continuation_window: mrc_wire_session::run::DEFAULT_CONTINUATION_WINDOW,
-            continuation_bytes: mrc_wire_session::run::DEFAULT_CONTINUATION_BYTES,
-            register: Default::default(), recall_calls:vec![], lookup_offered:false,
+            artifact: None,
+            tool_call_bytes: mrc_wire_session::run::default_tool_call_bytes(),
+            tool_interaction_window: mrc_wire_session::run::default_tool_interaction_window(),
+            tool_result_bytes: mrc_wire_session::run::default_tool_result_bytes(),
+            replay_limits: [mrc_wire_session::run::DEFAULT_CONTINUATION_WINDOW; 3],
+            register: Default::default(), lookup_offered:false,
             presented_history: None,
             scratch:Default::default(),
             user_input: vec![],
@@ -97,10 +97,14 @@ impl<'a> TurnEndpoint<'a> {
 impl c::Provider for TurnEndpoint<'_> {
     type Replay = Replay;
     fn owns_call(&self,name:&str)->bool { self.lookup_offered && name==crate::continuations::TOOL }
-    fn local_result(&mut self,call:&c::Call)->Replay {
+    async fn local_result(&mut self,call:&c::Call,cancel:&CancellationToken)->Result<c::Entry<Replay>,c::Failure> {
         let result=self.register.query(&call.arguments,&self.responses);
-        if result["selected_for_next_request"].is_array() { self.recall_calls.push(call.id.clone()); }
-        result
+        let id=call.id.clone();
+        if result["selected_for_next_request"].is_array() {
+            return Ok(c::Entry::PendingRecall { id, output:result });
+        }
+        let output=crate::retention::local_delivery(result,self.artifact.as_ref(),self.trace_id,&self.output_targets,cancel).await?;
+        Ok(c::Entry::ToolResult { id, output })
     }
     fn steering_input(&mut self, messages: Vec<t::Message>) {
         self.steering_input.extend(messages);
@@ -125,6 +129,15 @@ impl c::Provider for TurnEndpoint<'_> {
         settings: &t::Settings,
         cancel: &CancellationToken,
     ) -> Result<c::Turn<Replay>, c::Failure> {
+        self.turn_recorded(history, settings, cancel, async |_: &[c::Entry<Replay>], _: &[Replay]| Ok(())).await
+    }
+    async fn turn_recorded(
+        &mut self,
+        history: &mut [c::Entry<Replay>],
+        settings: &t::Settings,
+        cancel: &CancellationToken,
+        mut checkpoint: impl AsyncFnMut(&[c::Entry<Replay>], &[Replay]) -> Result<(),c::Failure>,
+    ) -> Result<c::Turn<Replay>, c::Failure> {
         self.cancelled_turn_stopped=false;
         if let Some(publisher)=&self.publisher {
             publisher.emit_surface(protocol::output::Kind::Lifecycle,"model.preparing",&json!({"invocation":self.responses.len()+1}));
@@ -135,23 +148,28 @@ impl c::Provider for TurnEndpoint<'_> {
                 t::Credentials { access_token: access_token.clone(), expires_at: *expires_at },
         };
         let request_id = mrc_reporting::fresh_id();
-        let before_projection=self.register.clone();
+        let fresh_from=self.presented_history.unwrap_or(history.len());
+        let pending=history[fresh_from..].iter().any(|e| matches!(e,c::Entry::PendingRecall {..}));
+        let mut trying_recall=pending;
         // Check the whole prepared frame after the batch, fresh Scratch and
         // steering are assembled. Multiple recall calls share one budget.
-        let (input,window,scratch_sections,mut frame)=loop {
+        let (input,window,tool_windows,scratch_sections,mut frame)=loop {
+            let mut tool_windows = crate::working_context::ToolWindows::new(
+                self.tool_call_bytes, self.tool_interaction_window,
+            );
             let (mut context,fresh)=self.register.project(history,self.initial_entries,
-                self.presented_history.unwrap_or(history.len()),self.continuation_window,self.continuation_bytes);
+                fresh_from,self.replay_limits,&mut tool_windows);
             let mut tools=self.tools.clone();
-            self.lookup_offered=self.register.omitted>0;
+            self.lookup_offered=self.register.has_omissions();
             if self.lookup_offered {
                 if tools.iter().any(|t|t.name==crate::continuations::TOOL){return Err(c::Failure::new("duplicate_tool_name"));}
                 tools.push(crate::continuations::definition());
             }
             let window = crate::working_context::apply(
                 &mut context,
-                self.tool_result_window,
+                self.tool_result_bytes,
                 fresh,
-                self.tools.iter().any(|tool| tool.name == "artifact_retrieve"),
+                self.initial_entries,
             );
             // A transient view in the Run-owned suffix. Keep canonical replay, State,
             // carry-forward and the fresh-result window in their original coordinates.
@@ -178,36 +196,40 @@ impl c::Provider for TurnEndpoint<'_> {
             });
             protocol::validation::Validate::validate(&input).map_err(|_| c::Failure::new("turn_protocol_invalid"))?;
             match encode(&input) {
-                Ok(frame)=>break (input,window,scratch_sections,frame),
-                Err(failure) if failure.code=="request_limit" && !self.recall_calls.is_empty()=>{
-                    self.register=before_projection.clone();
-                    self.register.clear_requested();
-                    for entry in history.iter_mut() {
-                        if let c::Entry::ToolResult{id,output}=entry && self.recall_calls.contains(id) {
+                Ok(frame)=>break (input,window,tool_windows,scratch_sections,frame),
+                Err(failure) if failure.code=="request_limit" && trying_recall=>{
+                    // project consumes requested turns. Project the same history
+                    // once more with no replay, preserving all other inputs.
+                    trying_recall=false;
+                    for entry in &mut history[fresh_from..] {
+                        if let c::Entry::PendingRecall {output,..}=entry {
                             *output=json!({"is_error":true,"error":{"code":"continuation_recall_limit",
-                                "message":"The combined recall would exceed the complete Run-to-Turn frame limit. Choose a smaller range; retained turns remain available."}});
+                                "message":"The combined recall would exceed the complete Run-to-Turn frame limit. Choose a smaller range. Retained turns remain available."}});
                         }
                     }
-                    self.recall_calls.clear();
-                    // Retry preparation only, never provider dispatch or tool work.
-                    // If this ordinary frame also exceeds the limit, fail normally.
                 },
                 Err(failure)=>return Err(failure),
             }
         };
-        self.recall_calls.clear();
-        if let Some(publisher)=&self.publisher {
-            let mut stats=crate::stats::measure(&input.0.input,settings,self.initial_messages,self.responses.len()+1,&request_id);
-            stats["body"] = crate::stats::body_with_scratch(&input.0.input, &window, &scratch_sections);
-            self.scratch.include_empty_counts(&mut stats["body"]);
-            if let Some(added)=stats.get_mut("added_messages") {
-                let items=added["items"].as_u64().unwrap_or(0)-scratch_sections.len() as u64;
-                let scratch_bytes=scratch_sections.iter().map(|s|s.bytes as u64).sum::<u64>();
-                let bytes=added["bytes"].as_u64().unwrap_or(0)-scratch_bytes;
-                *added=json!({"items":items,"bytes":bytes});
+        if pending {
+            // The first full presentation is exactly the body just measured.
+            // Attach the issued locator to retained history for future windows.
+            for entry in &mut history[fresh_from..] {
+                if let c::Entry::PendingRecall {id,output}=entry {
+                    let output=crate::retention::local_delivery(output.clone(),self.artifact.as_ref(),
+                        self.trace_id,&self.output_targets,cancel).await?;
+                    *entry=c::Entry::ToolResult { id:id.clone(), output };
+                }
             }
-            stats["provider_continuation_window"]=json!({"limit":self.continuation_window,"byte_target":self.continuation_bytes,
-                "recent":self.register.recent,"byte_limited":self.register.byte_limited,"older_available":self.register.omitted,"restored":self.register.restored});
+            checkpoint(history,&self.responses).await?;
+        }
+        if let Some(publisher)=&self.publisher {
+            let mut stats=json!({"request_id":request_id,"turn":self.responses.len()+1,"unit":"serialized_utf8_bytes",
+                "body":crate::stats::body_with_scratch(&input.0.input,&window,&tool_windows.calls,&scratch_sections),
+                "tool_call_window":tool_windows.calls,
+                "tool_interaction_window":tool_windows.interactions,
+                "windows":self.register.window_stats(self.replay_limits)});
+            self.scratch.complete_stats(&mut stats["body"]);
             stats["tool_result_window"] = serde_json::to_value(&window).expect("window measurements");
             publisher.emit_state(protocol::output::Kind::Data,"run.stats",&stats);
         }
@@ -321,13 +343,13 @@ elif n==10:
  refused=[e['output'] for e in context if e['type']=='tool_result' and e['id'].startswith('recall-')]
  assert len(refused)==(2 if batch else 1)
  assert all(v.get('is_error') and v['error']['code']=='continuation_recall_limit' for v in refused)
- assert not private
+ assert len(private)==1 and private[0].startswith('8:')
  calls=[dict(id='smaller',name='run_continuations',arguments=dict(action='replay',start=1,end=1))]
 elif n==11:
- assert private==['1:'+('x'*(2*1024*1024))], [len(v) for v in private]
+ assert private==[str(i)+':'+('x'*(2*1024*1024)) for i in [1,8]], [len(v) for v in private]
  calls=[dict(id='advance',name='run_continuations',arguments=dict(action='list',start=1,end=1))]
 elif n==12:
- assert not private
+ assert len(private)==1 and private[0].startswith('8:')
  assert any(e['type']=='tool_result' and e['id']=='advance' and e['output']['available']==10 for e in context)
 else:
  raise AssertionError(n)
@@ -367,7 +389,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
         let mut provider=TurnEndpoint::new(protocol::TraceId::parse("12345678-1234-4234-8234-123456789abc").unwrap(),
             endpoint,None,mrc_wire_session::run::CredentialSelection::Snapshot{access_token:"synthetic".into(),expires_at:4102444800},0);
         provider.initial_entries=1;
-        provider.continuation_window=1;
+        provider.replay_limits=[1;3];
         let mut scratch=crate::scratch::Projection::default();
         scratch.update(false,&json!({"entries":[{"id":1,"revision":1,"title":"fixture","body":"scratch included in budget"}]})).unwrap();
         let settings=serde_json::from_value(json!({"model":"fixture","instructions":"s".repeat(1024),
@@ -375,7 +397,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
         let mut host=Host{calls:0,scratch};
         let outcome=crate::core::run(&mut provider,&mut host,
             vec![t::Message{role:t::Role::User,content:"fixture".into()}],settings,12,&CancellationToken::new()).await;
-        assert_eq!(outcome.status,"completed","{}",serde_json::to_string(&outcome).unwrap());
+        assert_eq!(outcome.status,"final","{}",serde_json::to_string(&outcome).unwrap());
         assert_eq!(outcome.turns,12);
         assert_eq!(host.calls,8,"original tool calls must not execute again");
         assert_eq!(outcome.texts.last().map(String::as_str),Some("recall corrected"));

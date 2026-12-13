@@ -78,7 +78,7 @@ def main():
                 unused=dict(command='/unused',args=[])
                 request=dict(protocol='mrc-component',version=1,trace_id=TRACE,operation='run',
                              input=dict(selection=dict(type='standalone'),runtime=dict(type='snapshot',definition=runtime),prompt='test'),
-                             config=dict(setup_endpoint=unused,auth_endpoint=unused,consolidate_endpoint=unused))
+                             config=dict(setup_endpoint=unused,auth_endpoint=unused))
                 result=subprocess.run([str(args.submit.resolve()),'invoke'],input=(json.dumps(request)+'\n').encode(),capture_output=True,timeout=75)
                 assert result.returncode==0,result.stderr.decode()
                 prepared=json.loads(result.stdout)

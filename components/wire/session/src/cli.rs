@@ -8,7 +8,7 @@ pub const LIVE_VERSION:u32=5;
 
 #[derive(Clone, Copy, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all="snake_case")]
-pub enum Measurement { Context, History, Consolidation, Run, Turn }
+pub enum Measurement { Context, History, Run, Turn }
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all="snake_case")]
 pub enum ScratchScope { Run, Goal, Both }
@@ -54,9 +54,6 @@ pub enum LiveCommand {
     /// Compose an unprepared ordinary submission from this UI's settings and enqueue it in an explicit collection. Acceptance is not execution.
     #[schemars(extend("x-mrc-outcome" = "owner_reply"))]
     QueueAppend {goal_id:String,queue_id:String,prompt:String},
-    /// Submit consolidation for the explicitly expected selected Goal. Acceptance is not completion.
-    #[schemars(extend("x-mrc-outcome" = "owner_reply", "x-mrc-text" = serde_json::json!({"positionals":["goal_id"]})))]
-    Consolidate { goal_id:String },
     /// Read the latest answer only for the expected selected Goal, retaining absence and in-progress facts.
     #[schemars(extend("x-mrc-outcome" = "owner_reply", "x-mrc-text" = serde_json::json!({"positionals":["goal_id"]})))]
     LastAnswer { goal_id:String },
@@ -242,7 +239,7 @@ impl Validate for LiveCommand { fn validate(&self) -> Result<(), Invalid> {
                 _=>Err(Invalid("invalid Goal command action")),
             }
         },
-        Self::Consolidate{goal_id}|Self::LastAnswer{goal_id}=>super::state::identifier(goal_id),
+        Self::LastAnswer{goal_id}=>super::state::identifier(goal_id),
         _=>Ok(())
     }
 } }
@@ -285,7 +282,6 @@ pub fn live_description() -> super::mailbox::LiveDescription {
             "goal_choose":crate::schemas::generated::<GoalChosen>(),
             "queue_append":crate::schemas::generated::<SubmissionAccepted>(),
             "goal_previous":crate::schemas::generated::<GoalSelection>(),
-            "consolidate":crate::schemas::generated::<SubmissionAccepted>(),
             "scratch":{"type":"object"},"inspect":{"type":"object"},"goal_command":{"type":"object"},
             "last_answer":crate::schemas::generated::<LastAnswer>(),
             "spawn":crate::schemas::generated::<HandoffRequested>(),

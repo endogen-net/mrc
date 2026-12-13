@@ -1,5 +1,6 @@
 //! UI-owned measurement presentation. All rounding and units stay here.
 use super::Fields;
+use presentation::model::Role;
 
 #[derive(Debug, PartialEq)]
 pub struct SectionSize {
@@ -17,41 +18,74 @@ pub struct Sizes {
 #[derive(Debug, PartialEq)]
 struct Breakdown {
     caption: Fields,
-    rows: Vec<(String, Fields)>,
+    rows: Vec<Row>,
     footer: Vec<Fields>,
 }
+/// A group contributes exactly the sum of its children, once.
+pub(super) enum Part<'a> {
+    Item(&'a str, i128),
+    Group(&'a str, Vec<(&'a str, i128)>),
+}
+
+#[derive(Debug, PartialEq)]
+struct Row {
+    title: String,
+    role: Role,
+    value: Fields,
+}
+
 impl Sizes {
-    /// Common units and an explicit display-rounding row make the printed
-    /// arithmetic reconcile without modifying the authoritative byte facts.
     pub(super) fn breakdown(title: &str, total: u64, parts: Vec<(&str, i128)>) -> Self {
+        let parts = parts.into_iter().map(|(name, n)| Part::Item(name, n)).collect();
+        Self::grouped(title, total, parts).expect("validated byte breakdown")
+    }
+
+    /// Check exact bytes before rounding. Subtotals and totals round independently.
+    pub(super) fn grouped(title: &str, total: u64, parts: Vec<Part<'_>>) -> Option<Self> {
         let mut divisor = 1i128;
         while divisor <= i128::from(total) / 1024 { divisor *= 1024; }
-        let (_, unit) = byte_parts(total);
-        let rounded = |n: i128| {
-            let sign = if n < 0 { -1 } else { 1 };
-            sign * if divisor == 1 { n.abs() } else { (n.abs() * 10 + divisor / 2) / divisor }
-        };
-        let amount = |n: i128| {
-            let text = if divisor == 1 { n.to_string() }
-                else { format!("{}{}.{:01}", if n < 0 { "-" } else { "" }, n.abs()/10, n.abs()%10) };
+        let (value, unit) = byte_parts(total);
+        let amount = |bytes: i128| {
+            let text = if divisor == 1 { bytes.to_string() } else {
+                let n = (bytes.abs() * 10 + divisor / 2) / divisor;
+                format!("{}{}.{}", if bytes < 0 && n > 0 { "-" } else { "" }, n/10, n%10)
+            };
             Fields::default().value(text).separator(" ").unit(unit)
         };
-        debug_assert_eq!(parts.iter().map(|(_,n)| *n).sum::<i128>(), i128::from(total));
-        let sum: i128 = parts.iter().map(|(_,n)| rounded(*n)).sum();
-        let mut rows: Vec<_> = parts.into_iter().map(|(name,n)| (name.to_owned(), amount(rounded(n)))).collect();
-        let correction = rounded(i128::from(total)) - sum;
-        if correction != 0 { rows.push(("Display rounding".into(), amount(correction))); }
-        Self { lines: Vec::new(), caption: None, breakdown: Some(Breakdown {
-            caption: {
-                use presentation::model::Role;
-                let (value, unit) = byte_parts(total);
-                Fields::default().push(Role::Label, title).push(Role::Label, " ")
-                    .value(value).push(Role::Label, format!(" {unit}"))
-            }, rows, footer: Vec::new(),
-        }) }
+        let mut rows = Vec::new();
+        let mut counted = 0i128;
+        for part in parts {
+            match part {
+                Part::Item(name, n) => {
+                    counted += n;
+                    rows.push(Row { title: name.into(), role: Role::Description, value: amount(n) });
+                }
+                Part::Group(name, children) => {
+                    let subtotal = children.iter().map(|(_, n)| *n).sum::<i128>();
+                    counted += subtotal;
+                    rows.push(Row { title: name.into(), role: Role::Label, value: amount(subtotal) });
+                    for (child, n) in children {
+                        rows.push(Row { title: format!("  {child}"), role: Role::Description, value: amount(n) });
+                    }
+                }
+            }
+        }
+        if counted != i128::from(total) { return None; }
+        Some(Self { lines: Vec::new(), caption: None, breakdown: Some(Breakdown {
+            caption: Fields::default().push(Role::Label, title).push(Role::Label, " ")
+                    .value(value).push(Role::Label, format!(" {unit}")),
+            rows, footer: Vec::new(),
+        }) })
+    }
+    pub(super) fn heading(&mut self, title: &str) {
+        if let Some(b) = &mut self.breakdown {
+            b.rows.push(Row { title: title.into(), role: Role::Label, value: Fields::default() });
+        }
     }
     pub(super) fn stat(&mut self, title: &str, value: Fields) {
-        if let Some(b) = &mut self.breakdown { b.rows.push((title.into(),value)); }
+        if let Some(b) = &mut self.breakdown {
+            b.rows.push(Row { title: title.into(), role: Role::Description, value });
+        }
     }
     pub(super) fn footer(&mut self, value: Fields) {
         if let Some(b) = &mut self.breakdown { b.footer.push(value); }
@@ -82,16 +116,20 @@ impl Sizes {
                 Some(UnicodeWidthStr::width(number.as_str())),
             _ => None,
         };
-        let widest_number = b.rows.iter().filter_map(|(_,v)| number_width(v)).max().unwrap_or(0);
+        let widest_number = b.rows.iter().filter_map(|row| number_width(&row.value)).max().unwrap_or(0);
         let value_padding = |value: &Fields| number_width(value)
             .map_or(0, |width| widest_number.saturating_sub(width));
-        let widest_value = b.rows.iter().map(|(_,v)|
-            value_padding(v) + UnicodeWidthStr::width(v.plain().as_str())).max().unwrap_or(0);
-        let widest_title = b.rows.iter().map(|(t,_)| UnicodeWidthStr::width(t.as_str())).max().unwrap_or(0);
+        let widest_value = b.rows.iter().map(|row|
+            value_padding(&row.value) + UnicodeWidthStr::width(row.value.plain().as_str())).max().unwrap_or(0);
+        let widest_title = b.rows.iter().map(|row| UnicodeWidthStr::width(row.title.as_str())).max().unwrap_or(0);
         let gap = usize::from(available > widest_value);
         let title_width = widest_title.min(available.saturating_sub(widest_value + gap));
         let mut lines = Vec::new();
-        for (title,value) in &b.rows {
+        for Row { title, role, value } in &b.rows {
+            if value.0.is_empty() {
+                lines.push(Fields::default().push(*role, title));
+                continue;
+            }
             let clipped = clip_title(title,title_width);
             let padding = title_width.saturating_sub(UnicodeWidthStr::width(clipped.as_str())) + gap;
             let mut value = value.clone();
@@ -99,7 +137,7 @@ impl Sizes {
             if let [(Role::Value, _), (Role::Separator, separator), (Role::Unit, _)] = value.0.as_mut_slice() {
                 separator.insert_str(0, &" ".repeat(trailing_padding));
             }
-            lines.push(Fields::from(clipped).description(&" ".repeat(padding)).append(value));
+            lines.push(Fields::default().push(*role, clipped).description(&" ".repeat(padding)).append(value));
         }
         lines.extend(b.footer.clone());
         let body = Fields::joined(&lines).content_for(Purpose::Status,options);
@@ -127,11 +165,6 @@ impl Sizes {
     pub(super) fn is_empty(&self) -> bool {
         self.breakdown.is_none() && self.lines.is_empty()
     }
-    pub(super) fn append_metadata(&mut self, fields: Fields) {
-        if let Some(last) = self.lines.last_mut() {
-            *last = std::mem::take(last).separator(" · ").append(fields);
-        }
-    }
     pub(super) fn prepend(&mut self, line: Fields) {
         self.lines.insert(0, line);
     }
@@ -141,7 +174,13 @@ impl Sizes {
     pub(crate) fn fields(&self) -> Fields {
         if let Some(b) = &self.breakdown {
             let mut lines = vec![b.caption.clone()];
-            lines.extend(b.rows.iter().map(|(title,value)| Fields::from(title.as_str()).description(" ").append(value.clone())));
+            for row in &b.rows {
+                let mut line = Fields::default().push(row.role, &row.title);
+                if !row.value.0.is_empty() {
+                    line = line.description(" ").append(row.value.clone());
+                }
+                lines.push(line);
+            }
             lines.extend(b.footer.clone());
             Fields::joined(&lines)
         } else { Fields::joined(&self.lines) }
@@ -273,15 +312,15 @@ mod tests {
         assert_eq!(clip_title("abc",0),"");
     }
     #[test]
-    fn rounding_is_explicit_and_signed_conversion_is_additive() {
+    fn rounded_rows_do_not_invent_transmitted_bytes() {
         let sizes = Sizes::breakdown("Request body", 1060,
             vec![("Initial",560),("Run",600),("Provider conversion",-100)]);
         assert_eq!(sizes.lines(),["Request body 1.0 KiB","Initial 0.5 KiB","Run 0.6 KiB",
             "Provider conversion -0.1 KiB"]);
         let sizes = Sizes::breakdown("Run body", 1126,vec![("A",563),("B",563)]);
-        assert!(sizes.fields().plain().contains("Display rounding 0.1 KiB"));
+        assert_eq!(sizes.lines(), ["Run body 1.1 KiB", "A 0.5 KiB", "B 0.5 KiB"]);
         let sizes = Sizes::breakdown("Run body", 1128,vec![("A",564),("B",564)]);
-        assert!(sizes.fields().plain().contains("Display rounding -0.1 KiB"));
+        assert_eq!(sizes.lines(), ["Run body 1.1 KiB", "A 0.6 KiB", "B 0.6 KiB"]);
     }
     #[test]
     fn model_is_last_and_retains_semantic_styling() {

@@ -22,7 +22,6 @@ pub async fn invoke_direct(
         Operation::Queue(_, Binding::Client(_))
             | Operation::Submit(_, Binding::Client(_))
             | Operation::SubmitGoal(_, Binding::Client(_))
-            | Operation::ConsolidateGoal(_, Binding::Client(_))
             | Operation::Read(_, Binding::Client(_))
             | Operation::Release(_, Binding::Client(_))
     ) {

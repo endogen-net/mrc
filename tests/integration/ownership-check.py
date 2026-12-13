@@ -16,7 +16,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--bin-dir', type=pathlib.Path)
 args = parser.parse_args()
 source = pathlib.Path(__file__).resolve().parents[2] / "components"
-names = ('goal', 'setup', 'state', 'context', 'submit', 'run', 'execute', 'consolidate')
+names = ('goal', 'setup', 'state', 'context', 'submit', 'run', 'execute')
 binaries = {name: (args.bin_dir / ('mrc-'+name) if args.bin_dir else source/name/'target/debug'/('mrc-'+name)).resolve() for name in names}
 assert all(path.is_file() for path in binaries.values()), 'Build the selected executables first'
 ep = lambda path: dict(command=str(path), args=['invoke'])
@@ -80,7 +80,7 @@ print(json.dumps(p))
     request = envelope('run',dict(selection=dict(type='goal',endpoint=ep(binaries['goal']),config=goal_config,goal=dict(id=goal['id']),expected_revision=goal['revision']),
         runtime=dict(type='profile',directory=str(profile_dir),name='personal',expected_revision=profile['revision']),
         prompt=prompt,overrides={}),
-        dict(setup_endpoint=ep(binaries['setup']),auth_endpoint=ep(fixture),consolidate_endpoint=ep(binaries['consolidate']),output_mode='single'))
+        dict(setup_endpoint=ep(binaries['setup']),auth_endpoint=ep(fixture),output_mode='single'))
     # Failed guards must precede token acquisition and model effects.
     for field,bad in [('selection',goal['revision']+1),('runtime','0'*64)]:
         rejected=copy.deepcopy(request); rejected['input'][field]['expected_revision']=bad

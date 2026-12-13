@@ -58,7 +58,7 @@ remain unknown. Restart preserves session identities and duplicate-admission
 receipts, but does not restore old active/waiting invocations as live work or
 replay them. This avoids turning a stopped interaction into a permanent ordering
 gate; it is not a claim that remote effects have stopped or that retry is safe.
-Queue/Flow recovery and State recording keep their own contracts. See
+Queue recovery and State recording keep their own contracts. See
 [Host scheduling](../components/host/README.md#per-session-unit-scheduling).
 
 CLI refreshes that ownership before deciding whether plain input is a new prompt

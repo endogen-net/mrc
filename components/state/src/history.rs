@@ -1,4 +1,4 @@
-//! Historical evidence, not replay policy or consolidation storage.
+//! Historical evidence, not replay policy.
 use crate::{contract::{Operation, Settlement}, error::{Error, Result}};
 use mrc_reporting::sqlite::{Connection,OptionalExtension};use rusqlite::{params};
 use serde_json::{Value,json};
@@ -134,7 +134,15 @@ pub fn execute(db:&Connection,operation:Operation,trace:mrc_discovery_protocol::
                 params![interaction_id,updated["conversation"].to_string(),updated["evidence"].to_string(),updated["lifecycle"].as_str(),updated["outcome"].as_str(),if updated["lifecycle"]=="settled" {Some(updated["response"].to_string())}else{None},note])?;
             Ok(json!({"receipt":{"interaction_id":interaction_id,"conversation_count":stored.len(),"evidence_count":retained.len(),"lifecycle":updated["lifecycle"]}}))
         }
-        Operation::InteractionGet{interaction_id,scope_id,include_evidence}=>Ok(json!({"interaction":get(db,&interaction_id,scope_id.as_deref(),include_evidence)?})),
+        Operation::InteractionGet{interaction_id,scope_id,include_evidence,projection}=>{
+            // Apply the same transfer projection as a page read, before loading retained blobs.
+            let sql=format!("{} WHERE id=?1 AND (?2 IS NULL OR scope_id=?2)",history_select(include_evidence,projection));
+            let record=db.query_row(&sql,params![interaction_id,scope_id],entry)
+                .optional()?.ok_or_else(||Error::new("not_found","interaction not found"))?;
+            let mut value=json!({"interaction":record});
+            if !projection.is_full(){value["projection"]=json!(projection);}
+            Ok(value)
+        },
         Operation::InteractionRecover{trace_id,scope_id}=>{
             // A scoped trace should identify at most one interaction; reject ambiguity.
             let mut query=db.prepare("SELECT id FROM scoped_interactions WHERE trace_id=?1 AND scope_id=?2 LIMIT 2")?;
@@ -152,7 +160,7 @@ pub fn execute(db:&Connection,operation:Operation,trace:mrc_discovery_protocol::
         }
         Operation::HistoryIndex { actor, scope_id, after_ordinal, through_ordinal, offset } => {
             let last: i64 = db.query_row(HISTORY_HEAD, [&scope_id], |r| r.get(0))?;
-            // Consolidation can cover a now-empty interval; never move its boundary backwards.
+            // Keep the requested lower bound for empty intervals.
             let actor = actor.map(|a| serde_json::to_string(&a).expect("actor"));
             let through = through_ordinal.unwrap_or(last.max(after_ordinal));
             if through > last.max(after_ordinal) { return Err(Error::invalid("upper bound exceeds recorded history")); }

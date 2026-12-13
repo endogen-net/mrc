@@ -92,6 +92,7 @@ pub async fn read_detached_run_display(directory:&Path,goal:&Goal,trace:protocol
     Ok((Last::Unavailable,None))
 }
 fn recorded_format(record:&state::Interaction)->Result<Option<turn::OutputFormat>,Failure>{
+    if record.response["refusal"]==true { return Ok(Some(turn::OutputFormat::Text)); }
     serde_json::from_value(record.execution.get("output_format").cloned().unwrap_or(Value::Null)).map_err(|_|failed())
 }
 
@@ -263,6 +264,9 @@ mod tests {
         r.execution["output_format"]=json!({"type":"text"});assert!(matches!(recorded_format(&r).unwrap(),Some(turn::OutputFormat::Text)));
         r.execution["output_format"]=json!({"type":"json_schema","name":"verdict","strict":false,"schema":{"type":"object"}});
         assert!(matches!(recorded_format(&r).unwrap(),Some(turn::OutputFormat::JsonSchema{name,..}) if name=="verdict"));
+        r.response["refusal"]=json!(true);
+        assert!(matches!(recorded_format(&r).unwrap(),Some(turn::OutputFormat::Text)));
+        r.response.as_object_mut().unwrap().remove("refusal");
         r.execution["output_format"]=json!({"type":"invalid"});assert!(recorded_format(&r).is_err());
     }
     fn prompt_record(trace: protocol::TraceId) -> state::Interaction {

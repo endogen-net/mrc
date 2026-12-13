@@ -12,10 +12,18 @@ pub const COMPONENT: &str = "mrc-tool-queue";
 pub struct CreateInput {#[serde(default)] pub name:Option<String>}
 #[derive(Serialize,Deserialize,JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct CollectionsInput {pub queue_ids:Vec<String>}
+pub struct CollectionsInput {
+    #[schemars(length(min = 1, max = 64))]
+    pub queue_ids: Vec<String>,
+}
 #[derive(Serialize,Deserialize,JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct RenameInput {pub queue_id:String,pub name:Option<String>,pub expected_revision:i64}
+pub struct RenameInput {
+    pub queue_id: String,
+    pub name: Option<String>,
+    #[schemars(range(min = 0, max = 9223372036854775806_i64))]
+    pub expected_revision: i64,
+}
 #[derive(Serialize,Deserialize,JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MoveInput {
@@ -88,6 +96,7 @@ pub struct ReadInput {
     #[serde(default)]
     pub offset: usize,
     #[serde(default = "read_bytes")]
+    #[schemars(range(min = 1, max = 65536))]
     pub max_bytes: usize,
 }
 fn read_bytes() -> usize {
@@ -207,64 +216,64 @@ pub fn schema_definitions(client: bool) -> Vec<(&'static str, Value, Value, &'st
         crate::schemas::generated::<super::tool_runtime::ToolConfig>()
     };
     vec![
-        ("queue_create",crate::schemas::generated::<CreateInput>(),config.clone(),"Queue-owned independent data operation, hosted by the configured Host endpoint. Create an independent Queue collection with its own UUID and optional name; does not associate it with a Goal or start execution. Retain the returned ID; do not retry uncertain admission."),
-        ("queue_collections",crate::schemas::generated::<CollectionsInput>(),config.clone(),"Queue-owned independent data operation, hosted by the configured Host endpoint. Read metadata and live-item counts for 1–64 explicit collection IDs. Names are Queue-owned, not globally unique; does not discover Goal associations."),
-        ("queue_rename",crate::schemas::generated::<RenameInput>(),config.clone(),"Queue-owned independent data operation, hosted by the configured Host endpoint. Rename a collection using its observed metadata revision; null removes the name. Does not change its ID or Goal associations. Do not retry uncertain mutation."),
-        ("queue_move",crate::schemas::generated::<MoveInput>(),config.clone(),"Queue-owned independent data operation, hosted by the configured Host endpoint. Atomically transfer all or selected pending, unreserved items between explicit collections, preserving identity/settings/source order. require_empty rejects an occupied destination; append explicitly permits it. Any blocker rejects the batch without changes. Does not start idle work or change autostart; an already draining destination may execute appended work. Never substitute append or retry an uncertain mutation."),
-        ("queue_clear",crate::schemas::generated::<QueueInput>(),config.clone(),"Queue-owned independent data operation, hosted by the configured Host endpoint. Atomically clear a collection only when every live item is pending and unreserved. Keeps collection identity/name and Goal associations; does not cancel work or delete State history. Full clear is not restorable. Do not retry uncertain mutation."),
+        ("queue_create",crate::schemas::generated::<CreateInput>(),config.clone(),"Create an independent Queue collection with its own UUID and optional name; does not associate it with a Goal or start execution. Retain the returned ID; do not retry uncertain admission."),
+        ("queue_collections",crate::schemas::generated::<CollectionsInput>(),config.clone(),"Read metadata and live-item counts for 1–64 explicit collection IDs. Names are Queue-owned, not globally unique; does not discover Goal associations."),
+        ("queue_rename",crate::schemas::generated::<RenameInput>(),config.clone(),"Rename a collection using its observed revision. Omitting name or passing null removes the name. Does not change its ID or Goal associations. Do not retry uncertain mutation."),
+        ("queue_move",crate::schemas::generated::<MoveInput>(),config.clone(),"Atomically transfer all or selected pending, unreserved items between explicit collections, preserving identity/settings/source order. require_empty rejects an occupied destination; append explicitly permits it. Any blocker rejects the batch without changes. Does not start idle work or change autostart; an already draining destination may execute appended work. Never substitute append or retry an uncertain mutation."),
+        ("queue_clear",crate::schemas::generated::<QueueInput>(),config.clone(),"Atomically clear a collection only when every live item is pending and unreserved. Keeps collection identity/name and Goal associations; does not cancel work or delete State history. Full clear is not restorable. Do not retry uncertain mutation."),
         (
             "queue_add",
             crate::schemas::generated::<AddInput>(),
             config.clone(),
-            "Runtime composition using Host admission and Queue storage; independent configured endpoint, explicit collection target. Enqueue an ordinary model-attributed submission for a collection. Does not start work or change autostart. Do not retry an uncertain acknowledgement.",
+            "Enqueue an ordinary model-attributed submission for a collection. Does not start work or change autostart. Do not retry an uncertain acknowledgement.",
         ),
         (
             "queue_list",
             crate::schemas::generated::<ListInput>(),
             config.clone(),
-            "Host-owned independent status query at the configured endpoint; explicit collection target. Inspect Host Queue state, autostart, stable item numbers, bounded prompt previews and unresolved work. Does not extract items. When more is true, pass the last returned item position as after_number. Defaults to 16 items; maximum 100. Complete original content is available via queue_read.",
+            "Inspect Host Queue state, autostart, stable item numbers, bounded prompt previews and unresolved work. Does not extract items. When more is true, pass the last returned item position as after_number. Defaults to 16 items; maximum 100. Complete original content is available via queue_read.",
         ),
         (
             "queue_read",
             crate::schemas::generated::<ReadInput>(),
             config.clone(),
-            "Queue-owned independent data query, hosted by the configured Host endpoint; explicit item target. Read retained submission or handoff bytes by invocation ID and byte offset. Bounded read; bytes may split UTF-8 or JSON. Concatenate before parsing.",
+            "Read retained submission or handoff bytes by invocation ID and byte offset. Bounded read; bytes may split UTF-8 or JSON. Concatenate before parsing.",
         ),
         (
             "queue_edit",
             crate::schemas::generated::<EditInput>(),
             config.clone(),
-            "Submit-owned independent preparation and guarded Host replacement; explicit collection/item target. Edit only a pending item's prompt, preserving its selections and stable number.",
+            "Edit only a pending item's prompt, preserving its selections and stable number.",
         ),
         (
             "queue_delete",
             crate::schemas::generated::<DeleteInput>(),
             config.clone(),
-            "Submit-owned independent recovery composition; explicit collection/item target. Soft-delete an item after required interrupted State recording acknowledgement. Running/stopping items cannot be deleted. Tombstones clear when the queue becomes empty.",
+            "Soft-delete an item after required interrupted State recording acknowledgement. Running/stopping items cannot be deleted. Tombstones clear when the queue becomes empty.",
         ),
         (
             "queue_restore",
             crate::schemas::generated::<NumberInput>(),
             config.clone(),
-            "Queue-owned independent data mutation hosted by the configured Host endpoint. Restore a deleted item at its original number and position without starting it; recovery references remain intact.",
+            "Restore a deleted item at its original number and position without starting it; recovery references remain intact.",
         ),
         (
             "queue_start",
             crate::schemas::generated::<StartInput>(),
             config.clone(),
-            "Submit-owned independent preparation followed by Host-owned draining; explicit collection/session targets. Start pending or interrupted work through ordinary admission. Preserves autostart; cannot duplicate running/stopping work.",
+            "Start pending or interrupted work through ordinary admission. Preserves autostart; cannot duplicate running/stopping work.",
         ),
         (
             "queue_stop",
             crate::schemas::generated::<QueueInput>(),
             config.clone(),
-            "Submit-owned independent composition over Host drain policy and exact Run steering. Disable autostart and request a graceful handoff for the queued activity. Does not interrupt tools. Acknowledgement is not settlement; inspect queue_list and diagnostics.",
+            "Disable autostart and request a graceful handoff for the queued activity. Does not interrupt tools. Acknowledgement is not settlement; inspect queue_list and diagnostics.",
         ),
         (
             "queue_autostart",
             crate::schemas::generated::<AutostartInput>(),
             config,
-            "Host-owned independent scheduling policy at the configured endpoint; explicit collection target. Set continuation after the current queued task. Enabling while idle does not start execution; disabling lets the current task finish.",
+            "Set continuation after the current queued task. Enabling while idle does not start execution; disabling lets the current task finish.",
         ),
     ]
 }

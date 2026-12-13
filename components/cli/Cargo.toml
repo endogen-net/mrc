@@ -32,7 +32,6 @@ serde_yaml = "0.9"
 zeroize = "1"
 base64 = "0.22"
 protocol = { package = "mrc-discovery-protocol", path = "../wire" }
-mrc-wire-automation = { path = "../wire/automation" }
 mrc-wire-broker = { path = "../wire/broker" }
 mrc-wire-entry = { path = "../wire/entry" }
 mrc-wire-execute = { path = "../wire/execute" }

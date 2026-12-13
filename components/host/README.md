@@ -52,11 +52,10 @@ organizers and State history. State remains the final guard against callers outs
 bounded persistence, and `src/service/units.rs` composes admission, dispatch and
 settlement. An ordinary unit owns one interaction. A composed unit has an owner
 process and at most one sequential child; children cannot queue behind their own
-parent. Flow starts its worker with `SubmitUnit` and submits children through the
-trusted runtime-client `invoke_queued_owned` entry point. Ordinary model submits
+parent. Ordinary model submissions
 never inherit ownership. Queue drains retain one turn across their children;
 Queue stop can withdraw its own undispatched drain without generic unit controls.
-Host knows neither Flow phases/verdicts nor Queue task contents in its scheduler.
+Host schedules work independently of Queue task contents.
 
 Acceptance does not mean execution has started. Activity facts distinguish
 `waiting`, `running`, `interrupted` and `exited`. Waiting invocation packages stay
@@ -95,8 +94,7 @@ ownerless lane and archives a correlated `stale_unit_reaped` warning before
 admitting new work or returning the execution view. `ResolveInterruption` /
 `host_resolve_interruption` remains a compatibility operation for an exact
 retained interruption; it still refuses known live executions, but is no longer
-the normal restart prerequisite. Flow's recovery and Queue's item recording
-remain separate type-specific operations.
+the normal restart prerequisite. Queue records its own item outcomes.
 
 On Linux, direct Host-owned invocation and Mailbox children request SIGKILL if
 their parent dies, including a parent-change race check before exec. This is
@@ -308,7 +306,7 @@ retrieve the complete original package in byte chunks and concatenate before par
 The CLI displays the first page. Use the owner operation with an explicit cursor for later pages.
 
 `QueueCheckReservations` exposes Queue's read-only exact ordered pending-reservation
-check to Flow recovery. An accepted receipt confirms the check, not execution
+check. An accepted receipt confirms the check, not execution
 admission; conflicts never repair reservations or change draining.
 
 ### Submit retention selection (protocol v19)
@@ -323,7 +321,7 @@ automatically, and persisted packages are not silently rewritten.
 
 ### Session execution view (protocol v19)
 
-`goal_execution {session_id}` is a read-only coherent snapshot of the owning unit, its live interactions, and its current mailbox control target. Unit coordinators are not interactions. An active unit with no interaction is the normal between-child interval. Closing a mailbox removes the control target but keeps the finishing interaction visible. `inspect` additionally returns immutable `execution` facts: owning unit, coordinator role, and Host-process-local dispatch order (zero for undispatched retained work). These are Host ownership facts, not Flow phases or success judgments. Clients must not infer Run ownership from component names, the legacy `queued` flag, or Output text.
+`goal_execution {session_id}` is a read-only coherent snapshot of the owning unit, its live interactions, and its current mailbox control target. Unit coordinators are not interactions. An active unit with no interaction is the normal between-child interval. Closing a mailbox removes the control target but keeps the finishing interaction visible. `inspect` additionally returns immutable `execution` facts: owning unit, coordinator role, and Host-process-local dispatch order (zero for undispatched retained work). These facts describe Host ownership. Clients must not infer Run ownership from component names, the legacy `queued` flag, or Output text.
 
 ### Prepared Queue operations (v20)
 

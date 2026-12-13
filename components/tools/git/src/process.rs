@@ -6,7 +6,7 @@ use std::{io::{self, Read}, os::{fd::AsRawFd, unix::process::CommandExt},
 #[derive(Debug)]
 pub struct Error {pub code: Code, pub uncertain: bool,pub facts:serde_json::Map<String,serde_json::Value>,pub prior:Vec<Error>}
 impl Error {pub fn new(code: Code) -> Self {Self {code, uncertain:false,facts:Default::default(),prior:Vec::new()}}
- fn native(mut self,error:io::Error,phase:&str)->Self{self.facts.extend(mrc_reporting::io_facts(&error));self.facts.insert("phase".into(),serde_json::json!(phase));self}
+ pub(crate) fn native(mut self,error:io::Error,phase:&str)->Self{self.facts.extend(mrc_reporting::io_facts(&error));self.facts.insert("phase".into(),serde_json::json!(phase));self}
  pub fn report(&self,context:&mrc_reporting::Context)->io::Result<String>{let mut causes=Vec::new();for error in &self.prior {causes.push(error.report(context)?);}let mut header=context.header(mrc_reporting::report::Level::Error,mrc_reporting::report::Disposition::Observation,self.code.as_str(),"Git process boundary failed",self.facts.clone())?;if !causes.is_empty(){header.causes=Some(causes);}Ok(context.emit(header)?.id().into())}
 }
 pub type Result<T> = std::result::Result<T, Error>;
@@ -44,6 +44,9 @@ fn drain(pipe: &mut impl Read, bytes: &mut Vec<u8>, max: usize, eof: &mut bool) 
     } Ok(())
 }
 pub fn run(cfg: &Config, args: &[String], stop: &dyn Fn() -> bool) -> Result<Captured> {
+    run_with_input(cfg,args,stop,Stdio::null())
+}
+pub(crate) fn run_with_input(cfg: &Config, args: &[String], stop: &dyn Fn() -> bool, input:Stdio) -> Result<Captured> {
     if stop() {return Err(Error::new(Code::Cancelled));}
     let mut child = Command::new(&cfg.git_binary).args([
         "--no-pager", "--no-optional-locks", "--literal-pathspecs",
@@ -55,7 +58,7 @@ pub fn run(cfg: &Config, args: &[String], stop: &dyn Fn() -> bool) -> Result<Cap
         .env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_PAGER", "cat").env("GIT_ATTR_NOSYSTEM", "1")
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .stdin(input).stdout(Stdio::piped()).stderr(Stdio::piped())
         .process_group(0).spawn().map_err(|error|{let mut failure=Error::new(Code::DependencySpawnFailed).native(error,"spawn_git");failure.facts.extend(serde_json::json!({"executable":cfg.git_binary,"cwd":cfg.cwd.0,"arguments":args}).as_object().unwrap().clone());failure})?;
     let mut stdout = child.stdout.take().expect("piped stdout");
     let mut stderr = child.stderr.take().expect("piped stderr");

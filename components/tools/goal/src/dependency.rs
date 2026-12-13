@@ -53,8 +53,27 @@ impl Call {
    }
    return Ok(output::completed(product.result));
   }
-  if matches!(self.operation,G::GoalCommandsSet{..}|G::GoalCommandSet{..}|G::GoalCommandRemove{..}){return Ok(output::completed(product.result));}
-  let goal=match &self.operation{G::GoalResourcesSet{goal,..}|G::GoalActiveSet{goal,..}|G::GoalGet{goal}|G::GoalPathList{goal}|G::GoalPathGet{goal,..}|G::GoalPathAdd{goal,..}|G::GoalPathUpdate{goal,..}|G::GoalPathRemove{goal,..}=>goal,G::GoalList{..}=>return Ok(output::completed(product.result)),_=>unreachable!()};
+  // The owner validates the complete record before the adapter projects it.
+  if matches!(self.operation,G::GoalList{..}) {
+   let page:mrc_wire_session::state::Page<mrc_wire_session::goal::Goal>=serde_json::from_value(product.result).map_err(protocol::codec::DecodeError::Shape)?;
+   let entries=page.entries.into_iter().map(|g|Navigation {
+    id:g.id, name:g.definition.name, active:g.active, revision:g.revision,
+    scope_id:g.definition.scope_id, runtime_ref:g.definition.runtime_ref, session_id:g.resources.session_id,
+   }).collect::<Vec<_>>();
+   return Ok(output::completed(json!({"entries":entries,"next_after_id":page.next_after_id})));
+  }
+  if matches!(self.operation,G::GoalCommandsSet{..}|G::GoalCommandSet{..}|G::GoalCommandRemove{..}) {
+   let result:mrc_wire_session::goal::GoalResult=serde_json::from_value(product.result).map_err(protocol::codec::DecodeError::Shape)?;
+   let mut receipt=CommandReceipt{goal_id:result.goal.id,revision:result.goal.revision,
+    command_count:result.goal.commands.len(),saved:None,removed:None};
+   match &self.operation {
+    G::GoalCommandSet{command,..}=>receipt.saved=Some(command.name.clone()),
+    G::GoalCommandRemove{name,..}=>receipt.removed=Some(name.clone()),
+    _=>{}
+   }
+   return Ok(output::completed(json!(receipt)));
+  }
+  let goal=match &self.operation{G::GoalResourcesSet{goal,..}|G::GoalActiveSet{goal,..}|G::GoalGet{goal}|G::GoalPathList{goal}|G::GoalPathGet{goal,..}|G::GoalPathAdd{goal,..}|G::GoalPathUpdate{goal,..}|G::GoalPathRemove{goal,..}=>goal,_=>unreachable!()};
   if !matches!(self.operation,G::GoalPathRemove{..}) {
    if let Selector::Id{id}=goal{if (if matches!(self.operation,G::GoalGet{..}|G::GoalResourcesSet{..}|G::GoalActiveSet{..}) {product.result["goal"]["id"].as_str()} else {product.result["goal_id"].as_str()})!=Some(id){return Err(protocol::codec::DecodeError::Validation(protocol::validation::Invalid("goal product does not match required framing, correlation, operation or receipt")));}}
   }
@@ -129,6 +148,30 @@ mod definition_tests {
  use super::*;
  fn definition()->Value{json!({"name":"/projects/renamed","instructions":"Unicode: λ","locations":[],"scope_id":"scope","runtime_ref":"default-custom","model":"test-model","reasoning_effort":"low","account":"test-account"})}
  #[test]
+ fn navigation_and_command_receipts_do_not_echo_the_full_definition() {
+  let mut goal=definition();
+  goal["id"]=json!("bound");goal["revision"]=json!(3);goal["active"]=json!(true);
+  for (operation,input,reply) in [
+    ("goal_list",json!({}),json!({"entries":[goal],"next_after_id":null})),
+    ("goal_commands_set",json!({"expected_revision":2,"commands":[]}),json!({"goal":goal})),
+    ("goal_get",json!({}),json!({"goal":goal})),
+  ]{
+   let mut raw=super::tests::raw();
+   raw["operation"]=json!(operation);
+   raw["input"]=input;
+   let r=Request::parse(raw).unwrap();
+   let call=Call::prepare(r.trace_id,r.operation,None,&[]).unwrap();
+   let envelope=json!({"protocol":"mrc-component","version":1,"trace_id":call.trace_id,"request_id":call.correlation,"result":reply});
+   let value=call.validate(format!("{envelope}\n").as_bytes()).unwrap();
+   let result=&value["result"];
+   match operation {
+    "goal_list"=>{assert_eq!(result["entries"][0]["id"],"bound");assert!(result["entries"][0].get("instructions").is_none());},
+    "goal_get"=>assert_eq!(result["goal"]["instructions"],"Unicode: λ"),
+    _=>{assert_eq!(result["revision"],3);assert_eq!(result["command_count"],0);assert!(result.get("goal").is_none());},
+   }
+  }
+ }
+ #[test]
  fn definition_writes_use_public_operations_and_validate_receipts(){
   for create in [true,false] {
    let mut raw=super::tests::raw();
@@ -177,7 +220,7 @@ mod definition_tests {
  use super::*;
  fn raw()->Value{
   let mut raw=super::tests::raw();raw["operation"]=json!("goal_resources_set");
-  raw["input"]=json!({"goal":{"id":"selected"},"expected_revision":2,"resources":{"queue_id":"q","session_id":"new-session","flow_ids":[],"cron_ids":[]}});raw
+  raw["input"]=json!({"goal":{"id":"selected"},"expected_revision":2,"resources":{"queue_id":"q","session_id":"new-session","cron_ids":[]}});raw
  }
  #[test]fn resources_use_explicit_selector_and_guard_and_validate_exact_receipt(){
   let raw=raw();let r=Request::parse(raw.clone()).unwrap();let p=Call::prepare(r.trace_id,r.operation,Some("id".into()),&[]).unwrap();
@@ -190,7 +233,7 @@ mod definition_tests {
   let bytes=|v:&Value|format!("{v}\n").into_bytes();
   assert!(p.validate(&bytes(&v)).is_ok());
   for field in ["revision","resources","id"]{
-   let mut bad=v.clone();bad["result"]["goal"][field]=match field{"revision"=>json!(4),"id"=>json!("wrong"),_=>json!({"queue_id":"q","session_id":"old-session","flow_ids":[],"cron_ids":[]})};
+   let mut bad=v.clone();bad["result"]["goal"][field]=match field{"revision"=>json!(4),"id"=>json!("wrong"),_=>json!({"queue_id":"q","session_id":"old-session","cron_ids":[]})};
    assert!(p.validate(&bytes(&bad)).is_err());
   }
  }

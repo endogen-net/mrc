@@ -64,7 +64,7 @@ async fn contract(label: &str, endpoint: &Endpoint) -> Result<(), Failure> {
         "mrc-auth" => protocol::ComponentRole::Auth, "mrc-run" => protocol::ComponentRole::Run,
         "mrc-turn" => protocol::ComponentRole::Turn, "mrc-execute" => protocol::ComponentRole::Execute,
         "mrc-context" => protocol::ComponentRole::Context, "mrc-state" => protocol::ComponentRole::State,
-        "mrc-policy" => protocol::ComponentRole::Policy, "mrc-understanding" => protocol::ComponentRole::Understanding,
+        "mrc-policy" => protocol::ComponentRole::Policy,
         "mrc-artifact" => protocol::ComponentRole::Artifact, _ => return Err(Failure::new("dependency_error", false)),
     };
     if discovery.component.role != Some(role) || !discovery.contracts.iter().any(selected)
@@ -126,7 +126,7 @@ pub(super) async fn check_report(runtime: &RuntimeDefinition) -> HealthReport {
     if let Some(artifact) = &runtime.execution.artifact { endpoints.push(("mrc-artifact", Endpoint { client:None,ssh:artifact.ssh.clone(), discovery:None, command: artifact.binary.clone(), args: vec!["invoke".into()] })); }
     if let Some(context) = &runtime.context {
         endpoints.push(("mrc-context", context.endpoint.clone()));
-        for (label, source) in [("mrc-state", Some(&context.config.state)), ("mrc-policy", context.config.policy.as_ref()), ("mrc-understanding", context.config.understanding.as_ref())].into_iter().filter_map(|(label, source)| source.map(|source| (label, source))) {
+        for (label, source) in [("mrc-state", Some(&context.config.state)), ("mrc-policy", context.config.policy.as_ref())].into_iter().filter_map(|(label, source)| source.map(|source| (label, source))) {
             endpoints.push((label, source.endpoint.clone()));
         }
     }
@@ -179,9 +179,9 @@ mod tests {
     }
     #[test]
     fn operation_checks_support_enums_without_matching_unrelated_fields() {
-        let schema = json!({"properties":{"operation":{"enum":["build","consolidate"]}}});
+        let schema = json!({"properties":{"operation":{"enum":["build","describe"]}}});
         assert!(declares_operation(&schema, "build"));
-        assert!(declares_operation(&schema, "consolidate"));
+        assert!(declares_operation(&schema, "describe"));
         assert!(!declares_operation(&schema, "run"));
         assert!(!declares_operation(&json!({"properties":{"other":{"enum":["build"]}}}), "build"));
         let variant = json!({"oneOf":[schema]});

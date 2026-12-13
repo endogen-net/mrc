@@ -96,9 +96,8 @@ invocation and owner handlers as the full structured interface:
 /cmd list|show NAME|run NAME
 /env [NAME]
 /wizard [global|NAME|ID]
-/consolidate
 /last
-/stats [context|history|consolidation|run|turn]
+/stats [context|history|run|turn]
 /detach
 ```
 
@@ -107,8 +106,8 @@ invocation and owner handlers as the full structured interface:
 `/steer` address the current exact Run; they never switch to a future setting or
 another Run if no target exists. `/future-reasoning` without an argument inspects
 the UI's future overrides. `/stats` defaults to the retained context measurement.
-`/wizard`, `/consolidate`, and `/last` use the selected Goal by default; an explicit
-Wizard Goal or `global` is also accepted. `F6` and `/env` select an environment. Consolidation acceptance is not completion.
+`/wizard` and `/last` use the selected Goal by default. An explicit
+Wizard Goal or `global` is also accepted. `F6` and `/env` select an environment.
 
 `/pause` and `/resume` address the exact attached Run through its existing live
 control interface. Pause parks before the next model invocation or individual
@@ -135,6 +134,30 @@ artifact references. A pending or unrecorded result is not fabricated. Keeping
 the live cursor separate from State evidence avoids copying raw tool arguments
 into Host control metadata. The structured `cli.inspect` operation also serves
 an explicitly addressed, attached CLI.
+
+The following queries use the same recorded-call selection as
+[`state_interaction_calls`](../tools/state/README.md).
+
+```text
+/inspect calls from 87 through 95
+/inspect calls tool exec contains cargo check
+/inspect run 7 arguments from 92 through 92
+/inspect run 7 result from 92 through 92
+/inspect changes
+/inspect coverage path /project/src/main.rs
+```
+
+Use `run N` for an earlier Goal ordinal. Otherwise the CLI follows the active
+trace, or the latest recorded interaction while idle. Filters keep original
+call numbers. Place `contains TEXT` or `path PATH` last. Continue a page with
+the printed `from N prefix N` values and the same selection. The prefix fixes
+the recording at the first page even while new calls arrive. For later work
+start a new selection. Changes cover effects reported by the selected tools.
+Coverage separates file versions and gives direct-read ranges for this page.
+
+For `git_apply`, the dispatch line and `/inspect calls` show the requested
+mode (`check` or `apply`) and patch path. Use the recorded result to verify
+the outcome. Only an apply report can supply Git statistics to `/inspect changes`.
 
 `/cmd list`, `/cmd show NAME` and `/cmd run NAME` use the selected Goal's stored
 shell commands. Typed execution and optional Goal keybindings use the same
@@ -252,7 +275,6 @@ Key targets use the same command line as the prompt. Flat key maps still apply i
 /cli future_reasoning_set high
 /cli future_reasoning_reset
 /cli last_answer GOAL_ID
-/cli consolidate GOAL_ID
 /cli queue_append {"goal_id":"GOAL_ID","queue_id":"QUEUE_ID","prompt":"work"}
 /cli wizard_open {"goal":{"id":"GOAL_ID"}}
 /cli detach
@@ -312,9 +334,8 @@ exact identity. A selected picker result alone does not attach a Goal.
 State rebinding fails afterward, failure facts identify the changed selection.
 All admitted work continues after selection changes or detach.
 
-Consolidation and last-answer requests carry the expected selected Goal ID and
-reject a changed selection. Consolidation requires an idle UI attachment;
-acceptance is not completion. Queued prompt composition retains the ordinary
+Last-answer requests carry the expected Goal ID and reject a changed selection.
+Queued prompt composition retains the ordinary
 Submit package and explicit collection ID without eager execution. Submit still
 prepares at dispatch. `environment_switch`, `spawn` and `wizard_open` now
 return `{ "handoff_requested": true }` when the transition is staged, or false
@@ -351,7 +372,7 @@ the same document for routing, target selection and the supported single-hop lim
 ## Observations and normal input
 
 `measurement` returns the exact retained producer measurement (or absence), its
-source and timestamp. History/consolidation measurements describe the prepared
+source and timestamp. History measurements describe the prepared
 snapshot, not fresh State totals. Observation completeness is never invented.
 
 Shell-command counting and its separate statistics database have been removed.
@@ -454,14 +475,36 @@ reconciliation, not transport repair or replay of a Model Interaction.
 
 The CLI registers a session diagnostic receiver with Broker. By default it displays a model’s `inform(message)` call as a themed `[model note]` on the current Run. An observing Wizard can read the same `model.note` diagnostic through that receiver. Use `--diagnostics` to display other raw diagnostics as well.
 
-Context composition uses a `[context: initial total …]` header with Context's
-authoritative serialized total (including JSON framing). Its detail rows show
-recent interactions and older interaction notes without a duplicate History
-subtotal. This is the prepared context size, not necessarily Turn's `Initial`
-size after provider-format conversion. Turn and Run keep their own totals in
-their headers. Missing or unknown-unit totals are not inferred.
+### Reading the input measurements
 
-The Context accounting shows recent interactions and older notes within history. Both contribute to Initial in the provider request. The Run accounting shows the tool-result window and its median size.
+The three headings describe the same request at different stages. Each total
+counts its own bytes once. Indented rows explain a subtotal. The CLI rounds
+values for display after adding the exact bytes, so displayed figures can
+differ slightly from the total.
+
+- **Context** shows the instructions, interaction history window
+  and current user prompt. The Instructions total includes both JSON string
+  quotes. The history subtotal combines recent interactions and older notes.
+- **Run** shows the tool catalogue and the working input for this Turn. Run
+  Scratch separates working notes from the combined Progress and Prospect
+  entry. Tool results separate full results from older references. Full tool
+  calls and their arguments have separate sizes. Older tool-call references
+  count each compact call once, including its Turn reference.
+  Input item metadata and framing includes
+  the remaining reasoning item fields and syntax after counting the summaries
+  and encrypted data.
+- **Windows** shows bytes used for full tool results and for full calls
+  including arguments. The tool-interaction count covers both sides of each
+  call, including references. For example, `128/128 · 150 in Run` means the
+  newest 128 of 150 interactions are included automatically. Fresh batches
+  and one-request recalls can temporarily exceed the limits. Assistant-message
+  Turns, reasoning summaries and encrypted items have their own counts.
+  These rows add no bytes to the Run total.
+- **Turn** shows the serialized request size. The CLI lists the values of
+  `request.instructions`, `request.input` and `request.tools` when present.
+  Request settings and framing includes all other top-level values, the field
+  names and the outer JSON syntax. Each dispatch shows the response format,
+  model and reasoning effort. Provider token counts appear separately.
 
 ## Building
 

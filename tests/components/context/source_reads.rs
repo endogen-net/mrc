@@ -4,7 +4,7 @@ mod support;
 use support::*;
 use serde_json::{Value, json};
 
-struct Stores { directory: Directory, state: Value, understanding: Value, policy: Value }
+struct Stores { directory: Directory, state: Value, policy: Value }
 impl Stores {
     fn new() -> Self {
         let directory = Directory::new();
@@ -13,8 +13,8 @@ impl Stores {
             let command = std::env::var(&key).expect("select dependency executable with MRC_CONTEXT_TEST_* env");
             source(&command, vec!["invoke".into()], &directory.0.join(format!("{component}.sqlite")))
         };
-        let stores = Self { state:selected("state"), understanding:selected("understanding"), policy:selected("policy"), directory };
-        for (source, protocol) in [(&stores.state,"mrc-component"), (&stores.understanding,"mrc-component"), (&stores.policy,"mrc-component")] {
+        let stores = Self { state:selected("state"), policy:selected("policy"), directory };
+        for (source, protocol) in [(&stores.state,"mrc-component"), (&stores.policy,"mrc-component")] {
             let response = query(source, protocol, "database_init", json!({}));
             assert_eq!(response["protocol"], "mrc-component");
         }
@@ -22,7 +22,6 @@ impl Stores {
     }
     fn build(&self) -> Value {
         let mut r = request(&self.state);
-        r["config"]["understanding"] = self.understanding.clone();
         r["config"]["policy"] = self.policy.clone();
         r["config"]["history_page_size"] = json!(1);
         r
@@ -34,12 +33,6 @@ impl Stores {
             {"kind":"message","role":"user","content":text}],"response":null}); }
         let response = query(&self.state, "mrc-component", "interaction_record", input);
         assert_eq!(response["protocol"], "mrc-component"); response["result"]["interaction"].clone()
-    }
-    fn publish(&self, ordinal: u64, boundary: Option<&str>) {
-        let result = query(&self.understanding, "mrc-component", "publish", json!({"scope_id":"scope",
-            "understanding_type":"consolidation","expected_revision":0,"content":"revisable understanding",
-            "coverage":{"through_ordinal":ordinal,"through_interaction_id":boundary}}));
-        assert_eq!(result["protocol"], "mrc-component");
     }
     fn put(&self, doc: &str, expected: u64, content: &str) {
         let response = query(&self.policy, "mrc-component", "document_put", json!({"document_id":doc,
@@ -59,16 +52,16 @@ fn prepared(response: &Value) {
     assert_eq!(response["protocol"], "mrc-component", "{response}");
     assert!(response.get("error").is_none());
     assert_eq!(response["result"]["sources"]["history"]["complete"], true);
-    assert_eq!(response["result"]["history"].as_array().unwrap().last().unwrap(),
+    assert_eq!(response["result"]["input"].as_array().unwrap().last().unwrap(),
         &json!({"type":"message","message":{"role":"user","content":"current"}}));
     let result = &response["result"];
-    let used = serde_json::to_vec(&json!({"instructions":result["instructions"],"history":result["history"]})).unwrap().len();
+    let used = serde_json::to_vec(&json!({"instructions":result["instructions"],"input":result["input"]})).unwrap().len();
     assert_eq!(result["budget"]["used"], used);
 }
 
 #[test]
-#[ignore = "requires explicitly selected independently built State/Understanding/Policy executables"]
-fn no_consolidation_and_policy_order_use_real_stores_without_mutation() {
+#[ignore = "requires explicitly selected independently built State/Policy executables"]
+fn policy_order_use_real_stores_without_mutation() {
     let stores = Stores::new();
     stores.put("a", 0, "first pinned"); stores.put("a", 1, "not selected latest"); stores.put("b", 0, "second");
     let mut request = stores.build();
@@ -76,37 +69,36 @@ fn no_consolidation_and_policy_order_use_real_stores_without_mutation() {
     let before = stores.history();
     let response = context(&request); prepared(&response);
     let sources = &response["result"]["sources"];
-    assert!(sources["consolidation"].is_null()); assert_eq!(sources["policies"], request["input"]["policies"]);
+    assert_eq!(sources["policies"], request["input"]["policies"]);
     assert_eq!(sources["history"]["through_ordinal"], 0);
     assert_eq!(response["result"]["instructions"], "second\n\nfirst pinned\n\nsecond");
     assert_eq!(before, stores.history());
     request["input"]["policies"][1]["revision"] = json!(99);
     assert_eq!(context(&request)["code"], "source_failed");
     request["input"]["policies"] = json!([]);
-    request["config"]["understanding"]["config"]["database_path"] = json!(stores.directory.0.join("absent.sqlite"));
+    request["config"]["state"]["config"]["database_path"] = json!(stores.directory.0.join("absent.sqlite"));
     assert_eq!(context(&request)["code"], "source_failed");
     assert!(!stores.directory.0.join("absent.sqlite").exists());
 }
 
 #[test]
-#[ignore = "requires explicitly selected independently built State/Understanding/Policy executables"]
-fn correct_coverage_and_paginated_subsequent_history() {
+#[ignore = "requires explicitly selected independently built State/Policy executables"]
+fn paginated_history_starts_at_scope_origin() {
     let stores = Stores::new();
-    let covered = stores.record("scope", "covered", true);
+    stores.record("scope", "covered", true);
     stores.record("different", "not in selected scope", true);
     stores.record("scope", "later one", true); stores.record("scope", "later two", true);
-    stores.publish(1, covered["id"].as_str());
     let before = stores.history();
     let response = context(&stores.build()); prepared(&response);
     let history = &response["result"]["sources"]["history"];
     assert_eq!(response["result"]["instructions"], "");
-    let replay = response["result"]["history"].as_array().unwrap();
+    let replay = response["result"]["input"].as_array().unwrap();
     assert_eq!(replay.len(), 4);
-    assert!(replay[0]["message"]["content"].as_str().unwrap().starts_with("Historical understanding"));
+    assert_eq!(replay[0]["message"]["content"], "covered");
     assert_eq!(replay[1]["message"]["content"], "later one");
     assert_eq!(replay[2]["message"]["content"], "later two");
-    assert_eq!(history["after_ordinal"], 1); assert_eq!(history["through_ordinal"], 3);
-    assert_eq!(history["interactions"].as_array().unwrap().iter().map(|r| r["ordinal"].as_u64().unwrap()).collect::<Vec<_>>(), [2,3]);
+    assert_eq!(history["after_ordinal"], 0); assert_eq!(history["through_ordinal"], 3);
+    assert_eq!(history["interactions"].as_array().unwrap().iter().map(|r| r["ordinal"].as_u64().unwrap()).collect::<Vec<_>>(), [1,2,3]);
     assert_eq!(before, stores.history());
     let mut request = stores.build(); request["config"]["max_history_interactions"] = json!(1);
     assert_eq!(context(&request)["code"], "history_limit");
@@ -115,28 +107,7 @@ fn correct_coverage_and_paginated_subsequent_history() {
 }
 
 #[test]
-#[ignore = "requires explicitly selected independently built State/Understanding/Policy executables"]
-fn wrong_scope_stale_ordinal_missing_and_pending_coverage_fail() {
-    for case in ["wrong_scope","stale_ordinal","missing","pending"] {
-        let stores = Stores::new();
-        let boundary = stores.record(if case == "wrong_scope" { "other" } else { "scope" }, "boundary", case != "pending");
-        stores.publish(if case == "stale_ordinal" { 2 } else { 1 },
-            if case == "missing" { Some("no-such-interaction") } else { boundary["id"].as_str() });
-        let response = context(&stores.build());
-        assert_eq!(response["outcome"], "failed");
-        assert_eq!(response["code"], if ["wrong_scope","missing"].contains(&case) { "source_failed" } else { "coverage_invalid" }, "case {case}");
-        assert!(response.get("result").is_none());
-    }
-    let stores = Stores::new(); stores.publish(0, None);
-    let response = context(&stores.build()); prepared(&response);
-    assert_eq!(response["result"]["sources"]["consolidation"]["coverage"]["through_ordinal"], 0);
-    stores.record("scope", "unsettled", false);
-    let response = context(&stores.build()); prepared(&response);
-    assert_eq!(response["result"]["replay"]["excluded_interactions"][0]["reason"], "not_completed");
-}
-
-#[test]
-#[ignore = "requires explicitly selected independently built State/Understanding/Policy executables"]
+#[ignore = "requires explicitly selected independently built State/Policy executables"]
 fn pagination_keeps_original_upper_boundary_during_a_concurrent_append() {
     let stores = Stores::new();
     stores.record("scope", "one", true); stores.record("scope", "two", true);
@@ -166,7 +137,7 @@ sys.stdout.write(reply)
 }
 
 #[test]
-#[ignore = "requires explicitly selected independently built State/Understanding/Policy executables"]
+#[ignore = "requires explicitly selected independently built State/Policy executables"]
 fn canonical_replay_preserves_required_data_and_excludes_incomplete_records() {
     let stores = Stores::new();
     let call = json!({"version":1,"provider":"openai_responses","output":[
@@ -191,7 +162,7 @@ fn canonical_replay_preserves_required_data_and_excludes_incomplete_records() {
     let response = context(&stores.build()); prepared(&response);
     assert_eq!(response["trace_id"], "11111111-1111-4111-8111-111111111111");
     assert_eq!(before["entries"][0]["execution"]["trace_id"], "22222222-2222-4222-8222-222222222222");
-    let replay = &response["result"]["history"];
+    let replay = &response["result"]["input"];
     assert!(!serde_json::to_string(replay).unwrap().contains("22222222-2222-4222-8222-222222222222"));
     assert_eq!(replay.as_array().unwrap().len(),5);
     assert_eq!(replay[1]["continuation"]["output"],json!([call["output"][1]])); assert_eq!(replay[2]["output"],json!({"actual":"result"}));
@@ -219,7 +190,7 @@ fn canonical_replay_preserves_required_data_and_excludes_incomplete_records() {
             assert_eq!(response["code"],code); assert!(response.get("result").is_none());
         } else {
             prepared(&response);
-            assert_eq!(response["result"]["history"].as_array().unwrap().len(), 1);
+            assert_eq!(response["result"]["input"].as_array().unwrap().len(), 1);
             assert_eq!(response["result"]["replay"]["excluded_interactions"][0]["reason"], code);
         }
     }
@@ -231,8 +202,7 @@ fn prepared_input_composes_with_built_run_and_execute_without_recording() {
     use std::os::unix::fs::PermissionsExt;
     let stores = Stores::new();
     stores.put("policy", 0, "governing policy");
-    let covered = stores.record("scope", "covered conversation", true);
-    stores.publish(1, covered["id"].as_str());
+    stores.record("scope", "covered conversation", true);
     let old_continuation = json!({"version":1,"provider":"openai_responses","output":[
         {"type":"reasoning","encrypted_content":"required-prior-data"},
         {"type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"previous answer"}]}
@@ -260,16 +230,16 @@ p = json.load(open(expected))
 assert r['protocol']=='mrc-component' and r['operation']=='turn' and r['version']==1
 assert r['config']['settings']['instructions']==p['instructions']
 c = r['input']['context']
-assert c[:len(p['history'])]==p['history']
+assert c[:len(p['input'])]==p['input']
 assert [t['name'] for t in r['input']['tools']]==['synthetic']
 with open(log, 'a') as f: f.write(json.dumps(c)+'\n')
-if len(c)==len(p['history']):
+if len(c)==len(p['input']):
     text, calls = '', [{'id':'new-call','name':'synthetic','arguments':{'value':'fixture'}}]
     output = [{'type':'reasoning','encrypted_content':'required-new-data'},
               {'type':'function_call','status':'completed','call_id':'new-call','name':'synthetic',
                'arguments':'{"value":"fixture"}','namespace':'mrc'}]
 else:
-    assert len(c)==len(p['history'])+2
+    assert len(c)==len(p['input'])+2
     assert c[-2]['type']=='continuation' and c[-2]['continuation']['output'][1]['call_id']=='new-call'
     assert c[-1]['type']=='tool_result' and c[-1]['id']=='new-call'
     assert c[-1]['output']=={'output':{'synthetic':True,'value':'fixture'},'reference':None}
@@ -300,7 +270,7 @@ print(json.dumps(reply))
     let run = std::env::var("MRC_CONTEXT_TEST_RUN").expect("select built Run");
     let execute = std::env::var("MRC_CONTEXT_TEST_EXECUTE").expect("select built Execute");
     let response = machine(&run, &["invoke".into()], &json!({"trace_id":"11111111-1111-4111-8111-111111111111","protocol":"mrc-component","version":1,"operation":"run",
-        "request_id":"synthetic-composition","input":{"history":built["result"]["history"],"items":[]},
+        "request_id":"synthetic-composition","input":{"history":built["result"]["input"],"items":[]},
         "config":{"include_evidence":true,"credentials":{"type":"snapshot","access_token":"SYNTHETIC-NOT-A-CREDENTIAL","expires_at":4102444800u64},
             "settings":{"model":"synthetic-fixture","instructions":built["result"]["instructions"],"reasoning_effort":"none","reasoning_summary":"none","reasoning_context":"current_turn"},
             "turn_endpoint":{"command":"/usr/bin/python3","args":[turn,expected,log]},
@@ -310,7 +280,7 @@ print(json.dumps(reply))
     assert_eq!(response["result"]["texts"],json!(["synthetic final answer"]));
     assert_eq!(response["result"]["turns"],2); assert_eq!(response["result"]["tool_calls_completed"],1);
     let history = response["result"]["evidence"]["history"].as_array().unwrap();
-    let prefix = built["result"]["history"].as_array().unwrap();
+    let prefix = built["result"]["input"].as_array().unwrap();
     assert_eq!(&history[..prefix.len()],prefix); assert_eq!(history.len(),prefix.len()+3);
     assert_eq!(history[prefix.len()+1]["type"],"tool_result");
     assert_eq!(history[prefix.len()+1]["id"],"new-call");
@@ -321,8 +291,8 @@ print(json.dumps(reply))
 
 
 #[test]
-#[ignore = "requires explicitly selected built State/Understanding/Policy/Run/Execute; synthetic Turn"]
-fn conversation_projection_composes_with_recording_and_understanding_coverage() {
+#[ignore = "requires explicitly selected built State/Policy/Run/Execute; synthetic Turn"]
+fn conversation_projection_composes_with_recording_and_outcomes() {
     let stores = Stores::new();
     stores.put("policy", 0, "selected policy");
     let run = std::env::var("MRC_CONTEXT_TEST_RUN").expect("select built Run");
@@ -347,7 +317,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
     build["input"]["prompt"] = json!("first question");
     let first = context(&build);
     assert_eq!(first["result"]["replay"]["projection"], "conversation_v1");
-    let history = first["result"]["history"].as_array().unwrap();
+    let history = first["result"]["input"].as_array().unwrap();
     let result = machine(&run, &["invoke".into()], &json!({"trace_id":build["trace_id"],"protocol":"mrc-component","version":1,"operation":"run",
         "input":{"history":&history[..history.len()-1],"items":[history.last().unwrap()]},
         "config":{"credentials":{"type":"snapshot","access_token":"credential-not-retained","expires_at":4102444800u64},
@@ -364,7 +334,7 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
     assert!(!entry.to_string().contains("credential-not-retained"));
     build["input"]["prompt"] = json!("second question");
     let second = context(&build);
-    assert_eq!(second["result"]["history"],json!([
+    assert_eq!(second["result"]["input"],json!([
         {"type":"message","message":{"role":"user","content":"first question"}},
         {"type":"message","message":{"role":"assistant","content":"confirmed answer"}},
         {"type":"message","message":{"role":"user","content":"second question"}}
@@ -372,7 +342,6 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
     assert_eq!(second["result"]["sources"]["history"]["through_ordinal"],1);
     assert!(!second.to_string().contains("opaque-execution-sentinel"));
     assert_eq!(recorded,stores.history());
-    stores.publish(1,entry["id"].as_str());
     let failed = query(&stores.state,"mrc-component","interaction_record",json!({"scope_id":"scope","expected_history_head":1,
         "input":[{"type":"message","message":{"role":"user","content":"requirement from failed attempt"}}],"execution":null,
         "settlement":{"outcome":"failed","conversation":[],"response":null}}));
@@ -382,21 +351,14 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
     assert!(pending.get("result").is_some(),"{pending}");
     let before = stores.history();
     let tail = context(&build);
-    let history = tail["result"]["history"].as_array().unwrap();
-    assert!(history[0]["message"]["content"].as_str().unwrap().contains("revisable understanding"));
-    assert_eq!(history[1]["message"]["content"],"requirement from failed attempt");
-    assert!(history[2]["message"]["content"].as_str().unwrap().contains("failed"));
-    assert_eq!(history[3]["message"]["content"],"second question");
-    assert_eq!(history.len(),4);
-    assert_eq!(tail["result"]["sources"]["history"]["after_ordinal"],1);
+    let history = tail["result"]["input"].as_array().unwrap();
+    assert_eq!(&history[..2], &second["result"]["input"].as_array().unwrap()[..2]);
+    assert_eq!(history[2]["message"]["content"],"requirement from failed attempt");
+    assert!(history[3]["message"]["content"].as_str().unwrap().contains("failed"));
+    assert_eq!(history[4]["message"]["content"],"second question");
+    assert_eq!(history.len(),5);
+    assert_eq!(tail["result"]["sources"]["history"]["after_ordinal"],0);
     assert_eq!(tail["result"]["sources"]["history"]["through_ordinal"],3);
     assert_eq!(tail["result"]["replay"]["excluded_interactions"],json!([{"id":pending["result"]["interaction"]["id"],"reason":"not_completed"}]));
     assert_eq!(before,stores.history());
-}
-
-#[test]
-fn context_rejects_the_removed_effectful_operation() {
- let d=Directory::new();let source=source("/missing",vec![],&d.0.join("unused.sqlite"));
- let mut request=request(&source);request["operation"]=json!("consolidate");
- let result=context(&request);assert_eq!(result["code"],"input_invalid");
 }

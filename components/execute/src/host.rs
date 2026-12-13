@@ -140,15 +140,18 @@ impl Host {
             discovery,
         ))
     }
-    /// Reuse an explicit discovery product without re-running tool discovery.
-    pub async fn from_catalog(trace_id: protocol::correlation::TraceId, catalog: Catalog,
-        timeout: Duration, capture: Option<&Path>,
-        output_targets: Vec<protocol::output::Target>, _cancel: &CancellationToken,
-    ) -> Result<(Self, Discovery), Box<Discovery>> {
-        let d=Discovery {descriptions:catalog.registrations.iter().map(|r|r.description.clone()).collect(),catalog:catalog.clone(),exchanges:vec![],failure:None};
-        let location=capture.map(Path::to_path_buf);
-        let registered=catalog.registrations.into_iter().map(|r|(r.description.name.clone(),(r.path,r.description))).collect();
-        Ok((Self {trace_id,registered,location,call_ids:HashSet::new(),timeout,tool_config:BTreeMap::new(),runtime:Default::default(),workdir:None,session_id:None,output_targets},d))
+    /// Consume the validated registrations. Only actual discovery produces evidence.
+    pub fn from_catalog(
+        trace_id: protocol::correlation::TraceId, catalog: Catalog,
+        timeout: Duration, capture: Option<&Path>, output_targets: Vec<protocol::output::Target>,
+    ) -> Self {
+        let registered = catalog.registrations.into_iter()
+            .map(|r| (r.description.name.clone(), (r.path, r.description))).collect();
+        Self {
+            trace_id, registered, timeout, location: capture.map(Path::to_path_buf),
+            call_ids: HashSet::new(), tool_config: BTreeMap::new(), runtime: Default::default(),
+            workdir: None, session_id: None, output_targets,
+        }
     }
     pub fn configure(&mut self, configs: BTreeMap<String,Value>, runtime: protocol::interfaces::runtime_gate::Routes, workdir: Option<String>, session_id: Option<String>) -> Result<(), Failure> {
         if let Some(path)=&workdir {protocol::interfaces::invocation::absolute(path).map_err(|_|Failure::new("input_invalid"))?;}

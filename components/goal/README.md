@@ -291,12 +291,12 @@ Goal is the UI organizer for separately owned resources. `Goal.resources` is out
 `GoalDefinition`, with an empty default for older public import/export records:
 
 ```json
-{"queue_id":null,"session_id":null,"flow_ids":[],"cron_ids":[]}
+{"queue_id":null,"session_id":null,"cron_ids":[]}
 ```
 
-Queue/session references use their existing opaque string IDs; Flow/Cron references
+Queue/session references use their existing opaque string IDs; Cron references
 are UUIDs. `scope_id` remains the definition's history association. Lower components
-create identities: State allocates scopes, Host creates sessions, and Queue, Flow,
+create identities: State allocates scopes, Host creates sessions, and Queue
 and Cron own their resources. Goal neither calls them nor validates their existence,
 status, availability or liveness. No status replicas or cross-component deletion exist.
 
@@ -307,7 +307,7 @@ The tool adapter exposes the same operation with an explicit Goal selector. Read
 actual revision; never retry after an uncertain write. Example input:
 
 ```json
-{"goal":{"id":"goal-id"},"expected_revision":3,"resources":{"queue_id":"queue-id","session_id":"session-id","flow_ids":[],"cron_ids":[]}}
+{"goal":{"id":"goal-id"},"expected_revision":3,"resources":{"queue_id":"queue-id","session_id":"session-id","cron_ids":[]}}
 ```
 
 Definition replacements, path changes, and deactivation preserve resources.

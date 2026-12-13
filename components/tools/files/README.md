@@ -86,8 +86,8 @@ handled rejections and red for hard errors, including in Wizard and Witch.
 | `write` | `path`, `content`, optional `mode`, `expected_sha256` | Default `create` never overwrites; `replace` requires the current hash. Hash is invalid with create. |
 | `edit` | `path`, `old_text`, `new_text`, optional `expected_sha256` | Replace exactly one occurrence; overlapping matches count toward ambiguity. |
 | `apply_patch` | `input`, optional `expected: [{path,sha256}]` | Strict text patch, including add, update, move and guarded delete. |
-| `list_dir` | `path`, optional `depth`, `limit`, `include_hidden` | Depth 0 lists direct children; recursive depth at most 20. |
-| `find_files` | `path`, `pattern`, optional `limit`, `include_hidden`, `include_directories` | Bounded glob matching; directories excluded by default, symlinks may be returned. |
+| `list_dir` | `path`, optional `depth`, `limit`, `include_hidden`, `detailed` | Depth 0 lists direct children. Recursive depth at most 20. |
+| `find_files` | `path`, `pattern`, optional `limit`, `include_hidden`, `include_directories`, `detailed` | Bounded glob matching. Directories excluded by default. Symlinks may be returned. |
 | `search_text` | `path` **or** `paths`, `query`, optional `mode`, `result_mode`, `before_context`, `after_context`, `case_sensitive`, `include`, `exclude`, `limit`, `include_hidden` | Literal (default) or Rust-regex in regular UTF-8 files. Default `result_mode: "matches"` returns occurrences; `"files"` returns matching paths once without excerpts. Excludes prune matching directories. Root may be a regular file or directory. Explicit files use their basename for include/exclude globs and are searched even when hidden-file traversal is disabled. |
 | `file_info` | `path`, optional `follow_symlinks` | Metadata; symlink target metadata only when explicitly requested. |
 
@@ -96,6 +96,14 @@ Read/write/edit files are limited to 2 MiB. Read returns at most 200 complete li
 and 16 KiB per page; a first line larger than that fails with `output_limit`.
 BOM, CRLF and final newline bytes are preserved. Empty files have zero lines;
 offsets past EOF return empty content. Hashes are lowercase SHA-256 over all bytes.
+
+`list_dir` and `find_files` return the absolute `root` once. By default each
+entry contains just `relative_path` and `kind` (file, directory, symlink or
+other). With `"detailed": true` each entry contains `relative_path`, absolute
+`path` and nested `metadata` with `kind`, `bytes`, `mode`, `links` and
+`modified_ms`. Both views use the same traversal, ordering and `scan` fields.
+The recorded result reflects the view requested at the time. A later listing
+observes the filesystem again.
 
 Listing/search limits default to 100 and cannot exceed 100. Hidden entries are
 included by default. Discovery never descends through directory symlinks; search
@@ -127,7 +135,7 @@ from 1; columns count Unicode scalar values from 1 in the original line, even wh
 lowercasing expands a character. Case-insensitive search uses Unicode lowercase,
 not normalization or full case folding. Excerpts contain the first 4096 bytes,
 ending on a UTF-8 boundary; `line_truncated` reports omitted text. A match's column
-may lie beyond that excerpt. Directory entries contain nested `metadata`.
+may lie beyond that excerpt.
 
 ### Contextual search and log tails
 
@@ -282,3 +290,18 @@ and patch modules (`src/filesystem/{text-files,mutations,discovery}.js` and
 these operations through its native Wire contract.
 
 Error reporting and retention: [common architecture](../../../docs/error-architecture.md).
+
+## Reviewing recorded changes
+
+The `changes` view of [recorded operations](../state/README.md) uses the
+applied, unapplied and unchanged paths in a receipt, including partial results.
+An MRC patch move has a `moves` entry only after both destination creation and
+source deletion were reported applied. A deletion records its own event and
+available prior hash. A later creation at the same path has a separate receipt.
+Neither operation rewrites earlier records. This feature adds no preimage
+archive. Previously supplied arguments or captured inputs may contain old text.
+
+The internal `review` library reads file and code receipts without opening
+the workspace. Matching hashes link observations. Different versions reveal a
+gap, even when the intervening writer was outside MRC. No result can prove
+that a path remained untouched between two observations.

@@ -49,7 +49,6 @@ fn activity(n: usize, live: bool) -> ActivityInfo {
 #[derive(Default)]
 struct State {
     lose_submit_reply: bool,
-    accept_consolidation: bool,
     execution_orders: BTreeMap<String,u64>,
     activities: BTreeMap<String, ActivityInfo>,
     closed: bool,
@@ -226,12 +225,7 @@ impl Services {
                     let submission=matches!(request.command,Command::Submit{..});
                     let (reply,lose_reply)={
                         let mut state=shared.lock().unwrap();
-                        let reply=if state.accept_consolidation && matches!(&request.command,Command::Submit{invocation,..} if invocation.payload["operation"]=="consolidate") {
-                            let mut a=activity(1,true);a.invocation_id=request.trace_id;
-                            state.execution_orders.insert(request.trace_id.to_string(),1);
-                            state.activities.insert(request.trace_id.to_string(),a);state.submitted+=1;
-                            Reply::Submitted{invocation_id:request.trace_id}
-                        }else{state.dispatch(request.command)};
+                        let reply=state.dispatch(request.command);
                         (reply,submission && state.lose_submit_reply)
                     };
                     if lose_reply {return;}
@@ -358,7 +352,7 @@ impl Services {
 import json, sys, pathlib
 r=json.loads(sys.stdin.readline())
 store=pathlib.Path(__file__).with_suffix('.json')
-def goal(id,name): return {'id':id,'revision':1,'name':name,'instructions':'test','locations':[],'scope_id':id+'-scope','runtime_ref':'test','account':'fixture','resources':{'session_id':'session-'+id,'queue_id':'queue-'+id,'flow_ids':[],'cron_ids':[]}}
+def goal(id,name): return {'id':id,'revision':1,'name':name,'instructions':'test','locations':[],'scope_id':id+'-scope','runtime_ref':'test','account':'fixture','resources':{'session_id':'session-'+id,'queue_id':'queue-'+id,'cron_ids':[]}}
 goals=json.loads(store.read_text()) if store.exists() else [goal('goal','test'),goal('other','second')]
 if r['operation']=='goal_list':
  if pathlib.Path(__file__).with_suffix('.delay').exists():
@@ -741,8 +735,7 @@ async fn canonical_last_answer_preserves_no_state_and_selection_guard(){
     let services=Services::new(vec![]).await;let mut child=services.launch().await;
     let mut reader=BufReader::new(child.stdout.take().unwrap());until(&mut reader,"Goal: test").await;
     assert_eq!(command(&mut child,&mut reader,"last_answer",json!({"goal_id":"goal"})).await["state"],"no_state");
-    child.stdin.as_mut().unwrap().write_all(b"/live cli consolidate other\n/live cli last_answer other\n").await.unwrap();
-    until(&mut reader,"cli consolidate did not complete: conflict").await;
+    child.stdin.as_mut().unwrap().write_all(b"/live cli last_answer other\n").await.unwrap();
     until(&mut reader,"cli last_answer did not complete: conflict").await;
     quit(&mut child).await;assert_eq!(services.state.lock().unwrap().submitted,0);
 }

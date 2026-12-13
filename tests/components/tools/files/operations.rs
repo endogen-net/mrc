@@ -113,6 +113,7 @@ fn patch_preflights_all_targets_and_preserves_bom_newlines() {
     fail(p,"apply_patch",json!({"input":bad}),"invalid_patch");assert!(!p.join("new").exists());assert_eq!(fs::read_to_string(p.join("source")).unwrap(),text);
     let patch="*** Begin Patch\n*** Add File: new\n+created\n*** Update File: source\n*** Move to: moved\n@@\n-old\n+changed\n*** End Patch";
     let receipt=ok(p,"apply_patch",json!({"input":patch,"expected":[{"path":"source","sha256":hash(text)}]}));
+    assert_eq!(receipt["moves"],json!([{"from":p.join("source"),"to":p.join("moved")}]));
     assert_eq!(receipt["applied"].as_array().unwrap().len(),3);assert!(!p.join("source").exists());
     assert_eq!(fs::read_to_string(p.join("moved")).unwrap(),text.replace("old","changed"));
     let delete="*** Begin Patch\n*** Delete File: new\n*** End Patch";
@@ -175,9 +176,58 @@ fn cancellation_reports_partial_move_without_deleting_source() {
     let fs=Filesystem::new(&wire::Config{cwd:wire::FilePath(p.to_str().unwrap().into())},&stop).unwrap();
     let input=wire::PatchInput{input:"*** Begin Patch\n*** Update File: source\n*** Move to: destination\n@@\n-old\n+new\n*** End Patch".into(),expected:vec![]};
     let e=patch::apply(&fs,input).unwrap_err();assert_eq!(e.code,protocol::message::ErrorCode::Cancelled);assert!(!e.uncertain);
+    assert!(e.effects.moves.is_empty());
     assert_eq!(e.effects.applied.len(),1);assert_eq!(e.effects.unapplied.len(),1);
     assert_eq!(std::fs::read_to_string(p.join("source")).unwrap(),"old\n");assert_eq!(std::fs::read_to_string(p.join("destination")).unwrap(),"new\n");
     assert_eq!(std::fs::read_dir(p).unwrap().count(),2);
+}
+#[test]
+fn directory_views_preserve_selection_order_kinds_and_scan_evidence() {
+    let d=tempfile::tempdir().unwrap();
+    let root=d.path();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::write(root.join("src/å.rs"),"test").unwrap();
+    fs::write(root.join(".hidden"),"dot").unwrap();
+    symlink("src",root.join("link")).unwrap();
+    for (op,mut input) in [
+        ("list_dir",json!({"path":".","depth":1})),
+        ("find_files",json!({"path":".","pattern":"*","include_directories":true})),
+    ] {
+        let compact=ok(root,op,input.clone());
+        assert_eq!(compact["entries"],json!([
+            {"relative_path":".hidden","kind":"file"},
+            {"relative_path":"link","kind":"symlink"},
+            {"relative_path":"src","kind":"directory"},
+            {"relative_path":"src/å.rs","kind":"file"}
+        ]));
+        input["detailed"]=json!(true);
+        let full=ok(root,op,input.clone());
+        assert_eq!(compact["root"],full["root"]);
+        assert_eq!(compact["scan"],full["scan"]);
+        assert_eq!(full["entries"].as_array().unwrap().len(),4);
+        for (i,e) in full["entries"].as_array().unwrap().iter().enumerate() {
+            let short=&compact["entries"][i];
+            assert_eq!(e["relative_path"],short["relative_path"]);
+            assert_eq!(e["metadata"]["kind"],short["kind"]);
+            assert_eq!(e["path"],json!(Path::new(full["root"].as_str().unwrap()).join(short["relative_path"].as_str().unwrap())));
+        }
+        assert_eq!(full["entries"][3]["metadata"]["bytes"],4);
+        input["limit"]=json!(1);
+        input["include_hidden"]=json!(false);
+        let limited=ok(root,op,input.clone());
+        input["detailed"]=json!(false);
+        let brief=ok(root,op,input);
+        assert_eq!(brief["scan"],limited["scan"]);
+        assert_eq!(brief["scan"]["truncated"],true);
+        assert_eq!(brief["scan"]["skipped"]["hidden"],1);
+        assert_eq!(brief["entries"],json!([{"relative_path":"link","kind":"symlink"}]));
+    }
+    // Both representations of an empty directory serialize as an empty list.
+    fs::create_dir(root.join("empty")).unwrap();
+    for detailed in [false,true] {
+        let empty=ok(root,"list_dir",json!({"path":"empty","detailed":detailed}));
+        assert_eq!(empty["entries"],json!([]));
+    }
 }
 #[test]
 fn discovery_is_bounded_literal_and_reports_skips_with_original_unicode_columns() {

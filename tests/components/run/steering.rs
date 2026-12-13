@@ -98,7 +98,7 @@ impl Provider for Model {
                 .map(|e| match e {
                     Entry::Message(m) => m.content.clone(),
                     Entry::Turn(_) => "turn".into(),
-                    Entry::ToolResult { id, .. } => id.clone(),
+                    Entry::ToolResult { id, .. } | Entry::PendingRecall { id, .. } => id.clone(),
                 })
                 .collect(),
         );

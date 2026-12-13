@@ -457,7 +457,7 @@ def main(release, without_sockets, socket_layout):
                 if legacy_broker:
                     assert Path(socket_paths["broker_data"]) == legacy_broker
                     assert json.loads((legacy_broker/"targets.json").read_text())["endpoints"]["retained"] == {"advertisement":None,"deleting":False}
-                assert len(os.fsencode(socket_dir/"b/broker"/("out-cli."+"0"*32+".consolidations.sock"))) <= 107
+                assert len(os.fsencode(socket_dir/"b/broker"/("out-cli."+"0"*32+".diagnostics.sock"))) <= 107
                 assert str(socket_dir/"b/broker/control.sock") in run("--ps")
                 # SSH clients with different XDG settings still find this runtime.
                 env.pop("XDG_RUNTIME_DIR", None)

@@ -11,7 +11,6 @@ pub fn operation_facts(operation: &crate::contract::Operation) -> Value {
             "runtime":input.runtime, "requested_scope_id":input.scope_id,
             "session_id":input.session_id.as_ref().or(binding.config().current_session_id.as_ref())}),
         Operation::SubmitGoal(input, _) => json!({"goal":input.goal}),
-        Operation::ConsolidateGoal(input, _) => json!({"goal":input.goal}),
         Operation::Read(input, _) => json!({"handle":input.handle,"offset":input.offset,
             "max_bytes":input.max_bytes,"wait_ms":input.wait_ms}),
         Operation::Release(input, _) => json!({"handle":input.handle}),

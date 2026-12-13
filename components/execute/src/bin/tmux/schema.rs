@@ -12,24 +12,30 @@ pub fn tools() -> Vec<Value> {
             "parameters":{"type":"object","additionalProperties":false,"required":required,"properties":properties}
         })
     };
+    let line = json!({"type":"string","minLength":1,"maxLength":2048,
+        "pattern":r"^[^\u0000-\u001f\u007f-\u009f]+$","x-max-utf8-bytes":2048});
+    let mut write = op(
+        "terminal_write",
+        "Send one command at the outer Bash prompt (adds Enter), literal text or a key. For SSH and interactive programs send text then Enter. Text and commands accept up to 2048 bytes without controls. Returns a screen snapshot. Only the outer shell reports exit codes. Do not send secrets.",
+        vec!["terminal"],
+        json!({
+            "terminal":terminal,"command":line,"text":line,
+            "key":{"type":"string","enum":KEYS},"wait_ms":wait
+        }),
+    );
+    write["parameters"]["oneOf"] = json!([
+        {"required":["command"]}, {"required":["text"]}, {"required":["key"]}
+    ]);
     vec![
         op(
             "terminal_open",
             "Open a fresh, observable Bash PTY on the executor for this Run. Use for persistent shell state, interactive programs, SSH/VM work or when asked to work in a visible terminal. Prefer exec for isolated commands and exact separate output. Returns the tmux observer command. Windows close at Run end.",
             vec![],
             json!({
-                "cwd":{"type":"string","description":"Absolute directory on executor. Defaults to the tool workdir."}
+                "cwd":{"type":"string","pattern":"^/","maxLength":4096,"description":"Absolute directory on executor. Defaults to the tool workdir."}
             }),
         ),
-        op(
-            "terminal_write",
-            "Send exactly one of command (one complete line at the outer Bash prompt, automatically presses Enter), text (literal input without Enter), or key. Limit command and text to 2048 bytes without controls. Use text then Enter inside SSH or interactive programs. Returns a screen snapshot. Only the outer shell reports exit codes. Do not send secrets.",
-            vec!["terminal"],
-            json!({
-                "terminal":terminal,"command":{"type":"string","maxLength":2048},"text":{"type":"string","maxLength":2048},
-                "key":{"type":"string","enum":KEYS},"wait_ms":wait
-            }),
-        ),
+        write,
         op(
             "terminal_read",
             "Inspect the visible screen and optionally earlier lines. If running, read again instead of resending. A screen is a snapshot, not an exact output stream.",
@@ -46,9 +52,9 @@ pub fn tools() -> Vec<Value> {
         ),
         op(
             "terminal_close",
-            "Close one terminal (or use all to close every terminal in this Run), interrupting any foreground job.",
+            "Close terminals in this Run, interrupting any foreground job.",
             vec!["terminal"],
-            json!({"terminal":terminal}),
+            json!({"terminal":{"type":"string","description":"Handle from terminal_open or all for every terminal in this Run."}}),
         ),
     ]
 }

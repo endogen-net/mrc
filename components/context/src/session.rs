@@ -79,15 +79,12 @@ impl Frames {
 
 struct Selected {publisher:crate::publication::Publisher,delivery:mrc_discovery_protocol::output::ResultDelivery}
 fn respond(mut outcome: Outcome, id: Option<&str>, selected: Option<&Selected>, trace_id: Option<mrc_discovery_protocol::correlation::TraceId>) -> u8 {
-    let published=outcome.result.as_ref().is_some_and(|v|v.get("understanding").is_some());
     if matches!(outcome.status, contract::Status::Completed) {
         let mut bytes = match serde_json::to_vec(&outcome.response(id, trace_id.expect("admitted completed request"))) {
             Ok(bytes) => bytes,
-            Err(_) => return crate::records::finish(Outcome::failed("output_delivery_failed", if published {"Consolidation was published, but the product could not be encoded"} else {"Product could not be encoded"}), id, selected.map(|s|&s.publisher), trace_id),
+            Err(_) => return crate::records::finish(Outcome::failed("output_delivery_failed", "Product could not be encoded"), id, selected.map(|s|&s.publisher), trace_id),
         };
-        if bytes.len() > MAX_OUTPUT { outcome = if published {
-            Outcome::limit("response_limit","Consolidation was published, but the product exceeds the output bound")
-        } else {Outcome::response_limit()}; }
+        if bytes.len() > MAX_OUTPUT { outcome = Outcome::response_limit(); }
         else {
             if let Some(selected)=selected {
                 selected.publisher.emit(mrc_discovery_protocol::output::Kind::Result,&outcome.response(id,trace_id.expect("admitted trace")));
@@ -96,7 +93,7 @@ fn respond(mut outcome: Outcome, id: Option<&str>, selected: Option<&Selected>, 
             bytes.push(b'\n');
             return match delivery::write_all(libc::STDOUT_FILENO, &bytes, Instant::now() + delivery::OUTPUT_TIMEOUT) {
                 Ok(()) => 0,
-                Err(_) => crate::records::finish(Outcome::failed("output_delivery_failed", if published {"Consolidation was published, but the required product could not be delivered"} else {"Required product could not be delivered"}), id, selected.map(|s|&s.publisher), trace_id),
+                Err(_) => crate::records::finish(Outcome::failed("output_delivery_failed", "Required product could not be delivered"), id, selected.map(|s|&s.publisher), trace_id),
             };
         }
     }

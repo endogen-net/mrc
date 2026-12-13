@@ -88,14 +88,20 @@ else:
     let (exit,response)=invoke(catalogue);
     assert!(exit.success(),"{response}");
     assert_eq!(response["result"]["discovery"]["descriptions"][0]["runtime_target"],"goal");
+    let pinned=response["result"]["discovery"]["catalog"].clone();
     let mut execute=request;execute["operation"]=json!("execute");
     execute["input"]=json!({"calls":[{"id":"one","name":"goal_get","arguments":{}}]});
     execute["config"]["catalog_only"]=json!(true);
     let (exit,response)=invoke(execute.clone());
     assert_eq!(exit.code(),Some(2),"{response}");
     execute["config"].as_object_mut().unwrap().remove("catalog_only");
+    let (exit,response)=invoke(execute.clone());
+    assert_eq!(exit.code(),Some(1),"{response}");
+    execute["config"]=json!({"paths":[],"catalog":pinned});
     let (exit,response)=invoke(execute);
     assert_eq!(exit.code(),Some(1),"{response}");
+    assert_eq!(response["result"]["failure"]["code"],"runtime_route_missing");
+    assert!(response["result"].get("discovery").is_none());
     assert!(!marker.exists(),"discovery must never execute tools");
 }
 
@@ -148,14 +154,21 @@ fn built_shell_tool_discovery_execution_recording_and_rejection() {
     assert_eq!(description["name"], "exec");
     assert!(description["parameters"]["required"].as_array().unwrap()
         .contains(&json!("command")));
-    for _ in 0..1 {
-        let config = json!({"paths":[tool],"timeout_seconds":10});
+    let catalog=&discovery["result"]["discovery"]["catalog"];
+    for config in [json!({"paths":[tool],"timeout_seconds":10}),
+                   json!({"paths":[],"catalog":catalog,"timeout_seconds":10})] {
         let (s, response) = invoke(json!({"protocol":"mrc-component","version":1,"trace_id":"00000000-0000-0000-0000-000000000001",
             "operation":"execute","input":{"calls":[{"id":"bytes","name":"exec",
             "arguments":{"command":"printf '\\377ok'; printf err >&2; exit 7",
             "cwd":d.path(),"timeout_seconds":2,"max_output_bytes":64}}]},"config":config}));
         assert!(s.success(), "{response}");
         assert_eq!(response["result"]["status"],"completed","{response}");
+        if config.get("catalog").is_some() {
+            assert!(response["result"].get("discovery").is_none());
+        } else {
+            assert_eq!(&response["result"]["discovery"]["catalog"],catalog);
+            assert_eq!(response["result"]["discovery"]["exchanges"].as_array().unwrap().len(),1);
+        }
         let reply = &response["result"]["batch"]["results"][0]["response"];
         assert!(protocol::report::uuid(reply["request_id"].as_str().unwrap()).is_ok());assert_ne!(reply["request_id"],"bytes");
         assert_eq!(reply["trace_id"],response["trace_id"]);
@@ -181,9 +194,23 @@ fn built_shell_tool_discovery_execution_recording_and_rejection() {
         "operation":"execute","input":{"calls":[{"id":"invalid","name":"exec",
         "arguments":{"command":format!("touch {}", marker.display()),"cwd":d.path(),
         "timeout_seconds":3601,"max_output_bytes":64}}]},"config":{"paths":[tool]}}));
-    assert_eq!(s.code(), Some(1));
-    assert_eq!(response["result"]["batch"]["status"], "failed", "{response}");
+    // The tool delivered a rejection. The command must never have run.
+    assert!(s.success(), "{response}");
+    assert_eq!(response["result"]["batch"]["status"], "completed", "{response}");
+    let rejection=&response["result"]["batch"]["results"][0]["delivery"]["output"];
+    assert_eq!(rejection["result_complete"], false);
+    assert_eq!(rejection["operation_status"], "failed");
+    assert_eq!(rejection["error"]["code"], "invalid_arguments");
     assert!(!marker.exists());
+
+    let (s, failed) = invoke(json!({"protocol":"mrc-component","version":1,
+        "trace_id":"00000000-0000-0000-0000-000000000001","operation":"execute",
+        "input":{"calls":[{"id":"bad","name":"unknown","arguments":{}}]},
+        "config":{"paths":[],"catalog":catalog}}));
+    assert_eq!(s.code(),Some(1),"{failed}");
+    assert!(failed["result"].get("discovery").is_none());
+    assert_eq!(failed["result"]["batch"]["failure"]["code"],"unknown_tool");
+    assert_eq!(failed["result"]["batch"]["results"],json!([]));
 }
 
 #[test]

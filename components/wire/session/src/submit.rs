@@ -103,13 +103,22 @@ pub struct RuntimeExecutionConfig {
     pub max_turns: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tool_calls: Option<usize>,
-    /// Number of recent tool results kept complete in each model input.
-    #[serde(default = "runtime_tool_result_window")]
-    pub tool_result_window: usize,
+    /// Full native call items, including their serialized arguments.
+    #[serde(default = "run::default_tool_call_bytes")]
+    #[schemars(range(min = 1))]
+    pub tool_call_bytes: usize,
+    /// Number of recent call IDs automatically retained with their paired results.
+    #[serde(default = "run::default_tool_interaction_window")]
+    #[schemars(range(min = 1))]
+    pub tool_interaction_window: usize,
+    #[serde(default = "run::default_tool_result_bytes")]
+    pub tool_result_bytes: usize,
     #[serde(default = "run::default_continuation_window")]
-    pub provider_continuation_window: usize,
-    #[serde(default = "run::default_continuation_bytes")]
-    pub provider_continuation_bytes: usize,
+    pub assistant_message_window: usize,
+    #[serde(default = "run::default_continuation_window")]
+    pub reasoning_summary_window: usize,
+    #[serde(default = "run::default_continuation_window")]
+    pub encrypted_reasoning_window: usize,
     /// Offer the model the current-run reasoning-effort tool when discovered.
     #[serde(default = "runtime_dynamic_reasoning")]
     pub dynamic_reasoning: bool,
@@ -119,7 +128,6 @@ pub struct RuntimeExecutionConfig {
     pub tool_timeout_seconds: u64,
 }
 
-fn runtime_tool_result_window()->usize {run::DEFAULT_TOOL_RESULT_WINDOW}
 fn runtime_dynamic_reasoning()->bool {run::DEFAULT_DYNAMIC_REASONING}
 impl RuntimeExecutionConfig {
     /// Prepared or provisionable routes have the same model-family contract.
@@ -145,9 +153,12 @@ impl RuntimeExecutionConfig {
    artifact:self.artifact,
    max_turns:self.max_turns,
    max_tool_calls:self.max_tool_calls,
-   tool_result_window:self.tool_result_window,
-   provider_continuation_window:self.provider_continuation_window,
-   provider_continuation_bytes:self.provider_continuation_bytes,
+   tool_call_bytes:self.tool_call_bytes,
+   tool_interaction_window:self.tool_interaction_window,
+   tool_result_bytes:self.tool_result_bytes,
+   assistant_message_window:self.assistant_message_window,
+   reasoning_summary_window:self.reasoning_summary_window,
+   encrypted_reasoning_window:self.encrypted_reasoning_window,
    dynamic_reasoning:self.dynamic_reasoning,
    request_timeout_seconds:self.request_timeout_seconds,
    tool_timeout_seconds:self.tool_timeout_seconds,
@@ -297,7 +308,6 @@ pub struct Config {
  /// Legacy caller Auth transport, ignored: destination runtime owns Auth.
  #[serde(default,skip_serializing_if="Option::is_none")]
  pub auth_endpoint:Option<super::invocation::Endpoint>,
- pub consolidate_endpoint:super::invocation::Endpoint,
  #[serde(default)] pub output_mode:super::turn::OutputMode,
 
 }
@@ -306,7 +316,7 @@ pub struct Config {
 pub struct Request(pub crate::component::Request<Input,Config>);
 impl Validate for Request {fn validate(&self)->Result<(),Invalid>{
  self.0.validate()?;
- if !matches!(self.0.operation.as_str(),"run"|"consolidate"|"recover") {return Err(Invalid("unsupported submission"));}
+ if !matches!(self.0.operation.as_str(),"run"|"recover") {return Err(Invalid("unsupported submission"));}
  if let Some(path)=&self.0.config.output_broker{super::runtime_gate::socket(path)?;}
  self.0.config.setup_config.validate()?;
  if let Some(p)=&self.0.config.auth_directory{absolute(p)?;}
@@ -324,7 +334,6 @@ impl Validate for Request {fn validate(&self)->Result<(),Invalid>{
  validate_inline_tool_profiles(&input.inline_tool_profiles)?;
  if self.0.operation=="recover" && (input.submission.previous_trace_id.is_none() || matches!(&input.selection,Selection::Standalone{})) {return Err(Invalid("recovery requires a scope and previous trace"));}
  if (self.0.operation=="run" && input.prompt.trim().is_empty()) || input.prompt.len()>MAX_PROMPT {return Err(Invalid("invalid prompt"));}
- if self.0.operation=="consolidate" && (!input.prompt.is_empty() || input.carry_forward.is_some()){return Err(Invalid("consolidation has no conversational prompt"));}
  match &input.selection {
   Selection::Goal{endpoint:e,config,goal,expected_revision}=>{endpoint(e)?;goal.validate()?;absolute(&config.database_path)?;if expected_revision.is_some_and(|r|r<0){return Err(Invalid("invalid goal revision"));}},
   Selection::Scoped{scope_id,paths,instructions}=>{super::state::identifier(scope_id)?;crate::location::validate_locations(paths)?;if instructions.len()>MAX_PROMPT{return Err(Invalid("instructions exceed bounds"));}},
@@ -337,14 +346,14 @@ impl Validate for Request {fn validate(&self)->Result<(),Invalid>{
 
  for value in [&input.overrides.account,&input.overrides.model].into_iter().flatten(){identifier(value)?;}
  if let Some(carry)=&input.carry_forward{carry.validate()?;}
- for e in [&self.0.config.setup_endpoint,&self.0.config.consolidate_endpoint]{endpoint(e)?;}
+ endpoint(&self.0.config.setup_endpoint)?;
  if let Some(e)=&self.0.config.auth_endpoint{endpoint(e)?;}
  
  Ok(())
 }}
 pub fn request_schema()->serde_json::Value {
  let mut variants=Vec::new();
- for operation in ["run","consolidate","recover"] {
+ for operation in ["run","recover"] {
   let mut request=crate::schemas::generated::<Request>();
   request["properties"]["operation"]=serde_json::json!({"const":operation});
   variants.push(request);
@@ -352,19 +361,14 @@ pub fn request_schema()->serde_json::Value {
  serde_json::json!({"oneOf":variants})
 }
 pub fn response_schema()->serde_json::Value {
- let run=run::stream_schema();
- let consolidate=super::consolidate::response_schema();
- serde_json::json!({
-   "oneOf":[run,consolidate],
-   "x-mrc-operation-results":{
-       "run":run["properties"]["result"],"recover":run["properties"]["result"],
-       "consolidate":consolidate["properties"]["result"]
-   }
- })
+ let mut result=run::stream_schema();
+ let product=result["properties"]["result"].clone();
+ result["x-mrc-operation-results"]=serde_json::json!({"run":product,"recover":product});
+ result
 }
 
 /// Metadata published on `preparation.completed` before ownership transfers.
-/// The prepared next number is relative to consolidation coverage, not confirmed admission.
+/// The prepared next number is a proposed interaction ordinal, not confirmed admission.
 /// It is forwarded to Run; only `interaction.admitted` announces the interaction.
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 pub struct PreparationCompleted {

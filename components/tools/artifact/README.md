@@ -40,17 +40,25 @@ Saving configuration does not reload Gate; if its target needs changing, the
 operator manages that service separately. Verify discovery with Execute and a
 bounded read through the configured Gate, not just socket/file existence.
 
-Run's existing result window defaults to 32. Older results become retrieval
-references only in model input; original history/evidence stays complete. If the
-retrieval tool or retained reference is absent, Run keeps the full result instead.
-A selected tool is not a guarantee of future service availability: failed reads
-must remain explicit and are not automatically replayed. Settings and the tool
-catalog are frozen for a prepared interaction, so profile changes apply to future
-submissions, not a currently running model interaction.
+Run defaults to a 96 KiB window for full tool results. The model sees each
+fresh result in full at least once. After a result leaves that window, its
+position carries a retrieval reference or an explicit indication that no
+reference was supplied. When the call leaves the outer interaction window
+(128 calls by default), its result and references leave automatic input with
+it. Run preserves the original evidence independently of which retrieval
+tools are exposed.
 
-`tests/components/run/artifact_window.rs` exercises the unmodified default window across 34
-real command results, reads an older original through the model tool and private
-Gate, and verifies that the no-retrieval-tool case retains full results.
+Use `reference.retrieve_response` for the retained tool reply. A shell reply
+can contain an excerpt. When present, `reference.retrieve_stdout` and
+`reference.retrieve_stderr` address the captured byte streams directly.
+For a single range, read `encoding` before interpreting `data`. The tool
+returns valid UTF-8 as text and binary ranges as base64. Advance by
+`bytes_read`, including when a range ends inside a multibyte character.
+
+`tests/components/run/artifact_window.rs` uses a one-byte budget and 34 real
+command results to exercise fresh batches, older references and original
+evidence. The test without a selected retrieval tool also reads the captured
+stream through the native Artifact contract.
 
 ## Batch retrieval
 
@@ -84,7 +92,7 @@ the existing operation-level failure rules, not a successful empty `items` list.
 Limits are 1–16 ranges with the existing 4,096-byte per-range maximum (64 KiB raw
 payload); existing framed response limits also include JSON escaping and metadata.
 Duplicates and order are preserved. The exact requested object is returned, whether
-it is a protocol response or an explicitly referenced content file. The original
-single-read operation remains base64-only and unchanged.
+it is a protocol response or an explicitly referenced content file. Native Artifact
+single reads retain their base64 contract.
 
 Error reporting and retention: [common architecture](../../../docs/error-architecture.md).

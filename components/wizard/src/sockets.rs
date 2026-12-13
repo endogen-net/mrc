@@ -30,7 +30,7 @@ impl Paths {
             self.gate(),
             self.broker().join("control.sock"),
             self.broker()
-                .join(format!("out-cli.{}.consolidations.sock", "0".repeat(32))),
+                .join(format!("out-cli.{}.diagnostics.sock", "0".repeat(32))),
         ] {
             SocketAddr::from_pathname(&path).with_context(|| {
                 format!(
@@ -235,7 +235,7 @@ mod tests {
             .validate()
             .unwrap_err()
             .to_string()
-            .contains("consolidations.sock"));
+            .contains("diagnostics.sock"));
     }
 
     #[test]

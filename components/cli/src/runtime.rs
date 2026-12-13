@@ -20,27 +20,16 @@ fn resolve_executable(name:&str,directory:Option<std::ffi::OsString>,paths:Optio
  paths.and_then(|paths|std::env::split_paths(&paths).map(|p|p.join(name)).find(|p|p.is_absolute()&&p.metadata().is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0))).ok_or_else(||Failure::new("endpoint_spawn_failed",false).message(format!("Cannot locate executable `{name}` in PATH.")).context("component",name).context("lookup","PATH"))
 }
 pub fn endpoint(name:&str)->Result<Endpoint,Failure>{Ok(Endpoint{client:None,ssh:None, discovery:None,command:executable(name)?,args:vec!["invoke".into()]})}
-pub enum Submission {
- Run{prompt:String,carry_forward:Option<run::CarryForward>},
- Consolidate,
-}
-impl Submission {
- fn fields(self)->(&'static str,String,Option<run::CarryForward>){
-  match self {
-   Self::Run{prompt,carry_forward}=>("run",prompt,carry_forward),
-   Self::Consolidate=>("consolidate",String::new(),None),
-  }
- }
-}
+pub struct Submission {pub prompt:String,pub carry_forward:Option<run::CarryForward>}
 pub fn submission(goals:&Goals,directory:&Path,goal:&Goal,submission:Submission,trace:TraceId,broker:&Path,overrides:submit::Overrides,auth_directory:&Path,setup_config:serde_json::Value)->Result<Invocation,Failure>{
  submission_with_revision(goals,directory,goal,None,submission,trace,broker,overrides,auth_directory,setup_config)
 }
 pub fn submission_with_revision(goals:&Goals,directory:&Path,goal:&Goal,expected_revision:Option<i64>,submission:Submission,trace:TraceId,broker:&Path,overrides:submit::Overrides,auth_directory:&Path,setup_config:serde_json::Value)->Result<Invocation,Failure>{
- let (operation,prompt,carry)=submission.fields();
+ let Submission {prompt,carry_forward:carry}=submission;
  goal.resources.session_id.as_deref().ok_or_else(||Failure::new("input_invalid",false).context("missing","session_id"))?;
  // Submit resolves Goal and Setup at dispatch. A launcher can pin its selected Goal.
  let payload=serde_json::json!({
-  "protocol":"mrc-component","version":1,"trace_id":trace,"operation":operation,
+  "protocol":"mrc-component","version":1,"trace_id":trace,"operation":"run",
   "input":{
    "selection":submit::Selection::Goal{endpoint:goals.endpoint.clone(),config:mrc_wire_session::goal::Config{database_path:goals.database.clone()},goal:Selector::Id{id:goal.id.clone()},expected_revision},
    "runtime":submit::Runtime::Profile{directory:directory.into(),name:None,expected_revision:None},
@@ -48,7 +37,7 @@ pub fn submission_with_revision(goals:&Goals,directory:&Path,goal:&Goal,expected
   },
   "config":{
    "output_broker":broker,"auth_directory":auth_directory,"setup_config":setup_config,
-   "setup_endpoint":endpoint("mrc-setup")?,"auth_endpoint":endpoint("mrc-auth")?,"consolidate_endpoint":endpoint("mrc-consolidate")?,
+   "setup_endpoint":endpoint("mrc-setup")?,"auth_endpoint":endpoint("mrc-auth")?,
    "output_mode":turn::OutputMode::Single
   }
  });
@@ -82,15 +71,5 @@ mod tests {
  fn absolute_executable_and_path_lookup_are_unchanged(){
   assert_eq!(resolve_executable("/explicit/mrc-goal",None,None).unwrap(),PathBuf::from("/explicit/mrc-goal"));
   assert!(resolve_executable("sh",None,Some("/bin:/usr/bin".into())).unwrap().is_absolute());
- }
- #[test]
- fn consolidation_is_an_operation_not_a_conversational_prompt(){
-  let (operation,prompt,carry)=Submission::Consolidate.fields();
-  assert_eq!(operation,"consolidate");assert!(prompt.is_empty());assert!(carry.is_none());
- }
- #[test]
- fn ordinary_submission_keeps_its_prompt(){
-  let (operation,prompt,carry)=Submission::Run{prompt:"hello".into(),carry_forward:None}.fields();
-  assert_eq!(operation,"run");assert_eq!(prompt,"hello");assert!(carry.is_none());
  }
 }

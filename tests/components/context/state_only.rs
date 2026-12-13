@@ -11,18 +11,17 @@ fn state(source: &Value, operation: &str, input: Value) -> Value {
 
 #[test]
 #[ignore = "requires explicitly selected independently built State executable"]
-fn state_only_replays_fixed_history_without_policy_or_understanding() {
+fn state_only_replays_fixed_history_without_policy() {
     let directory = Directory::new();
     let command = std::env::var("MRC_CONTEXT_TEST_STATE").expect("select State executable");
     let source = source(&command, vec!["invoke".into()], &directory.0.join("state.sqlite"));
     assert!(state(&source, "database_init", json!({})).get("result").is_some());
     let mut build = request(&source);
     build["config"].as_object_mut().unwrap().remove("policy");
-    build["config"].as_object_mut().unwrap().remove("understanding");
     build["config"]["history_page_size"] = json!(1);
     let result = context(&build);
     assert_eq!(result["result"]["sources"]["history"]["through_ordinal"], 0);
-    assert_eq!(result["result"]["history"], json!([{"type":"message","message":{"role":"user","content":"current"}}]));
+    assert_eq!(result["result"]["input"], json!([{"type":"message","message":{"role":"user","content":"current"}}]));
     for head in 0..2 {
         let recorded = state(&source, "interaction_record", json!({"scope_id":"scope","expected_history_head":head,
             "input":null,"execution":null,"settlement":{"outcome":"completed","conversation":[
@@ -34,11 +33,10 @@ fn state_only_replays_fixed_history_without_policy_or_understanding() {
     let result = context(&build);
     let prepared = &result["result"];
     assert_eq!(prepared["instructions"], "");
-    assert!(prepared["sources"]["consolidation"].is_null());
     assert_eq!(prepared["sources"]["policies"], json!([]));
     assert_eq!(prepared["sources"]["history"]["through_ordinal"], 2);
     assert_eq!(prepared["sources"]["history"]["interactions"].as_array().unwrap().len(), 2);
-    assert_eq!(prepared["history"], json!([
+    assert_eq!(prepared["input"], json!([
         {"type":"message","message":{"role":"user","content":"prompt 0"}},
         {"type":"message","message":{"role":"assistant","content":"reply 0"}},
         {"type":"message","message":{"role":"user","content":"prompt 1"}},
@@ -51,7 +49,7 @@ fn state_only_replays_fixed_history_without_policy_or_understanding() {
     assert!(pending.get("result").is_some());
     let interrupted = context(&build);
     assert_eq!(interrupted["result"]["sources"]["history"]["through_ordinal"], 3);
-    assert_eq!(interrupted["result"]["history"], prepared["history"]);
+    assert_eq!(interrupted["result"]["input"], prepared["input"]);
     assert_eq!(interrupted["result"]["replay"]["excluded_interactions"][0]["reason"], "not_completed");
     // Context can prepare and State can record the next exchange with the earlier row still pending.
     let failed = state(&source, "interaction_record", json!({"scope_id":"scope","expected_history_head":3,
@@ -62,7 +60,7 @@ fn state_only_replays_fixed_history_without_policy_or_understanding() {
     assert_eq!(retained["result"]["entries"][2], pending["result"]["interaction"]);
     let continued = context(&build);
     assert_eq!(continued["result"]["sources"]["history"]["through_ordinal"], 4);
-    assert_eq!(continued["result"]["history"], prepared["history"]);
+    assert_eq!(continued["result"]["input"], prepared["input"]);
     assert_eq!(continued["result"]["replay"]["excluded_interactions"].as_array().unwrap().len(), 2);
     assert_eq!(retained, state(&source, "history_read", json!({"scope_id":"scope","after_ordinal":0,"limit":100})));
     // New recording uses the real head, including omitted records.
@@ -72,8 +70,8 @@ fn state_only_replays_fixed_history_without_policy_or_understanding() {
             {"kind":"message","role":"assistant","content":"next reply"}],"response":null}})).get("result").is_some());
     let recovered = context(&build);
     assert_eq!(recovered["result"]["sources"]["history"]["through_ordinal"], 5);
-    assert_eq!(recovered["result"]["history"][4]["message"]["content"], "next prompt");
-    assert_eq!(recovered["result"]["history"][5]["message"]["content"], "next reply");
+    assert_eq!(recovered["result"]["input"][4]["message"]["content"], "next prompt");
+    assert_eq!(recovered["result"]["input"][5]["message"]["content"], "next reply");
     build["input"]["policies"] = json!([{"document_id":"required","revision":1}]);
     assert_eq!(context(&build)["code"], "input_invalid");
     build["input"]["policies"] = json!([]);
@@ -106,14 +104,13 @@ fn conversation_build_does_not_fetch_bulk_execution_receipts() {
     }
     let mut build=request(&source);
     build["config"].as_object_mut().unwrap().remove("policy");
-    build["config"].as_object_mut().unwrap().remove("understanding");
     build["config"]["history_projection"]=json!("conversation_v1");
     build["config"]["history_page_size"]=json!(1);
     // Far below one receipt, but comfortably above the requested history fields.
     build["config"]["max_source_bytes"]=json!(16384);
     let result=context(&build);assert!(result.get("result").is_some(),"{result}");
     assert_eq!(result["result"]["sources"]["history"]["through_ordinal"],2);
-    assert_eq!(result["result"]["history"],json!([
+    assert_eq!(result["result"]["input"],json!([
         {"type":"message","message":{"role":"user","content":"prompt 0"}},
         {"type":"message","message":{"role":"assistant","content":"reply 0"}},
         {"type":"message","message":{"role":"user","content":"prompt 1"}},

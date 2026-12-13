@@ -4,18 +4,18 @@ fn build() -> Build {
     let source = json!({"endpoint":{"command":"/unused", "args":[]},"config":{"database_path":"/unused"}});
     let request = json!({"trace_id":"11111111-1111-4111-8111-111111111111","protocol":"mrc-component","version":1,"operation":"build",
         "input":{"scope_id":"s","prompt":"CURRENT\n\"é","policies":[]},
-        "config":{"state":source,"understanding":source,"policy":source,
+        "config":{"state":source,"policy":source,
             "replay_format":"openai_responses_v1","history_projection":"execution_replay_v1","budget_bytes":16777216}});
     contract::normalize(&request).unwrap_or_else(|_| panic!("test request")).build
 }
 fn message(role: &str, text: &str) -> Evidence {
-    Evidence::Message { role:role.into(), content:json!(text) }
+    Evidence::Message { steering_after_calls:None, role:role.into(), content:json!(text) }
 }
 fn record(conversation: Vec<Evidence>) -> HistoryRecord {
-    HistoryRecord { id:"i".into(),scope:"s".into(),ordinal:1,settled:true,outcome:Some("completed".into()),conversation,input:Value::Null,response:Value::Null,legacy:false }
+    HistoryRecord { created_at:"2026-12-13".into(), model_submitted:false,history_note:None,id:"i".into(),scope:"s".into(),ordinal:1,settled:true,outcome:Some("completed".into()),conversation,input:Value::Null,response:Value::Null,legacy:false }
 }
 fn snapshot(conversation: Vec<Evidence>) -> SourceSnapshot {
-    SourceSnapshot { notes:vec![], policies:vec![], consolidation:None, history:vec![record(conversation)], after:0,through:1,bytes:10 }
+    SourceSnapshot { notes:vec![], policies:vec![],  history:vec![record(conversation)], through:1,bytes:10 }
 }
 fn continuation(output: Value) -> Evidence {
     Evidence::Continuation { provider:"openai_responses".into(),data:json!({"version":1,"provider":"openai_responses","output":output}) }
@@ -35,7 +35,7 @@ fn rejects(snapshot: SourceSnapshot, code: &str) {
 #[test]
 fn instruction_sections_omit_empty_text_and_keep_the_prompt_unchanged() {
     let mut b=build();
-    let empty=SourceSnapshot{notes:vec![],policies:vec![],consolidation:None,history:vec![],after:0,through:0,bytes:0};
+    let empty=SourceSnapshot{notes:vec![],policies:vec![],history:vec![],through:0,bytes:0};
     let p=run(&b,&empty).unwrap_or_else(|_| panic!("valid instruction sections"));
     assert_eq!(p.instructions,"");
     b.additional_instructions="## Documents\n\nPlace them in docs/.".into();
@@ -69,13 +69,11 @@ fn authority_prompt_and_budget_are_exact() {
         message("user","old prompt"),message("assistant","old reply")]);
     snapshot.policies = vec![PolicyDocument { reference:PinnedPolicy { document:"p".into(),revision:1 }, content:"policy one".into() },
         PolicyDocument { reference:PinnedPolicy { document:"q".into(),revision:2 }, content:"policy two".into() }];
-    snapshot.consolidation = Some(Consolidation { id:"c".into(),scope:"s".into(),revision:1,
-        content:"past understanding".into(),through:0,boundary:None });
     let prepared = run(&build,&snapshot).unwrap_or_else(|_| panic!("valid"));
     assert_eq!(prepared.instructions,"policy one\n\npolicy two");
-    assert_eq!(prepared.history.len(),4); assert_eq!(prepared.history[0]["message"]["role"],"user");
+    assert_eq!(prepared.history.len(),3); assert_eq!(prepared.history[0]["message"]["role"],"user");
     assert_eq!(prepared.history.last().unwrap()["message"]["content"],build.prompt);
-    let serialized = serde_json::to_vec(&json!({"instructions":prepared.instructions,"history":prepared.history})).unwrap();
+    let serialized = serde_json::to_vec(&json!({"instructions":prepared.instructions,"input":prepared.history})).unwrap();
     assert!(!String::from_utf8_lossy(&serialized).contains("expired path hints"));
     assert_eq!(prepared.used,serialized.len()); assert_eq!(prepared.developer,1); assert_eq!(prepared.reasoning,1);
     let mut exact = build; exact.limits.budget_bytes = prepared.used as u64;
@@ -112,7 +110,7 @@ fn incomplete_exchanges_are_excluded_atomically() {
 fn ambiguous_projection_and_unsupported_message_are_not_silently_dropped() {
     rejects(snapshot(vec![continuation(json!([answer()])),message("assistant","answer")]),"history_unsupported");
     rejects(snapshot(vec![continuation(json!([call("a")])),Evidence::ToolCall,result("a")]),"history_unsupported");
-    rejects(snapshot(vec![Evidence::Message { role:"user".into(),content:json!(["non-string"]) }]),"history_unsupported");
+    rejects(snapshot(vec![Evidence::Message { steering_after_calls:None, role:"user".into(),content:json!(["non-string"]) }]),"history_unsupported");
 }
 
 #[test]
@@ -227,45 +225,36 @@ fn conversation_rejects_unsupported_or_disagreeing_user_evidence() {
     assert_eq!(run(&conversational_build(),&s).err().unwrap().code,"history_unsupported");
 }
 #[test]
-fn conversation_authority_consolidation_tail_prompt_and_budget_are_ordered() {
+fn conversation_authority_tail_prompt_and_budget_are_ordered() {
     let mut b=conversational_build();
     let mut s=snapshot(vec![message("user","tail")]);
     s.history[0].response=retained_response("final",vec!["tail answer"]);
     s.policies=vec![PolicyDocument {reference:PinnedPolicy {document:"p".into(),revision:1},content:"selected policy".into()}];
-    s.consolidation=Some(Consolidation {id:"c".into(),scope:"s".into(),revision:1,content:"revisable past".into(),through:3,boundary:Some("covered".into())});
-    s.after=3; s.through=4; s.history[0].ordinal=4;
     let p=run(&b,&s).unwrap_or_else(|_|panic!("valid"));
     assert_eq!(p.instructions,format!("current instructions\n\nselected policy\n\n# Goal instructions\n\n{}",b.additional_instructions));
-    assert!(p.history[0]["message"]["content"].as_str().unwrap().contains("revisable past"));
-    assert_eq!(p.history[1]["message"]["content"],"tail");
+    assert_eq!(p.history[0]["message"]["content"],"tail");
     assert_eq!(p.history.last().unwrap()["message"]["content"],b.prompt);
     assert_eq!(p.history.iter().filter(|h|h["message"]["content"]==b.prompt).count(),1);
     let stats=&p.stats;
-    let parts: u64 = ["instructions","consolidation","history","prompt"].iter().map(|key|stats[key]["bytes"].as_u64().unwrap()).sum();
-    assert_eq!(parts+stats["framing_bytes"].as_u64().unwrap(),p.used as u64);
-    assert_eq!(stats["total_bytes"],p.used);
+    let parts: u64 = ["instructions","history","prompt"].iter().map(|key|stats[key]["bytes"].as_u64().unwrap()).sum();
+    assert_eq!(parts,stats["total_bytes"].as_u64().unwrap());
+    assert_eq!(stats["instructions"]["parts"].as_object().unwrap().values()
+        .map(|v|v.as_u64().unwrap()).sum::<u64>(),stats["instructions"]["bytes"].as_u64().unwrap());
+    assert!(parts < p.used as u64);
     assert_eq!(stats["instructions"]["additional_instructions_utf8_bytes"],b.additional_instructions.len());
     assert_eq!(stats["instructions"]["policy_count"],1);
-    assert_eq!(stats["consolidation"]["items"],1);
-    assert_eq!(stats["consolidation"]["revision"],1);
-    assert_eq!(stats["consolidation"]["through_ordinal"],3);
     assert_eq!(stats["history"]["items"],2);
-    assert_eq!(stats["history"]["after_ordinal"],3);
-    assert_eq!(stats["history"]["through_ordinal"],4);
-    assert_eq!(stats["history"]["bytes"],p.history[1..3].iter().map(|item|serde_json::to_vec(item).unwrap().len()).sum::<usize>());
+    assert_eq!(stats["history"]["after_ordinal"],0);
+    assert_eq!(stats["history"]["through_ordinal"],1);
+    assert_eq!(stats["history"]["bytes"],p.history[..2].iter().map(|item|serde_json::to_vec(&item["message"]).unwrap().len()).sum::<usize>());
     assert_eq!(stats["prompt"]["items"],1);
-    assert!(!stats.to_string().contains("revisable past"));
     b.limits.budget_bytes=p.used as u64; assert!(run(&b,&s).is_ok());
     b.limits.budget_bytes-=1; assert_eq!(run(&b,&s).err().unwrap().code,"budget_exceeded");
 }
 
 #[test]
-fn absent_consolidation_is_measured_without_inventing_a_revision() {
+fn initial_history_starts_at_zero() {
     let p=run(&conversational_build(),&snapshot(vec![message("user","tail")])).ok().unwrap();
-    assert_eq!(p.stats["consolidation"]["bytes"],0);
-    assert_eq!(p.stats["consolidation"]["items"],0);
-    assert!(p.stats["consolidation"]["revision"].is_null());
-    assert!(p.stats["consolidation"]["through_ordinal"].is_null());
     assert_eq!(p.stats["history"]["after_ordinal"],0);
     assert_eq!(p.stats["history"]["source_interactions"],1);
 }
@@ -295,9 +284,62 @@ fn paths_are_in_instructions_once_and_have_exact_section_accounting() {
     assert_eq!(p.history[last]["message"]["content"], b.prompt);
     assert_eq!(p.stats["instructions"]["locations"], paths);
     assert_eq!(p.stats["instructions"]["locations_utf8_bytes"], "# Goal locations\n\n".len()+locations.len());
-    let sum: u64 = ["instructions","consolidation","history","prompt"].iter()
+    let sum: u64 = ["instructions","history","prompt"].iter()
         .map(|key| p.stats[*key]["bytes"].as_u64().unwrap()).sum();
-    assert_eq!(sum + p.stats["framing_bytes"].as_u64().unwrap(), p.used as u64);
+    assert_eq!(sum, p.stats["total_bytes"].as_u64().unwrap());
     b.limits.budget_bytes = p.used as u64 - 1;
     assert_eq!(run(&b, &s).err().unwrap().code, "budget_exceeded");
+}
+
+#[test]
+fn conversation_uses_matching_reserved_note_only_and_identifies_model_tasks() {
+    let mut snapshot=snapshot(vec![message("user","task")]);
+    let raw=r#"{"answer":"ok","history_note":"stored","nested":{"history_note":"leave"}} "#;
+    snapshot.history[0].input=json!([{"type":"message","message":{"role":"user","content":"task"}}]);
+    snapshot.history[0].model_submitted=true;
+    snapshot.history[0].history_note=Some("stored".into());
+    snapshot.history[0].response=retained_response("final",vec![raw]);
+    let prepared=run(&conversational_build(),&snapshot).unwrap_or_else(|_|panic!("projection"));
+    assert!(prepared.history[0]["message"]["content"].as_str().unwrap().contains("submitted by a model"));
+    assert_eq!(prepared.history[1]["message"]["content"],"task");
+    let answer:Value=serde_json::from_str(prepared.history[2]["message"]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(answer,json!({"answer":"ok","nested":{"history_note":"leave"}}));
+    assert_eq!(snapshot.history[0].response["summary"]["texts"][0],raw);
+    for (note,refused) in [(None,false),(Some("other"),false),(Some("stored"),true)] {
+        snapshot.history[0].history_note=note.map(str::to_owned);
+        snapshot.history[0].response["refusal"]=json!(refused);
+        let prepared=run(&conversational_build(),&snapshot).unwrap_or_else(|_|panic!("projection"));
+        assert_eq!(prepared.history[2]["message"]["content"],raw);
+    }
+}
+
+#[test]
+fn facts_stay_in_the_recent_window_and_label_only_consumed_steering() {
+    let mut b=conversational_build();
+    b.window=Some(mrc_wire_context::context::WindowRequest{
+        recent:16,notes:64,reader:"state_interaction_get".into(),
+    });
+    let mut s=snapshot(vec![message("user","same"), Evidence::Message{
+        role:"user".into(), content:json!("same"), steering_after_calls:Some(39),
+    }]);
+    s.history[0].input=json!([{"type":"message","message":{"role":"user","content":"same"}}]);
+    let mut response=retained_response("final",vec!["answer"]);
+    response["summary"]["tool_calls_completed"]=json!(40);
+    response["facts"]=json!({"trace_id":"11111111-1111-4111-8111-111111111111",
+        "workdir":"/work","reported_file_paths":2,"incomplete":false});
+    s.history[0].response=response;
+    let prepared=run(&b,&s).unwrap_or_else(|_|panic!("valid window"));
+    let h=&prepared.history;
+    let facts=h[0]["message"]["content"].as_str().unwrap();
+    assert!(facts.contains("historical interaction facts") && facts.contains("reported_file_paths"));
+    assert!(!facts.contains("11111111-1111"));
+    assert_eq!(h[1]["message"]["content"],"same");
+    assert_eq!(h[2]["message"]["content"],"[MRC steering after 39 completed calls]");
+    assert_eq!(h[3]["message"]["content"],"same");
+    assert_eq!(h[4]["message"]["content"],"answer");
+    let stats=prepared.windows.unwrap();
+    let size=|n:usize|serde_json::to_vec(&h[n]["message"]).unwrap().len() as u64;
+    assert_eq!(stats.interaction_facts_bytes,size(0)+size(2));
+    assert_eq!(stats.recent.items,1);
+    assert_eq!(stats.recent.bytes,(0..5).map(size).sum::<u64>());
 }

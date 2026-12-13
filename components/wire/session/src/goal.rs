@@ -121,7 +121,6 @@ pub struct Resources {
  #[serde(default,skip_serializing_if="Vec::is_empty")]
  pub queue_ids:Vec<String>,
  pub session_id:Option<String>,
- pub flow_ids:Vec<crate::TraceId>,
  pub cron_ids:Vec<crate::TraceId>,
 }
 impl Resources {

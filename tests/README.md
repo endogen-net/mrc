@@ -72,7 +72,7 @@ all scripts by importing them, or recursively execute every `.py` file.
 - `components/model-simulator/turn_interop.py` requires explicit simulator and
   Turn binaries. Its provider endpoint is a local simulator, not a live account.
 - `components/invocation/client_commands_ssh_check.py`,
-  `components/flow/mailbox_binding_check.py` and scripts in `ssh/` require the
+  and scripts in `ssh/` require the
   documented explicit SSH selection. Review remote effects before running.
 - `components/bubblepicker/terminal.py` and CLI terminal tests use a PTY; they
   should not be mistaken for interactive production clients.
@@ -98,8 +98,6 @@ inline Rust tests. The retained JSON/PEM inputs are:
 | Owner | Inputs relative to its `fixtures/` directory | Consumer / purpose |
 | --- | --- | --- |
 | Auth | `test-only-rsa.pem`, `jwks.json`, `account-data/usage.json` | Local mock identity provider and lossless usage-data tests in `components/auth/src/tests.rs`. See the [fixture notes](components/auth/fixtures/README.md). |
-| Consolidate | `request.json` | Request/configuration decoding in `components/consolidate/src/tests.rs`. |
-| Flow | `tools.json` | Tool configuration contract in `components/flow/src/tests.rs`. |
 | Gateway | `auth-v2.json` | Deterministic interoperability vector in `components/gateway/src/auth_tests.rs`. |
 | Model Simulator | `tool-round-trip.json` | Scenario decoding in `components/model-simulator/src/main.rs`. |
 | Setup | `runtime.json`, `tools.json` | Profile decoding in `components/setup/src/tests.rs`. |

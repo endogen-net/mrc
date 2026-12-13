@@ -17,13 +17,24 @@ assert ('artifact_retrieve_many' in [t['name'] for t in r['input']['tools']])==e
 originals_path=directory/'originals.json'
 originals=json.loads(originals_path.read_text()) if originals_path.exists() else {}
 for i,e in enumerate(results):
+ ref=e['output']['reference']
+ assert 'note' not in e['output'] and set(ref) <= {'retrieve_response','retrieve_stdout','retrieve_stderr'},ref
+ if i==0:
+  assert ref['retrieve_stdout']['relative_path'].endswith('/output/stdout.bin'),ref
+  import subprocess
+  req=dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id='read-stream',operation='artifact_retrieve',input=ref['retrieve_stdout'],config={})
+  got=subprocess.run([sys.argv[3],'invoke'],input=json.dumps(req)+'\n',text=True,capture_output=True,timeout=10)
+  assert got.returncode==0,got.stderr
+  assert base64.b64decode(json.loads(got.stdout)['result']['data'])==b'result 0 \xe7\x95\x8c\n'
+ if not e['output'].get('output_omitted') and i<34:
+  assert 'retained' not in e['output']['output']['stdout']
  assert e['id']==('result-'+str(i) if i<34 else 'retrieve-old')
  if not e['output'].get('output_omitted'):
   if e['id'] in originals: assert originals[e['id']]==e
   else: originals[e['id']]=e
 originals_path.write_text(json.dumps(originals))
 # All fresh results are seen once. Older results, not arbitrary text, are projected.
-omitted=max(0,len(results)-32) if enabled else 0
+omitted=0 if len(results)<=32 else len(results)-1
 for i,e in enumerate(results):
  if i<omitted:
   assert e['output']['output_omitted'] is True
@@ -37,7 +48,7 @@ if len(results)<34:
  # Reach the real default boundary in a bounded number of model turns.
  end=32 if not results else len(results)+1
  for i in range(len(results),end):
-  calls.append(dict(id='result-'+str(i),name='exec',arguments=dict(command="printf 'result %s 界\\n' "+str(i),cwd=str(directory),max_output_bytes=1024,timeout_seconds=5)))
+  calls.append(dict(id='result-'+str(i),name='exec',arguments=dict(command="printf 'result %s 界\\n' "+str(i),cwd=str(directory),max_output_bytes=4 if i==0 else 1024,timeout_seconds=5)))
 elif enabled and len(results)==34:
  if many:
   calls=[dict(id='retrieve-old',name='artifact_retrieve_many',arguments=dict(items=[results[i]['output']['reference']['retrieve_response'] for i in [1,0]]))]
@@ -56,8 +67,8 @@ else:
   else:
    reads=[read]; order=[0]
   for position,(item,i) in enumerate(zip(reads,order)):
-   assert item.get('encoding')==('utf8' if many else 'base64') and item.get('eof') and item['read_error'] is None,item
-   raw=item['data'].encode() if many else base64.b64decode(item['data'],validate=True)
+   assert item.get('encoding')=='utf8' and item.get('eof') and item['read_error'] is None,item
+   raw=item['data'].encode()
    if many:
     reference=originals['result-'+str(i)]['output']['reference']['retrieve_response']
     assert item['position']==position and item['artifact_id']==reference['artifact_id'] and item['offset']==reference['offset']
@@ -65,8 +76,9 @@ else:
    original=json.loads(raw)
    assert original['trace_id']==r['trace_id']
    assert str(__import__('uuid').UUID(original['request_id']))==original['request_id']
+   for stream in ('stdout','stderr'): original['result'][stream].pop('retained',None)
    assert original['result']==originals['result-'+str(i)]['output']['output']
-   assert original['result']['stdout']['excerpt']==dict(encoding='utf-8',data='result '+str(i)+' 界\n',truncated=False)
+   assert original['result']['stdout']['excerpt']['truncated']==(i==0)
  text='Verified original retrieval' if enabled else 'Verified full-result preservation'
 output=[dict(type='function_call',id='wire-'+c['id'],call_id=c['id'],namespace='mrc',name=c['name'],arguments=json.dumps(c['arguments']),status='completed') for c in calls]
 if not calls: output=[dict(type='message',id='answer',status='completed',role='assistant',content=[dict(type='output_text',text=text,annotations=[])])]
@@ -77,8 +89,9 @@ const CHECK: &str = r#"
 import json,pathlib,subprocess,sys,time
 run,execute,tool,artifact,gate,adapter,directory,mode=sys.argv[1:]
 directory=pathlib.Path(directory); enabled=mode!='off'; process=None
-config=dict(include_evidence=True,credentials=dict(type='snapshot',access_token='fixture-only',expires_at=9999999999),settings=dict(model='fixture',instructions='',reasoning_effort='none',reasoning_summary='none',reasoning_context='current_turn'),turn_endpoint=dict(command='python3',args=[str(directory/'provider.py'),str(directory),mode]),execute_endpoint=dict(command=execute,args=['invoke']),tool_binaries=[tool],artifact=dict(binary=artifact,store_root=str(directory/'store')),max_turns=5)
-# Intentionally do not set tool_result_window: prove the default of 32.
+config=dict(include_evidence=True,credentials=dict(type='snapshot',access_token='fixture-only',expires_at=9999999999),settings=dict(model='fixture',instructions='',reasoning_effort='none',reasoning_summary='none',reasoning_context='current_turn'),turn_endpoint=dict(command='python3',args=[str(directory/'provider.py'),str(directory),mode,artifact]),execute_endpoint=dict(command=execute,args=['invoke']),tool_binaries=[tool],artifact=dict(binary=artifact,store_root=str(directory/'store')),max_turns=5)
+# Force a one-byte budget. The whole first batch is fresh and must appear once.
+config['tool_result_bytes']=1
 if enabled:
  socket=directory/'gate.sock'; path=directory/'gate.json'
  # Deliberately reject the failure case without changing the production budget.
@@ -103,11 +116,17 @@ try:
  retained=[e for e in result['evidence']['history'] if e['type']=='tool_result']
  assert len(retained)==len(originals)
  for e in retained:
-  assert e==originals[e['id']] and not e['output'].get('output_omitted')
+  assert not e['output'].get('output_omitted')
+  projected=originals[e['id']]['output']
+  assert projected['reference']['retrieve_response']==e['output']['reference']['retrieve_response']
+  if e['id']!='retrieve-old':
+   assert e['output']['output']['stdout']['retained']['path']
+   assert 'index_hints' in e['output']['reference']
+   assert e['output']['output']['stdout']['excerpt']==projected['output']['stdout']['excerpt']
   assert e['output']['reference'] is not None
  # Recording remains enabled even in the no-retrieval-tool case.
  assert len(result['evidence']['artifacts'])==len(retained)
- print('PASS '+mode+': default-32 projection, original history and '+('model retrieval through Gate' if enabled else 'no-tool preservation'))
+ print('PASS '+mode+': byte-budget projection, original history and '+('model retrieval through Gate' if enabled else 'no-tool preservation'))
 finally:
  if process:
   process.terminate(); process.communicate(timeout=10)
@@ -132,12 +151,12 @@ fn check(mode: &str) {
 }
 
 #[test]
-fn default_window_references_are_model_retrievable_through_gate() {
+fn older_references_are_model_retrievable_through_gate() {
     check("on");
 }
 
 #[test]
-fn recorded_results_without_retrieval_tool_remain_complete() {
+fn recorded_results_project_references_even_without_retrieval_tool() {
     check("off");
 }
 

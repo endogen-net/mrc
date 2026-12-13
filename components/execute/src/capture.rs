@@ -121,6 +121,7 @@ pub async fn transfer(
             "process.json",
             "output/stdout.bin",
             "output/stderr.bin",
+            "output/submitted.patch",
         ] {
             let path = directory.join(name);
             let file = match fs::OpenOptions::new()

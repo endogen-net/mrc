@@ -103,8 +103,8 @@ def main():
             assert not errors and len(frames) == 3, (errors, frames)
             run = next(f['values'][''] for f in frames if f['surface'] == 'run.stats')
             turns = [f['values'][''] for f in frames if f['surface'] == 'turn.stats']
-            assert run['turn'] == 1 and run['initial_messages']['items'] == 1 and run['added_messages']['items'] == 0, run
-            assert all(t['request_id'] == run['request_id'] == 'turn-1' for t in turns)
+            assert run['turn'] == 1 and run['body']['steering_bytes'] == 0 and run['body']['full_results_bytes'] == 0, run
+            assert all(t['request_id'] == run['request_id'] for t in turns)
             assert turns[0]['usage'] is None and turns[-1]['usage']['input_tokens'] == 2
             assert turns[-1]['request_bytes'] == Provider.request_bytes[-1]
             for secret in ['synthetic-token', 'private instructions', 'private prompt']:

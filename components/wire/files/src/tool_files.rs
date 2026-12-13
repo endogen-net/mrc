@@ -28,7 +28,7 @@ pub struct FilePath(pub String);
 impl JsonSchema for FilePath {
     fn schema_name() -> std::borrow::Cow<'static, str> { "FilePath".into() }
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        json!({"type":"string","description":"Target path on the execution host. Leading ~ or ~/ expands using that tool process's absolute HOME; other shell syntax is literal. Relative paths use configured cwd.","minLength":1,"maxLength":4096,"pattern":r"^[^\u0000-\u001f\u007f]+$"}).try_into().unwrap()
+        json!({"type":"string","description":"Executor path relative to cwd or absolute. Only leading ~ or ~/ expands using HOME.","minLength":1,"maxLength":4096,"pattern":r"^[^\u0000-\u001f\u007f]+$"}).try_into().unwrap()
     }
 }
 
@@ -164,6 +164,8 @@ pub struct ListInput {
     pub limit: usize,
     #[serde(default = "yes")]
     pub include_hidden: bool,
+    #[serde(default)]
+    pub detailed: bool,
 }
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -178,6 +180,8 @@ pub struct FindInput {
     pub include_hidden: bool,
     #[serde(default)]
     pub include_directories: bool,
+    #[serde(default)]
+    pub detailed: bool,
 }
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -354,9 +358,9 @@ pub fn description(name: &str) -> &'static str {
         "read_tail" => "Read the last bounded lines/bytes of a regular UTF-8 file, including large logs. No follow mode. Returns zero-based byte range and observed size, not a whole-file hash. A byte-limited leading line may be partial and is labelled.",
         "write" => "Create a UTF-8 file, or replace with expected_sha256. Parents must exist. Publication is atomic per file; final symlinks and hard-linked targets are rejected. File limit: 2 MiB.",
         "edit" => "Replace exactly one exact text occurrence. Reject absent or ambiguous matches and stale expected_sha256. Preserve all other bytes; no fuzzy matching.",
-        "apply_patch" => "Apply mrc-text-patch/1: Begin/End Patch, Add/Update/Delete File and Move to directives, exact @@ hunks. Every @@ hunk must contain at least one added (+) or removed (-) line. Put identifying context in the same hunk as the change. Deletes require expected hashes. Preflight all files; publish atomically per file, reporting partial effects. Max 16 files, 128 hunks, 256 KiB patch. For an update hunk with context or removed lines, those lines together must match exactly once in the remaining original text. If nearby lines repeat, include a distinctive context line such as the enclosing function signature.",
-        "list_dir" => "List sorted bounded entries without following symlink directories. Depth 0 lists direct children; max depth 20, max 100 results, 20000 visited entries. Explicit truncation/skips.",
-        "find_files" => "Find paths with relative *, ? and ** globs. Patterns without / match basenames. No symlink directory traversal; max depth 20, 100 results, 20000 visited entries.",
+        "apply_patch" => "Apply MRC edits (use git_apply for a supplied Git diff). Format mrc-text-patch/1 from *** Begin Patch to *** End Patch (LF, no trailing newline). Add/Update/Delete File and Move to. Every @@ hunk needs a + or - line. Keep identifying context in that same hunk. Context and removed lines together must match exactly once after the previous hunk. To skip to a unique line, use @@ followed by a space and that exact line, then match below it. Pure insertions need an anchor or *** End of File. Deletes require expected hashes. Preflight all files, publish atomically per file, report partial effects. Max 16 files, 128 hunks, 256 KiB.",
+        "list_dir" => "List sorted relative paths and kinds. Set detailed=true for absolute paths and metadata. Depth 0 lists direct children. No symlink traversal. Max depth 20, 100 results, 20000 visits. Reports skips and truncation.",
+        "find_files" => "Find relative paths and kinds with *, ? and ** globs. Patterns without / match basenames. Set detailed=true for absolute paths and metadata. No symlink traversal. Max depth 20, 100 results, 20000 visits.",
         "search_text" => "UTF-8 literal (default) or Rust-regex line search. Provide path or up to 16 paths; shared traversal/result limits, deduplicated canonical file paths. result_mode files returns each matching path once without excerpts; default matches returns occurrences with optional before_context/after_context up to 20 lines and a shared 256 KiB context budget. Exclude globs prune matching directories and their subtrees (e.g. target or **/target/**); includes filter files only. No gitignore processing. Explicit files use basename glob filtering. Columns are one-based Unicode scalar positions. Max 100 results, 1 MiB/file, 4096-byte excerpts, 20000 visited entries; intentional exclusions, skipped files and truncation are reported.",
         "file_info" => "Inspect filesystem metadata without reading content. Follow symlinks only when explicitly requested; report the link and target separately.",
         _ => unreachable!("known file tool"),
@@ -443,6 +447,9 @@ pub struct TailResult {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EffectKind { Created, Replaced, Deleted }
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileMove {pub from:String,pub to:String}
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Effect {
@@ -452,12 +459,24 @@ pub struct Effect {
 #[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MutationResult {
+    /// Only complete destination-create and source-delete pairs. Each publication
+    /// keeps its own disposition in applied / unapplied.
+    #[serde(default,skip_serializing_if="Vec::is_empty")] pub moves:Vec<FileMove>,
     pub applied: Vec<Effect>, pub unapplied: Vec<Effect>, pub durability_unconfirmed: Vec<String>,
     pub cleanup_pending: Vec<String>, pub unchanged: Vec<String>,
 }
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Entry { pub path: String, pub relative_path: String, pub metadata: FileMeta }
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompactEntry { pub relative_path: String, pub kind: FileKind }
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ListingEntries {
+    Compact(Vec<CompactEntry>),
+    Detailed(Vec<Entry>),
+}
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Match {
@@ -470,7 +489,7 @@ pub struct Scan {
 }
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Listing { pub root: String, pub entries: Vec<Entry>, pub scan: Scan }
+pub struct Listing { pub root: String, pub entries: ListingEntries, pub scan: Scan }
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SearchResult {

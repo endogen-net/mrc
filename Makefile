@@ -20,17 +20,17 @@ $(error ALL must be 0 or 1)
 endif
 
 # Cargo builds the required Wire crates through each consumer. The Wire workspace also includes test-only dependencies.
-COMPONENTS := terminal-ui bubblepicker scratch reporting invocation error output output-registration auth state goal policy understanding artifact turn tools/exec tools/files tools/git tools/code tools/artifact tools/understanding execute runtime-gate tools/host tools/runtime tools/broker tools/goal tools/state tools/error tools/setup queue tools/queue context run mailbox host broker setup submit consolidate cli cron flow gateway wizard
+COMPONENTS := terminal-ui bubblepicker scratch reporting invocation error output output-registration auth state goal policy artifact turn tools/exec tools/files tools/git tools/code tools/artifact execute runtime-gate tools/host tools/runtime tools/broker tools/goal tools/state tools/error tools/setup queue tools/queue context run mailbox host broker setup submit cli cron gateway wizard
 CARGO_FLAGS := --locked $(if $(filter release,$(PROFILE)),--release)
 BINARIES := mrc-error mrc-observe mrc-auth mrc-state mrc-goal \
- mrc-policy mrc-understanding mrc-artifact mrc-turn mrc-execute \
+ mrc-policy mrc-artifact mrc-turn mrc-execute \
  mrc-runtime-invoke mrc-runtime-gate mrc-tool-host mrc-host-client mrc-tool-runtime \
  mrc-runtime-client mrc-tool-broker mrc-broker-client mrc-tool-goal mrc-tool-state \
  mrc-tool-error mrc-tool-setup mrc-queue mrc-tool-queue mrc-context \
- mrc-run mrc-submit mrc-consolidate mrc-tool-exec mrc-tool-files \
- mrc-tool-git mrc-tool-code mrc-tool-artifact mrc-tool-understanding mrc-mailbox \
+ mrc-run mrc-submit mrc-tool-exec mrc-tool-files \
+ mrc-tool-git mrc-tool-git-apply mrc-tool-code mrc-tool-artifact mrc-mailbox \
  mrcd mrc-broker mrc-setup mrc-cli mrc-switch mrc-tool-terminal \
- mrc-run-scratch mrc-goal-scratch mrc-tool-compare mrc-tool-follow mrc-tool-inform mrc-tool-tmux mrc-crond mrc-cron mrc-flow mrc-gateway mrc-bubblepicker
+ mrc-run-scratch mrc-goal-scratch mrc-tool-compare mrc-tool-follow mrc-tool-inform mrc-tool-tmux mrc-crond mrc-cron mrc-gateway mrc-bubblepicker
 
 # Install reads this profile even when the caller has a different Cargo cache.
 RELEASE_DIR := build/$(PROFILE)/bin

@@ -13,7 +13,7 @@ stream=r['config'].get('output_mode','single')=='stream'
 if mode=='schema':
  with open(directory+'/schema-request','w') as f:f.write(json.dumps(r))
 assert r['config']['credentials']['access_token']=='transient-secret'
-if mode=='single': assert not stream
+if mode in ('single','refusal'): assert not stream
 else: assert stream
 base=dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'])
 seq=0
@@ -48,6 +48,10 @@ if mode=='window':
 if mode in ('tools','window'):
  with open(directory+'/requests','a') as f:f.write(json.dumps(r)+'\n')
 final=dict(base,result=dict(result_complete=True,turn=dict(text=text,calls=calls,continuation={'provider':'fixture','output':[]})))
+if mode=='refusal':
+ text='I cannot complete that request.'
+ final['result']['turn']=dict(text=text,calls=[],continuation=dict(version=1,provider='openai_responses',output=[
+  dict(type='message',role='assistant',status='completed',content=[dict(type='refusal',refusal=text)])]))
 if mode=='large': final['result']['provider_events']=[{'data':'BULK-EVIDENCE-'+('x'*(9*1024*1024))}]
 raw=json.dumps(final)+'\n'
 if mode=='unterminated':raw=raw.rstrip('\n')
@@ -73,7 +77,7 @@ impl Fixture {
   if mode=="window" {
    request["config"]["tool_binaries"].as_array_mut().unwrap().push(json!(support::binary("tools/artifact/target/debug/mrc-tool-artifact")));
    request["config"]["runtime"]=json!({"gate_sockets":{"artifact":dir.path().join("unused-gate.sock")}});
-   request["config"]["tool_result_window"]=json!(2);
+   request["config"]["tool_result_bytes"]=json!(1);
    request["config"]["max_turns"]=json!(5);
    request["config"]["artifact"]=json!({"binary":support::binary("artifact/target/debug/mrc-artifact"),"store_root":dir.path().join("artifacts")});
   }
@@ -270,17 +274,17 @@ fn tool_continuations_do_not_echo_the_initial_prompt_again() {
  assert_eq!(stats.len(),2);
  for record in &stats {
   let body=&record.values[""]["body"];
-  let sum:u64=["tools_bytes","steering_bytes","full_results_bytes","references_bytes","continuations_bytes","framing_bytes"]
+  let sum:u64=["tools_bytes","steering_bytes","full_results_bytes","references_bytes","calls_bytes","arguments_bytes","assistant_messages_bytes","summaries_bytes","encrypted_bytes","reasoning_fields_bytes","unavailable_bytes"]
    .iter().map(|k|body[k].as_u64().unwrap()).sum();
   assert_eq!(body["total_bytes"],sum);
  }
 
  let value=&stats[1].values[""];
- assert_eq!(value["tool_result_window"]["limit"],32);
+ assert_eq!(value["tool_result_window"]["budget_bytes"],96*1024);
  assert_eq!(value["tool_result_window"]["full"]["items"],1);
  assert_eq!(value["tool_result_window"]["referenced"]["items"],0);
- assert_eq!(value["tool_results"]["bytes"],value["tool_result_window"]["full"]["bytes"]);
- assert!(value["context_bytes"].as_u64().unwrap()>value["tool_results"]["bytes"].as_u64().unwrap());
+ assert_eq!(value["body"]["full_results_bytes"],value["tool_result_window"]["full"]["bytes"]);
+ assert!(value["body"]["total_bytes"].as_u64().unwrap()>value["body"]["full_results_bytes"].as_u64().unwrap());
  assert_eq!(events.iter().filter(|e|**e=="tools_discovering").count(),2);
 }
 
@@ -297,7 +301,7 @@ fn recent_result_window_projects_only_model_input_and_keeps_complete_evidence() 
   let results:Vec<_>=request["input"]["context"].as_array().unwrap().iter().filter(|e|e["type"]=="tool_result").collect();
   for (n,entry) in results.iter().enumerate() {
    assert_eq!(entry["id"],format!("window-{n}"));
-   if n+2<invocation {
+   if n+1<invocation {
     assert_eq!(entry["output"]["output_omitted"],true);
     let args=&entry["output"]["reference"]["retrieve_response"];
     let path=std::path::Path::new(args["store_root"].as_str().unwrap()).join(args["artifact_id"].as_str().unwrap()).join("content").join(args["relative_path"].as_str().unwrap());
@@ -325,4 +329,18 @@ fn effective_format_is_retained_in_final_product_for_late_subscribers(){
   let product:Value=serde_json::from_slice(&output.stdout).unwrap();
   assert_eq!(product["result"]["output_format"],format);
  }
+}
+
+#[test]
+fn explicit_refusal_selects_plain_text_for_a_structured_request() {
+    let mut fixture=Fixture::new("refusal");
+    fixture.request["config"].as_object_mut().unwrap().remove("output_mode");
+    fixture.request["config"]["settings"]["output_format"]=json!({"type":"json_schema","name":"answer",
+        "strict":false,"schema":{"type":"object"}});
+    let output=fixture.start().wait_with_output().unwrap();
+    assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
+    let response:Value=serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(response["result"]["refusal"],true);
+    assert_eq!(response["result"]["output_format"]["type"],"text");
+    assert_eq!(response["result"]["texts"],json!(["I cannot complete that request."]));
 }

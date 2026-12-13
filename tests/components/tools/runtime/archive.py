@@ -53,7 +53,7 @@ class Archive(unittest.TestCase):
         endpoint = dict(command='/bin/true', args=[])
         self.config = dict(host_socket_path=str(self.host), broker_socket_path=str(self.broker),
             submit_endpoint=endpoint, submission=dict(setup_endpoint=endpoint,
-                auth_endpoint=endpoint, consolidate_endpoint=endpoint),
+                auth_endpoint=endpoint),
             runtime_directory=str(self.d), actor_id='archive-test-model', timeout_seconds=1, collection_max_bytes=1048576)
 
     def start(self, args, path):

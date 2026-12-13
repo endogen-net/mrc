@@ -4,7 +4,7 @@ mod session_commands;
 use mrc_cli::{client::{self,Viewer},failure::Failure,goals::Goals,runtime};
 use protocol::{TraceId, output::{Kind,Record}};
 use mrc_wire_host::host::{Command,Reply};
-use mrc_wire_session::{goal, run, consolidate};
+use mrc_wire_session::{goal, run};
 use std::path::PathBuf;
 use mrc_cli::terminal::{Console,Input,PickerError};
 use tokio::io::{AsyncReadExt,BufReader};
@@ -208,10 +208,6 @@ impl Transcript {
   self.deferred_turn_stats.flush(output,self.selected)
  }
  fn progress_entries(&mut self,record:&Record)->Vec<mrc_cli::progress::Entry>{
-  // Background Flow facts belong to the Session, not the selected model Run.
-  if record.component=="mrc-flow" && record.surface=="progress" {
-   return mrc_cli::progress::flow_progress(record).into_iter().collect();
-  }
   if self.selected!=Some(record.trace_id)||self.settled_received{return vec![];}
   self.progress.record(record)
  }
@@ -266,7 +262,6 @@ impl Transcript {
     use mrc_cli::progress::Entry;
     use presentation::model::{Origin,Purpose};
     match entry {
-     Entry::Flow{marker,purpose,details}=>{output.print_entry(Origin::System,purpose,&marker,"")?;output.print_progress(&diagnostic_component,&details)?;},
      Entry::ProviderWait(marker)=>output.print_entry(Origin::System,Purpose::Warning,&marker,"")?,
      Entry::Sizes(sizes)=>output.print_sizes(&diagnostic_component,&sizes)?,
      Entry::Status(fields)=>output.print_progress(&diagnostic_component,&fields)?,
@@ -282,9 +277,6 @@ impl Transcript {
     }
    }
   }
-  // Never fall back to raw protocol JSON for Flow facts, including malformed or
-  // projected records. They cannot settle or otherwise modify the selected Run.
-  if record.component=="mrc-flow" && record.surface=="progress" {return Ok(());}
   // Only the selected Run's settlement can close this turn. Host inspection
   // may already have finished it before a delayed lifecycle record arrives.
   // Repeated deliveries and other activities must not print another marker.
@@ -294,14 +286,6 @@ impl Transcript {
   if record.component=="mrc-run" && matches!(record.kind,Kind::Text|Kind::Result) && self.selected!=Some(record.trace_id) {return Ok(());}
   let prefix=format!("[{}]",record.trace_id);
   match record.kind {
-   Kind::Result if record.component=="mrc-consolidate"=>{
-    let product:consolidate::Product=serde_json::from_value(payload.clone()).map_err(|_|Failure::new("dependency_error",true))?;
-    protocol::validation::Validate::validate(&product).map_err(|_|Failure::new("dependency_error",true))?;
-    if product.trace_id!=record.trace_id{return Err(fail());}
-    output.print_progress(&diagnostic_component,&mrc_cli::progress::consolidation(
-     product.result.understanding.revision,product.result.understanding.coverage.through_ordinal.0))?;
-    if self.selected==Some(record.trace_id){self.product_received=true;self.carry=None;}
-   },
    Kind::Result if record.component=="mrc-run"=>{
     let product:run::Product=serde_json::from_value(payload.clone()).map_err(|_|Failure::new("dependency_error",true))?;
     protocol::validation::Validate::validate(&product).map_err(|_|Failure::new("dependency_error",true))?;
@@ -339,34 +323,30 @@ impl Transcript {
   }Ok(())
  }
 }
-fn compose_submission(options:&Options,goals:&Goals,current:&CurrentGoal,prompt:Option<String>,effort:Option<mrc_wire_provider::turn::Effort>)->Result<(TraceId,mrc_wire_host::host::Invocation),Failure>{
+fn compose_submission(options:&Options,goals:&Goals,current:&CurrentGoal,prompt:String,effort:Option<mrc_wire_provider::turn::Effort>)->Result<(TraceId,mrc_wire_host::host::Invocation),Failure>{
  let CurrentGoal{goal,transcript,..}=current;
- if prompt.as_ref().is_some_and(|p|p.trim().is_empty()||p.len()>mrc_wire_session::submit::MAX_PROMPT){return Err(fail());}
- let consolidating=prompt.is_none();
- let submission=match &prompt {
-  Some(prompt)=>runtime::Submission::Run{prompt:prompt.clone(),carry_forward:transcript.carry.clone()},
-  None=>runtime::Submission::Consolidate,
- };
+ if prompt.trim().is_empty()||prompt.len()>mrc_wire_session::submit::MAX_PROMPT{return Err(fail());}
+ let submission=runtime::Submission{prompt,carry_forward:transcript.carry.clone()};
  let id=client::trace();
- let output_format=if consolidating{None}else{options.output_schema.as_deref().map(|selection|
+ let output_format=options.output_schema.as_deref().map(|selection|
   mrc_cli::output_format::load(selection,Some(&options.entry().paths.config))
    .map_err(|error|{fail().native_error(&error)})
- ).transpose()?};
+ ).transpose()?;
  let overrides=mrc_wire_session::submit::Overrides{terminal_attachment:options.terminal_attachment.read().expect("terminal attachment").clone(),effort,output_format,investigation_target:current.investigation_target.clone(),..Default::default()};
  let invocation=runtime::submission_with_revision(goals,options.runtime_directory.as_deref().ok_or_else(fail)?,goal,options.expected_goal_revision.map(|_|goal.revision),submission,id,options.broker.as_deref().ok_or_else(fail)?,overrides,&options.entry().auth().map_err(|e|fail().native(e))?,options.setup_config())?;
  Ok((id,invocation))
 }
-async fn submit(options:&Options,goals:&Goals,current:&mut CurrentGoal,prompt:Option<String>,effort:Option<mrc_wire_provider::turn::Effort>)->Result<TraceId,Failure>{
- let (id,invocation)=compose_submission(options,goals,current,prompt.clone(),effort)?;
+async fn submit(options:&Options,goals:&Goals,current:&mut CurrentGoal,prompt:String,effort:Option<mrc_wire_provider::turn::Effort>)->Result<TraceId,Failure>{
+ let (id,invocation)=compose_submission(options,goals,current,prompt,effort)?;
  let CurrentGoal{goal,transcript,viewer,..}=current;
- let reply=viewer.submit(id,invocation,session_id(goal)?.to_owned(),prompt.is_some()).await
+ let reply=viewer.submit(id,invocation,session_id(goal)?.to_owned(),true).await
   .map_err(|error|error.context("invocation_id",id).context("goal_id",&goal.id))?;
  if !matches!(reply,Reply::Submitted{invocation_id} if invocation_id==id){return Err(Failure::new("dependency_error",true).context("invocation_id",id).context("goal_id",&goal.id));}
  transcript.deferred_turn_stats=Default::default();
- transcript.reattached=false;transcript.selected=Some(id);transcript.stats.select(id);transcript.product_received=false;transcript.settled_received=false;if prompt.is_some(){transcript.carry=None;}
+ transcript.reattached=false;transcript.selected=Some(id);transcript.stats.select(id);transcript.product_received=false;transcript.settled_received=false;transcript.carry=None;
  transcript.text.set_schema(None);transcript.text.defer_answer(true);
 
- if prompt.is_some() {transcript.progress=Default::default();}
+ transcript.progress=Default::default();
  Ok(id)
 }
 // Reconcile lifecycle through Host, not by guessing ownership from output.
@@ -728,7 +708,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
   let mut prompt=words.join(" ");
   if prompt.is_empty(){tokio::io::stdin().take(mrc_wire_session::submit::MAX_PROMPT as u64+1).read_to_string(&mut prompt).await.map_err(|error|fail().native(error))?;}
   output.remember_input(&prompt)?;
-  current.active=Some(submit(options,&goals,&mut current,Some(prompt),ui.effort()).await?);
+  current.active=Some(submit(options,&goals,&mut current,prompt,ui.effort()).await?);
  }else{
   if !options.fixed_goal {output.print(&format!("Goal: {}\n",current.goal.definition.name))?;}
   output.goal_commands(&current.goal,true)?;
@@ -1046,7 +1026,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
       }
      },
      Attachment::Idle | Attachment::Between{..} if current.active.is_none()=>{
-      match submit(options,&goals,&mut current,Some(text.clone()),ui.effort()).await {
+      match submit(options,&goals,&mut current,text.clone(),ui.effort()).await {
        Ok(id)=>current.active=Some(id),
        Err(error)=>{
         output.restore_input(&text)?;
@@ -1521,15 +1501,7 @@ mod tests {
   Transcript{deferred_turn_stats:Default::default(),unit_active:false,execution_sizes:true,progress:Default::default(),reattached:false,carry:None,selected:Some(client::trace()),product_received:false,settled_received:false,diagnostics:false,stats:Default::default(),text:Default::default()}
  }
  fn record(t:&Transcript,component:&str,kind:Kind,value:Value)->Record {
-  serde_json::from_value(json!({"protocol":"mrc-output","version":2,"trace_id":t.selected.unwrap(),"timestamp_ms":1,"target_id":"cli.consolidations","component":component,"instance_id":"test","kind":kind,"surface":kind.name(),"values":{"":value}})).unwrap()
- }
- fn product(t:&Transcript)->Value {
-  json!({"protocol":"mrc-component","version":1,"trace_id":t.selected.unwrap(),"result":{
-   "understanding":{"id":"u1","scope_id":"scope","understanding_type":"consolidation","revision":1,"content":"summary","coverage":{"through_ordinal":1,"through_interaction_id":"i1"},"created_at":"2026-01-01T00:00:00Z"},
-   "run_id":"0123456789abcdef0123456789abcdef",
-   "sources":{"scope_id":"scope","policies":[],"consolidation":null,"history":{"after_ordinal":0,"through_ordinal":1,"complete":true,"interactions":[{"id":"i1","ordinal":1,"settled":true,"outcome":"completed"}]}},
-   "budget":{"unit":"serialized_utf8_bytes","limit":1000,"used":100,"source_bytes":200}
-  }})
+  serde_json::from_value(json!({"protocol":"mrc-output","version":2,"trace_id":t.selected.unwrap(),"timestamp_ms":1,"target_id":"cli.messages","component":component,"instance_id":"test","kind":kind,"surface":kind.name(),"values":{"":value}})).unwrap()
  }
  #[test]
  fn deferred_turn_statistics_are_bounded_and_do_not_cross_activities(){
@@ -1665,26 +1637,6 @@ mod tests {
   assert!(!t.settled_received);
  }
  #[test]
- fn background_flow_progress_survives_selected_run_filter(){
-  let mut t=transcript();t.settled_received=true;
-  let worker=client::trace();assert_ne!(Some(worker),t.selected);
-  let mut r=record(&t,"mrc-flow",Kind::Data,json!({
-   "flow_id":client::trace(),"queue_id":"queue","session_id":"session","worker":worker,"event":"blocked","index":0,"total":6,
-   "item_id":client::trace(),"phase":"implement","finished":0,"activity":null,
-   "implementation":null,"preparation":null,"decision_required":false,"blocked":"fixture failure","report_refs":[]}));
-  r.trace_id=worker;r.surface="progress".into();
-  assert!(matches!(t.progress_entries(&r).as_slice(),[mrc_cli::progress::Entry::Flow{marker,purpose:presentation::model::Purpose::Error,..}] if marker=="<flow 1/6: blocked · 0/6 finished>"));
-  for (phase,label) in [("prepare","<flow 1/6: preparing>"),("implement","<flow 1/6: implementing>")] {
-   let mut phase_record=r.clone();
-   let values=phase_record.values.get_mut("").unwrap();
-   values["event"]=json!("phase_changed");values["phase"]=json!(phase);values["blocked"]=Value::Null;
-   assert!(matches!(t.progress_entries(&phase_record).as_slice(),[mrc_cli::progress::Entry::Flow{marker,..}] if marker==label));
-   phase_record.values.get_mut("").unwrap()["event"]=json!("dispatched");
-   assert!(matches!(t.progress_entries(&phase_record).as_slice(),[mrc_cli::progress::Entry::Status(_)]));
-  }
-  let selected=t.selected;t.record(&mut Console::default(),r).unwrap();assert_eq!(t.selected,selected);assert!(t.settled_received);
- }
- #[test]
  fn provider_retry_wait_is_a_warning_not_completion(){
   let mut t=transcript();t.unit_active=true;
   let mut r=record(&t,"mrc-turn",Kind::Data,json!({"attempt":1,
@@ -1718,24 +1670,12 @@ mod tests {
   }
  }
  #[test]
- fn publication_progress_does_not_confirm_publication(){
+ fn context_progress_stops_after_settlement(){
   use mrc_cli::progress::Entry;
   let mut t=transcript();
   let mut context=record(&t,"mrc-context",Kind::Data,json!({"history":{"after_ordinal":2,"through_ordinal":5}}));
   context.surface="context.prepared".into();
   assert!(matches!(t.progress_entries(&context).as_slice(),[Entry::Status(_)]));
-  for (surface,value) in [
-   ("consolidation.synthesis",json!({"expected_revision":2,"coverage":{"through_ordinal":5},"max_model_invocations":1,"max_tool_calls":0})),
-   ("consolidation.publication",json!({"expected_revision":2,"through_ordinal":5,"content_bytes":123}))
-  ] {
-   let mut r=record(&t,"mrc-consolidate",Kind::Data,value);r.surface=surface.into();
-   let entries=t.progress_entries(&r);
-   let [Entry::Status(fields)]=entries.as_slice() else {panic!("missing consolidation progress")};
-   assert!(!fields.plain().contains("Published"));
-   t.record(&mut Console::default(),r.clone()).unwrap();
-   assert!(!t.product_received);
-   r.trace_id=client::trace();assert!(t.progress_entries(&r).is_empty());
-  }
   t.settled_received=true;assert!(t.progress_entries(&context).is_empty());
  }
  #[test]
@@ -1744,21 +1684,5 @@ mod tests {
   let r=record(&t,"mrc-run",Kind::Lifecycle,json!({"event":"settled","status":"completed","error":null,"uncertain":false}));
   t.record(&mut Console::default(),r).unwrap();
   assert!(t.settled_received);assert!(!t.product_received);
- }
- #[test]
- fn accepted_publication_is_the_final_product(){
-  let mut t=transcript();let r=record(&t,"mrc-consolidate",Kind::Result,product(&t));
-  t.record(&mut Console::default(),r).unwrap();assert!(t.product_received);assert!(t.carry.is_none());
- }
- #[test]
- fn invalid_publication_does_not_claim_success(){
-  let mut t=transcript();let mut value=product(&t);value["result"]["understanding"]["coverage"]["through_ordinal"]=json!(2);
-  let r=record(&t,"mrc-consolidate",Kind::Result,value);
-  assert!(t.record(&mut Console::default(),r).is_err());assert!(!t.product_received);
- }
- #[test]
- fn failure_does_not_confirm_publication(){
-  let mut t=transcript();let r=record(&t,"mrc-consolidate",Kind::Error,json!({"code":"conflict","message":"Consolidation did not complete"}));
-  t.record(&mut Console::default(),r).unwrap();assert!(!t.product_received);
  }
 }

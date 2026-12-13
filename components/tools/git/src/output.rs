@@ -1,17 +1,24 @@
 use mrc_wire_files::tool_git::*;
 use serde_json::{Value, json};
-pub fn discovery() -> Value {
-    let contracts: Vec<_> = std::iter::once("describe_tools").chain(NAMES).map(|name| json!({
-        "id":format!("{COMPONENT}/{name}"),"version":1,"invocation":["invoke"],"transport":"json-lines",
+pub fn discovery(writer:bool) -> Value {
+    let (component,names,description) = if writer {
+        (WRITER,&["git_apply"][..],"Check or apply a supplied Git patch at a worktree root.")
+    } else {
+        (COMPONENT,&NAMES[..],"Bounded read-only Git status, diff and history on the execution host.")
+    };
+    let contracts: Vec<_> = std::iter::once("describe_tools").chain(names.iter().copied()).map(|name| json!({
+        "id":format!("{component}/{name}"),"version":1,"invocation":["invoke"],"transport":"json-lines",
         "max_input_bytes":MAX_REQUEST,"max_output_bytes":MAX_RESPONSE,"request":request_schema(name),
-        "response":response_schema(name),"configuration":if name=="describe_tools" {protocol::schemas::generated::<Empty>()} else {protocol::schemas::generated::<Config>()},
+        "response":response_schema_for(name,writer),"configuration":configuration_schema(name),
         "configuration_location":"config","execution":crate::records::metadata()
     })).collect();
-    json!({"discovery_version":2,"component":{"role":"tool","id":COMPONENT,"executable":COMPONENT,
-        "version":env!("CARGO_PKG_VERSION"),"description":"Bounded read-only Git status, diff and history on the execution host."},"contracts":contracts})
+    json!({"discovery_version":2,"component":{"role":"tool","id":component,"executable":component,
+        "version":env!("CARGO_PKG_VERSION"),"description":description},"contracts":contracts})
 }
 pub fn run(operation: Operation, config: Option<Config>, stop: &dyn Fn() -> bool, context:&mrc_reporting::Context) -> crate::process::Result<Value> {
     match operation {
+        Operation::WriterDescribe => Ok(json!({"tools":writer_descriptions()})),
+        Operation::Apply(input,capture) => crate::apply::run(input,config.expect("writer config"),capture,stop),
         Operation::Describe => Ok(json!({"tools":descriptions()})),
         Operation::InvalidArguments(error) => Ok(serde_json::to_value(OperationErrorResult {is_error:true,
             error:protocol::tools::OperationError {code:protocol::message::ErrorCode::InvalidRequest,

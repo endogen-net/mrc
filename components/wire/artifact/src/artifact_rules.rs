@@ -290,26 +290,31 @@ pub fn artifact_id() -> Rule {
 pub fn retrieval_arguments(tool: bool) -> Rule {
     object(
         vec![
-            required("store_root", store_root()),
-            required("artifact_id", artifact_id()),
-            required("relative_path", relative_path()),
-            required("offset", offset()),
-            required(
-                "max_bytes",
-                read_size(if tool {
-                    TOOL_MAX_READ_BYTES
-                } else {
-                    MAX_READ_BYTES
-                }),
-            ),
+            required("store_root", Rule {
+                description: "Absolute store path on the Artifact host.",
+                ..store_root()
+            }),
+            required("artifact_id", Rule {
+                description: "Canonical lowercase UUID v4.",
+                ..artifact_id()
+            }),
+            required("relative_path", Rule {
+                description: "UTF-8 or base64 path within the Artifact, up to 4096 decoded bytes. No NUL, empty, dot, parent or symlink components.",
+                ..relative_path()
+            }),
+            required("offset", Rule { description: "Zero-based byte offset.", ..offset() }),
+            required("max_bytes", Rule {
+                description: "Maximum bytes to read.",
+                ..read_size(if tool { TOOL_MAX_READ_BYTES } else { MAX_READ_BYTES })
+            }),
         ],
-        TOOL_DESCRIPTION,
+        "One retained byte range. Use plain integers for offset and max_bytes.",
     )
 }
 pub fn retrieval_many_arguments() -> Rule {
     object(vec![required("items", rule(Kind::BoundedArray {
         item: Box::new(retrieval_arguments(true)), min: 1, max: TOOL_MAX_BATCH_ITEMS,
-    }, "One to sixteen explicit retained ranges, in requested order; duplicates are preserved.", false))], BATCH_TOOL_DESCRIPTION)
+    }, "Ranges in order, preserving duplicates.", false))], "Batch of retained byte ranges.")
 }
 pub fn request_rule(op: &str) -> Result<Rule> {
     let description = match op {

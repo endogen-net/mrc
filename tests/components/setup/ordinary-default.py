@@ -111,6 +111,10 @@ with tempfile.TemporaryDirectory() as tmp:
             for ref in runtime['tool_profiles']}
     assert docs == preview['tool_profiles']
     tools = docs['ordinary-tools']
+    binaries = {Path(p).name for p in tools['tool_binaries']}
+    assert not binaries.intersection({'mrc-tool-' + n for n in ('setup','runtime','host','broker','queue')})
+    assert {'mrc-tool-artifact','mrc-tool-state','mrc-tool-goal','mrc-tool-inform','mrc-tool-tmux',
+            'mrc-tool-compare','mrc-run-scratch','mrc-goal-scratch'} <= binaries
     assert docs['operator-terminal']['tool_binaries'] == [str(suite / 'mrc-tool-terminal')]
     reader = tools['history_reader']
     assert reader['database_path'] == runtime['context']['config']['state']['config']['database_path'] == str(store)

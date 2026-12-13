@@ -40,7 +40,7 @@ fn execute_bound(request: Request, cancelled: &impl Fn() -> bool) -> Result<Valu
     }
     let init = matches!(request.operation, Operation::DatabaseInit { .. });
     let write = match &request.operation {
-        Operation::InteractionInspect{..}|Operation::InteractionRead{..}|Operation::HistoryWindow{..}|Operation::HistoryList{..}|Operation::TraceList{..}|Operation::DatabaseExportQueues{..}|Operation::DatabaseExportGoals{..}|Operation::DatabaseExportRuntimes{..}|Operation::TraceRead{..}|Operation::InteractionGet{..}|Operation::HistoryRead{..}|Operation::HistoryIndex{..}=>false,
+        Operation::InteractionCalls{..}|Operation::InteractionInspect{..}|Operation::InteractionRead{..}|Operation::HistoryWindow{..}|Operation::HistoryList{..}|Operation::TraceList{..}|Operation::DatabaseExportQueues{..}|Operation::DatabaseExportGoals{..}|Operation::DatabaseExportRuntimes{..}|Operation::TraceRead{..}|Operation::InteractionGet{..}|Operation::HistoryRead{..}|Operation::HistoryIndex{..}=>false,
         _=>true,
     };
     let create_only = matches!(request.operation, Operation::DatabaseInit { create_only: true });
@@ -128,6 +128,7 @@ fn operate(tx: &Connection, request: Request, cancelled: &impl Fn() -> bool) -> 
     }
     let trace=request.trace_id;
     let result = match request.operation {
+        Operation::InteractionCalls{query}=>crate::calls::select(tx,trace,query)?,
         Operation::ScopeCreate {}=>json!({"scope_id":uuid::Uuid::new_v4().to_string()}),
         operation @ (Operation::InteractionInspect { .. } | Operation::InteractionRead { .. } | Operation::HistoryWindow { .. } | Operation::HistoryList { .. } | Operation::TraceList { .. }) => crate::history_read::execute(tx, operation)?,
         Operation::DatabaseExportRuntimes {}=>crate::runtime_migration::export(tx)?,

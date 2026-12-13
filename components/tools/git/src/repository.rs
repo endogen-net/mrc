@@ -92,7 +92,7 @@ fn status(input: &[u8], limit: usize) -> Result<Data> {
     }
     Ok(Data::Status {entries, truncated})
 }
-fn summary(input: &[u8]) -> Result<Data> {
+pub(crate) fn summary(input: &[u8]) -> Result<Data> {
     let mut entries = Vec::new();
     for record in records(input)? {
         let parts: Vec<_> = record.splitn(3, |b| *b == b'\t').collect();

@@ -19,7 +19,7 @@ pub fn definitions(component: &str) -> Vec<Value> {
             {"type":"object","properties":{"scratch":reference},"required":["scratch"],"additionalProperties":false},
             {"type":"object","properties":{"artifact":artifact},"required":["artifact"],"additionalProperties":false}
         ]});
-        return vec![tool("compare","Compare two text values, Scratch fields at chosen revisions, or bounded Artifact text ranges. Returns equality, changed line ranges and a bounded excerpt.",json!({"left":operand,"right":operand}),&["left","right"])];
+        return vec![tool("compare","Compare inline text (up to 65536 UTF-8 bytes per side), Scratch fields at chosen revisions or UTF-8 Artifact ranges on character boundaries. Returns equality, changed line ranges and a bounded excerpt.",json!({"left":operand,"right":operand}),&["left","right"])];
     }
     let goal = component == "mrc-goal-scratch";
     let prefix = if goal {"goal_scratch"} else {"run_scratch"};
@@ -52,8 +52,21 @@ pub fn definitions(component: &str) -> Vec<Value> {
     result.push(tool(&format!("{prefix}_retire"),"Remove this entry from the current view. Prior revisions stay available.",json!({"id":integer,"expected_revision":integer}),&["id","expected_revision"]));
     let mut read=json!({"id":integer,"revision":integer});
     if !goal { read["pad_revision"]=integer.clone(); read["turn"]=integer.clone(); }
-    result.push(tool(&format!("{prefix}_read"),if goal {"Read the full Goal entry by ID, optionally at an exact entry revision."}
-        else {"Read one Run entry, or omit ID for the whole pad. Choose revision for one entry, pad_revision for the exact pad sequence, or turn for the end of a Turn."},read,if goal {&["id"]} else {&[]}));
+    let mut read_tool = tool(&format!("{prefix}_read"), if goal {
+        "Read the full Goal entry by ID, optionally at an exact entry revision."
+    } else {
+        "Read the current pad or one entry by id. For a past view use either turn (end of Turn), pad_revision (exact pad sequence) or revision (requires id)."
+    }, read, if goal { &["id"] } else { &[] });
+    if !goal {
+        let parameters = &mut read_tool["parameters"];
+        parameters["dependentRequired"] = json!({"revision":["id"]});
+        parameters["not"] = json!({"anyOf":[
+            {"required":["turn","pad_revision"]},
+            {"required":["turn","revision"]},
+            {"required":["pad_revision","revision"]}
+        ]});
+    }
+    result.push(read_tool);
     result.push(tool(&format!("{prefix}_history"),"List an entry's revisions, origin and retirement. Page backwards using before_revision.",json!({"id":integer,"before_revision":integer}),&["id"]));
     if goal {
         result.push(tool("goal_scratch_list","Browse current or explicitly retired entries by most recent change. Pass next_cursor as before to page.",json!({"before":integer,"retired":{"type":"boolean"}}),&[]));

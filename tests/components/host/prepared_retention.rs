@@ -74,7 +74,7 @@ fn payload(socket:Option<&Path>)->Value{
  if let Some(socket)=socket{runtime["error_socket"]=json!(socket);}
  json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"operation":"run","result_delivery":"targets","output_targets":[],
   "input":{"selection":{"type":"standalone"},"runtime":{"type":"snapshot","definition":runtime},"prompt":"test","overrides":{"account":"test"}},
-  "config":{"setup_endpoint":{"command":"/bin/false","args":[]},"auth_endpoint":{"command":"/bin/false","args":[]},"consolidate_endpoint":{"command":"/bin/false","args":[]}}})
+  "config":{"setup_endpoint":{"command":"/bin/false","args":[]},"auth_endpoint":{"command":"/bin/false","args":[]}}})
 }
 fn terminal(component:&str,uncertain:bool)->protocol::report::Report{
  let context=mrc_reporting::Reporter::new(component,"test").context(Some(TRACE.parse().unwrap()),None,Some("run".into()));

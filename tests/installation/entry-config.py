@@ -43,8 +43,7 @@ with tempfile.TemporaryDirectory(prefix="mrc-entry-") as tmp:
     paths=dict(config=str(config),data=str(data),state=str(state))
     entry.write_text(json.dumps({"paths":paths}))
     call("mrc-state","init")
-    call("mrc-understanding","init")
-    assert (data/"state.sqlite").is_file() and (data/"understanding.sqlite").is_file()
+    assert (data/"state.sqlite").is_file()
     call("mrc-auth","status")
     assert (config/"auth").is_dir()
     invoke("mrc-auth","status",{},{},ok=False)
@@ -53,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix="mrc-entry-") as tmp:
     call("mrc-setup","init-profiles")
     bindir=root/"components"
     bindir.mkdir()
-    for name in ("exec","files","git","code","artifact","goal","host","broker","understanding","setup","inform","tmux"):
+    for name in ("exec","files","git","git-apply","code","artifact","goal","inform","tmux"):
         (bindir/("mrc-tool-"+name)).symlink_to("/bin/true")
     env["PATH"]=str(bindir)+":"+env["PATH"]
     builtin=dict(host=str(root/"hs"),broker=str(root/"bs"),goal_database=str(data/"chosen.sqlite"),
@@ -62,7 +61,8 @@ with tempfile.TemporaryDirectory(prefix="mrc-entry-") as tmp:
     p=invoke("mrc-setup","tool_profile_get",dict(name="default-tools"),tool_config)
     selected=p["definition"]["tool_config"]
     assert selected[str(bindir/"mrc-tool-goal")]["goal"]["database_path"]==builtin["goal_database"]
-    assert selected[str(bindir/"mrc-tool-host")]["host"]["host_socket_path"]==builtin["host"]
+    for name in ("host", "broker", "setup", "runtime", "queue"):
+        assert str(bindir/("mrc-tool-"+name)) not in selected
     invoke("mrc-setup","tool_profile_get",dict(name="default-tools"),{},ok=False)
     # Observe the actual CLI-to-Goal request without opening a service socket.
     capture=root/"capture.json"
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory(prefix="mrc-entry-") as tmp:
         broker=builtin["broker"],runtime_directory=builtin["runtime_directory"],goal_database=str(data/"another.sqlite"))))
     call("mrc-cli",ok=False)
     assert not capture.exists()
-    print("PASS entry creation, retained config, relocation, CLI selection, Goal conflicts, Auth, State, Understanding and Setup bindings")
+    print("PASS entry creation, retained config, relocation, CLI selection, Goal conflicts, Auth, State and Setup bindings")
     # A real packed launcher, a relocated private entry, and no provider call.
     wizard=root/"wizard"
     call("wizard-pack",str(bins),str(wizard),"mrc-auth")

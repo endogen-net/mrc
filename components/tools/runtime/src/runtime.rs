@@ -681,7 +681,7 @@ pub async fn invoke_async(call: Call, cancelled: impl Fn() -> bool) -> Value {
     // Serialize receiver preparation through cleanup across Gate processes. A
     // surviving pre-reconnect process must not delete a retry's live receiver.
     let admission_path=if call.gate.is_none(){match &call.operation{
-        Operation::Submit(_,b)|Operation::SubmitGoal(_,b)|Operation::ConsolidateGoal(_,b)=>Some(std::path::Path::new(&b.config().host_socket_path).with_extension("runtime-admission.lock")),_=>None,
+        Operation::Submit(_,b)|Operation::SubmitGoal(_,b)=>Some(std::path::Path::new(&b.config().host_socket_path).with_extension("runtime-admission.lock")),_=>None,
     }}else{None};
     let _owner=if let Some(path)=admission_path{match admission_lock(&path,&cancelled).await{Ok(file)=>Some(file),Err(())=>return output::failure("failed","dependency_io_failed",false)}}else{None};
     invoke_inner(call, cancelled, None,None).await
@@ -720,7 +720,7 @@ async fn invoke_inner(call: Call, cancelled: impl Fn() -> bool, package:Option<m
         Operation::Queue(_, b)
         | Operation::Submit(_, b)
         | Operation::SubmitGoal(_, b)
-        | Operation::ConsolidateGoal(_, b)
+
         | Operation::Read(_, b)
         | Operation::Release(_, b) => b.config(),
         _ => unreachable!(),
@@ -738,7 +738,6 @@ async fn invoke_inner(call: Call, cancelled: impl Fn() -> bool, package:Option<m
     // Goal settings, paths, runtime and Context when Host dispatches this unit.
     let requested_goal=match &call.operation {
         Operation::SubmitGoal(input,_)=>Some(&input.goal),
-        Operation::ConsolidateGoal(input,_)=>Some(&input.goal),
         _=>None,
     };
     let goal_submission=if let Some(selector) = requested_goal {
@@ -763,14 +762,13 @@ async fn invoke_inner(call: Call, cancelled: impl Fn() -> bool, package:Option<m
             match &call.operation {
                 Operation::Queue(a, _) => client.queue(a, &mut result).await,
                 Operation::Submit(i, _) => client.submit(i, &mut result, package.as_ref().map(|p|(&p.invocation,p.mailbox)),unit).await,
-                Operation::SubmitGoal(..) | Operation::ConsolidateGoal(..) => {
+                Operation::SubmitGoal(..) => {
                     let (session_id,selector)=goal_submission.as_ref().expect("resolved Goal session");
                     let payload=match &call.operation {
                         Operation::SubmitGoal(input,_)=>{
                             let input=SubmitInput{prompt:input.prompt.clone(),runtime:None,session_id:Some(session_id.clone()),scope_id:None};
                             crate::submission::compose_goal_submission(config,&input,selector,call.invocation_id())
                         },
-                        Operation::ConsolidateGoal(..)=>crate::submission::compose_goal_consolidation(config,selector,call.invocation_id()),
                         _=>unreachable!(),
                     }.map_err(|e|client.native("validate_submission",&e))?;
                     let invocation=host::Invocation{
