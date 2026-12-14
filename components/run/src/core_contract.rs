@@ -20,6 +20,10 @@ pub trait Provider {
     type Replay;
     fn owns_call(&self,_name:&str)->bool {false}
     async fn local_result(&mut self,_call:&Call,_cancel:&CancellationToken)->Result<Entry<Self::Replay>,Failure> {unreachable!("no provider-owned tool")}
+    /// Store the result of a Run-owned tool through the existing Artifact path.
+    async fn retain_local(&mut self, value: Value, _cancel: &CancellationToken) -> Result<Value, Failure> {
+        Ok(value)
+    }
     /// Newly persisted steering to include in the next model invocation.
     fn steering_input(&mut self, _messages: Vec<Message>) {}
     /// Buffered until a validated invocation request is prepared.
@@ -50,6 +54,7 @@ pub trait Provider {
 }
 #[allow(async_fn_in_trait)]
 pub trait ToolHost {
+    fn dynamic_reasoning(&self) -> bool { ::mrc_wire_session::run::DEFAULT_DYNAMIC_REASONING }
     /// Buffered until a validated invocation request is prepared.
     fn runtime_change(&mut self, _id: ::protocol::TraceId, _change: ::mrc_wire_session::run::RuntimeChange) {}
     fn received(&self) -> &[Value] { &[] }

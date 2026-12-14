@@ -142,13 +142,26 @@ async fn keepalive_overload_honors_344_seconds_and_cancellation(){
 }
 
 #[tokio::test]
-async fn metadata_and_unknown_events_are_retained_even_when_the_response_succeeds(){
-    let mut metadata=moderation_metadata();
-    metadata["metadata"]["openai_chatgpt_moderation_metadata"]["generation"]=json!({"label":"fixture-secret"});
-    for(event,code,retry_effect)in [
-        (metadata,"provider_metadata","unchanged"),
-        (json!({"type":"future.progress","sequence_number":2,"details":{"label":"fixture-secret"}}),"provider_event_unrecognized","blocked"),
+async fn recognized_metadata_on_success_is_quiet(){
+    let body=sse(moderation_metadata())+&complete(vec![message("done")]);
+    let(url,task)=fixture(vec![(body,"",false)]).await;
+    let(context,capture)=reporting();
+    let result=recorded_provider(url,context).turn(&request(),&CancellationToken::new(),&mut Ignore).await.unwrap();
+    assert_eq!(result.text,"done");
+    assert_eq!(task.await.unwrap().len(),1);
+    assert!(capture.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn unknown_events_are_retained_even_when_the_response_succeeds(){
+    let mut extended=moderation_metadata();
+    extended["metadata"]["unknown"]=json!({"label":"fixture-secret"});
+    for event in [
+        extended,
+        json!({"type":"future.progress","sequence_number":2,"details":{"label":"fixture-secret"}}),
     ]{
+        let code="provider_event_unrecognized";
+        let retry_effect="blocked";
         let(url,task)=fixture(vec![(sse(event.clone())+&complete(vec![message("done")]),"",false)]).await;
         let(context,capture)=reporting();
         let result=recorded_provider(url,context).turn(&request(),&CancellationToken::new(),&mut Ignore).await.unwrap();
@@ -174,15 +187,14 @@ async fn moderation_metadata_then_overload_retries_frozen_request_with_linked_ev
     assert_eq!(p.turn(&request(),&CancellationToken::new(),&mut Ignore).await.unwrap().text,"done");
     let wire=task.await.unwrap();assert_eq!(wire.len(),2);assert_eq!(wire[0],wire[1]);
     let(_directory,mut store)=retain(&capture);let retained=reports(&mut store);
-    assert_eq!(retained.len(),4);
-    assert_eq!(retained[0]["header"]["code"],"provider_metadata");
-    assert_eq!(retained[1]["header"]["facts"]["retry_decision"]["action"],"retry_scheduled");
-    assert_eq!(retained[1]["header"]["facts"]["retry_decision"]["blockers"],json!([]));
-    let attempt=&retained[1]["header"]["facts"]["attempt_evidence"];
+    assert_eq!(retained.len(),3);
+    assert_eq!(retained[0]["header"]["facts"]["retry_decision"]["action"],"retry_scheduled");
+    assert_eq!(retained[0]["header"]["facts"]["retry_decision"]["blockers"],json!([]));
+    let attempt=&retained[0]["header"]["facts"]["attempt_evidence"];
     assert_eq!(attempt["events_observed"],4);assert_eq!(attempt["empty_lifecycle_events"],2);
     assert_eq!(attempt["non_consequential_metadata_events"],1);assert!(attempt["first_retry_blocking_event"].is_null());
-    assert_eq!(retained[2]["header"]["facts"]["stage"],"retry_dispatched");
-    assert_eq!(retained[3]["header"]["facts"]["stage"],"retry_completed");
+    assert_eq!(retained[1]["header"]["facts"]["stage"],"retry_dispatched");
+    assert_eq!(retained[2]["header"]["facts"]["stage"],"retry_completed");
     for pair in retained.windows(2){assert_eq!(pair[1]["header"]["related"],json!([pair[0]["header"]["report_id"]]));}
 }
 
@@ -242,8 +254,7 @@ async fn metadata_overload_honors_provider_delay_and_remains_cancellable(){
     assert_eq!(retained["header"]["facts"]["provider_phase"],"retry_wait");
     let scheduled=report(&mut store,retained["header"]["related"][0].as_str().unwrap());
     assert_eq!(scheduled["header"]["facts"]["retry_decision"]["provider_delay"]["seconds"],341);
-    let metadata=report(&mut store,scheduled["header"]["related"][0].as_str().unwrap());
-    assert_eq!(metadata["header"]["code"],"provider_metadata");
+    assert_eq!(scheduled["header"]["facts"]["attempt_evidence"]["non_consequential_metadata_events"],1);
 }
 
 #[test]

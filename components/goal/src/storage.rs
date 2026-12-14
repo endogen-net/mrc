@@ -5,7 +5,7 @@ const APPLICATION_ID:i64=0x4d524347;
 fn check_format(db: &Connection) -> Result<()> {
     let app: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if app != APPLICATION_ID || version != 12 {
+    if app != APPLICATION_ID || version != 13 {
         return Err(Error::new(
             "unsupported_database",
             "database is not an initialized compatible mrc-goal database",
@@ -87,12 +87,15 @@ fn operate(tx: &Connection, request: Request, cancelled: &impl Fn() -> bool) -> 
         if app == APPLICATION_ID && matches!(version,10|11) {
             tx.execute_batch("ALTER TABLE goals ADD COLUMN inline_tool_profiles TEXT NOT NULL DEFAULT '[]'; PRAGMA user_version=12;")?;
         }
+        if app == APPLICATION_ID && matches!(version,10..=12) {
+            tx.execute_batch("ALTER TABLE goals ADD COLUMN policies TEXT NOT NULL DEFAULT '[]'; PRAGMA user_version=13;")?;
+        }
         if !empty {check_format(tx)?;}
         if empty {tx.execute_batch(crate::goals::SCHEMA)?;tx.execute_batch(crate::paths::SCHEMA)?;}
-        tx.execute_batch("PRAGMA application_id=1297236807; PRAGMA user_version=12;")?;
+        tx.execute_batch("PRAGMA application_id=1297236807; PRAGMA user_version=13;")?;
         check_format(tx)?;
         if cancelled() { return Err(Error::new("cancelled", "initialization rolled back for shutdown")); }
-        return Ok(json!({"format":"mrc-goal","schema_version":12}));
+        return Ok(json!({"format":"mrc-goal","schema_version":13}));
     }
     check_format(tx)?;
     let result=crate::goals::execute(tx,request.operation)?;

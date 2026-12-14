@@ -142,7 +142,7 @@ impl AttemptEvidence {
             "keepalive_events":self.keepalive_events,
             "last_empty_lifecycle":self.last_lifecycle,"first_retry_blocking_event":self.first_blocker,
             "decoder":self.stream.progress(),
-            "coverage":{"stream":"counts, last empty lifecycle and first blocking event; metadata and unknown events separately reported; not a full transcript",
+            "coverage":{"stream":"counts, last empty lifecycle and first blocking event; recognized metadata counted, unknown events separately reported; not a full transcript",
                 "blocking_event":"known output content represented by shape/extent/fingerprint; unknown events preserved",
                 "request":"serialized-body fingerprint and safe settings; prompt and credentials excluded",
                 "dispatch":"local dispatch entry, not proof of remote request receipt",

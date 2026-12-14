@@ -78,13 +78,18 @@ fn run(args: &[String]) -> Result<()> {
         Some(result.goal)
     } else { None };
     let mut definition = if let Some(goal) = &goal { goal.definition.clone() } else {
-        GoalDefinition { name: String::new(), instructions: String::new(), runtime_ref: "default".into(), scope_id: uuid::Uuid::new_v4().to_string(), locations: vec![Location { host: crate::configuration::hostname()?, path: std::env::current_dir().map_err(|e| Error::invalid(e.to_string()).native(e))?.into_os_string().into_string().map_err(|_| Error::invalid("Current directory must be UTF-8"))? }], model: None, reasoning_effort: None, account: None, inline_tool_profiles: vec![] }
+        GoalDefinition { name: String::new(), instructions: String::new(), runtime_ref: "default".into(), scope_id: uuid::Uuid::new_v4().to_string(), locations: vec![Location { host: crate::configuration::hostname()?, path: std::env::current_dir().map_err(|e| Error::invalid(e.to_string()).native(e))?.into_os_string().into_string().map_err(|_| Error::invalid("Current directory must be UTF-8"))? }], model: None, reasoning_effort: None, account: None, inline_tool_profiles: vec![], policies: vec![] }
     };
     writeln!(io::stdout().lock(), "Goal settings. Enter keeps the shown value; '-' clears an optional value.")
         .map_err(|error| Error::new("output_delivery_failed", "Goal instructions could not be delivered").native(error))?;
     definition.name = ask("Name (absolute internal path, e.g. /projects/mrc/development)", &definition.name)?;
     definition.instructions = ask("Goal instructions", &definition.instructions)?;
     definition.runtime_ref = ask("Runtime profile", &definition.runtime_ref)?;
+    let pins = serde_json::to_string(&definition.policies).expect("policy pins serialize");
+    let pins = ask("Policy pins (JSON array of {document_id, revision}; '-' clears)", &pins)?;
+    definition.policies = if pins.is_empty() { vec![] } else {
+        serde_json::from_str(&pins).map_err(|e| Error::invalid(format!("Invalid policy pins: {e}")))?
+    };
     let model = ask("Model", definition.model.as_deref().unwrap_or(""))?;
     if model.is_empty() { return Err(Error::invalid("Set a model on the goal")); }
     definition.model = Some(model);

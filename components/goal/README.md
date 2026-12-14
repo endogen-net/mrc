@@ -58,6 +58,25 @@ format is version 12; explicit initialization upgrades versions 10 and 11 only.
 
 ## Inline tool profiles
 
+### Policy pins
+
+A Goal can select up to 32 versioned policy documents in its `policies` list.
+For example, enter `[{"document_id":"programming","revision":3}]` at the
+policy prompt in `mrc-goal make` or `mrc-goal edit`, or set `policies` in a
+structured Goal definition. Leaving it out means no Goal-specific policies.
+
+The runtime still selects the Policy source in `context.config.policy`.
+Submit adds Goal pins after the runtime pins, deduplicates identical pins, and
+rejects conflicting revisions or a missing source instead of silently dropping
+guidance. On Goal entry the interactive CLI lists the effective pins by ID and
+revision; Context loads the pinned documents when a submission is prepared.
+Policies are model instructions, not tool permission rules.
+
+For existing Goal databases, run the usual `database_init` upgrade with the
+updated Goal binary. Schema 13 preserves existing Goals with no new pins.
+
+### Inline tool profiles
+
 A definition may contain `inline_tool_profiles`, an ordered list of named ordinary
 tool-profile definitions, for example:
 

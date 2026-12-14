@@ -59,17 +59,22 @@ fn dispatch(component:&str,req:&Request,reporter:&mrc_reporting::Context)->Resul
     let def=defs.iter().find(|d|d["name"]==req.operation).ok_or_else(||Fault::input("Unknown operation."))?;
     let fields=req.input.as_object().ok_or_else(||Fault::input("Expected an object."))?;
     let parameters=&def["parameters"];
-    if fields.iter().any(|(k,v)|v.is_null() || parameters["properties"].get(k).is_none())
-        || parameters["required"].as_array().unwrap().iter().any(|k|!fields.contains_key(k.as_str().unwrap())){
-        return Err(Fault::input("Arguments do not match the operation. See the tool definition."));
+    let bad_field = || Fault::input(&protocol::tools::argument_hint(&req.input, parameters)
+        .unwrap_or_else(|| "Invalid Scratch argument type or field.".into()));
+    for (name, value) in fields {
+        if parameters["properties"].get(name.as_str()).is_none() { return Err(bad_field()); }
+        if value.is_null() { return Err(Fault::input(&format!("{name} cannot be null."))); }
     }
-    if component=="mrc-tool-compare"{return compare::compare(req,reporter);}
+    if parameters["required"].as_array().unwrap().iter().any(|k| !fields.contains_key(k.as_str().unwrap())) {
+        return Err(bad_field());
+    }
+    if component=="mrc-tool-compare"{return compare::compare(req,reporter,parameters);}
     let goal=component=="mrc-goal-scratch";
     let pad=if goal {"goal"} else {"run"};
     let (_,op)=req.operation.rsplit_once('_').ok_or_else(Fault::binding)?;
-    let a:store::Args=serde_json::from_value(req.input.clone()).map_err(|_|Fault::input("Invalid argument types."))?;
+    let a:store::Args=serde_json::from_value(req.input.clone()).map_err(|_|bad_field())?;
     if [a.id,a.revision,a.expected_revision,a.turn,a.pad_revision,a.before,a.before_revision].iter().flatten().any(|v|*v<=0){
-        return Err(Fault::input("IDs, Turns, revisions and cursors start at one."));
+        return Err(bad_field());
     }
     if op=="search" && a.query.as_deref().unwrap_or("").trim().is_empty(){return Err(Fault::input("Enter search terms."));}
     let write=matches!(op,"write"|"revise"|"retire"|"update");
@@ -209,6 +214,26 @@ fn write_fd(fd: i32, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejected_arguments_identify_the_field_before_opening_a_store() {
+        for (component, op, args, field) in [
+            ("mrc-run-scratch", "run_scratch_write", json!({"title":"private"}), "body"),
+            ("mrc-run-scratch", "run_progress_update", json!({"prospect":42}), "prospect"),
+            ("mrc-goal-scratch", "goal_scratch_read", json!({"id":0}), "id"),
+            ("mrc-tool-compare", "compare", json!({"left":{"text":"private"},
+                "right":{"scratch":{"pad":"run"}}}), "right operand: Missing required field scratch.id"),
+        ] {
+            let req: Request = serde_json::from_value(json!({
+                "protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc",
+                "operation":op,"input":args,"config":{}
+            })).unwrap();
+            let ctx = mrc_reporting::Reporter::new(component, VERSION).context(None, None, None);
+            let e = dispatch(component, &req, &ctx).err().unwrap();
+            assert!(e.recoverable && e.message.contains(field), "{}", e.message);
+            assert!(!e.message.contains("private"));
+        }
+    }
+
     #[test]
     fn public_discovery_and_tool_catalogs_validate() {
         for component in ["mrc-run-scratch","mrc-goal-scratch","mrc-tool-compare"] {

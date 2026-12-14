@@ -183,6 +183,8 @@ async fn run_loop<P:Provider,H:ToolHost>(
     limits:Limits, cancel:&CancellationToken, observer:&mut impl Observer,
     recorder:&mut impl Recorder<P::Replay>, steering:&mut impl crate::control::Input,
 ) -> Outcome {
+    use mrc_wire_session::run::REASONING_TOOL;
+    let dynamic_reasoning = host.dynamic_reasoning();
     let mut pending_effort = None;
     let mut paused=false;
     let Limits {
@@ -229,7 +231,9 @@ async fn run_loop<P:Provider,H:ToolHost>(
         if let Ok(context)=&discovered {history.extend(context.iter().cloned().map(Entry::Message));}
         if let Err(f)=recorder.checkpoint(history,provider.received(),host.received(),host.artifacts()).await { return out.stop(Failure {code:f.code,uncertain:f.uncertain||discovered.as_ref().err().is_some_and(|f|f.uncertain),links:{let mut links=f.links;if let Err(prior)=&discovered{links.merge(prior.links.clone());}links}}); }
         if let Err(f)=discovered {return out.stop(f);}
-        provider.set_tools(host.definitions());
+        let mut tools = host.definitions();
+        crate::reasoning::configure(&mut tools, dynamic_reasoning);
+        provider.set_tools(tools);
         match host.scratch(cancel).await {
             Ok(view)=>provider.scratch(view),
             Err(failure)=>return out.stop(failure),
@@ -305,8 +309,14 @@ async fn run_loop<P:Provider,H:ToolHost>(
             });
             return out;
         }
-        let external = if turn.calls.iter().any(|call| provider.owns_call(&call.name)) {
-            std::borrow::Cow::Owned(turn.calls.iter().filter(|call| !provider.owns_call(&call.name)).cloned().collect::<Vec<_>>())
+        // Check the entire batch before executing any sibling. A disabled
+        // reserved name cannot fall through to an older Host registration.
+        if !dynamic_reasoning && turn.calls.iter().any(|c| c.name == REASONING_TOOL) {
+            return out.stop(Failure::new("unknown_tool"));
+        }
+        let local = |call: &Call| call.name == REASONING_TOOL || provider.owns_call(&call.name);
+        let external = if turn.calls.iter().any(&local) {
+            std::borrow::Cow::Owned(turn.calls.iter().filter(|call| !local(call)).cloned().collect::<Vec<_>>())
         } else {
             std::borrow::Cow::Borrowed(turn.calls.as_slice())
         };
@@ -338,7 +348,11 @@ async fn run_loop<P:Provider,H:ToolHost>(
                 out.error_details.as_mut().unwrap().stage="before_dispatch";
                 return out.stop(Failure::new("cancelled"));
             }
-            let executed=if provider.owns_call(&call.name) {
+            let executed=if call.name == REASONING_TOOL {
+                let result = crate::reasoning::request(&call.arguments, &mut pending_effort);
+                provider.retain_local(result, cancel).await
+                    .map(|output| Entry::ToolResult { id: call.id, output })
+            } else if provider.owns_call(&call.name) {
                 provider.local_result(&call,cancel).await
             } else {
                 host.execute(&call,cancel).await.map(|output| Entry::ToolResult{id:call.id,output})

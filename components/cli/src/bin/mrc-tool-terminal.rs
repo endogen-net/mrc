@@ -25,7 +25,7 @@ struct Config {
 fn tools()->Vec<Value>{
     vec![json!({"version":1,"name":OP,
         "description":"Offer one command on the operator terminal for this submission. Provide the absolute working directory and exact argv on the configured host. The operator may decline. Returns exit status only. For an unknown outcome inspect effects before retrying. Never ask for passwords in chat.",
-        "parameters":{"type":"object","additionalProperties":false,"properties":{"cwd":{"type":"string","minLength":1,"maxLength":4096},"argv":{"type":"array","minItems":1,"maxItems":128,"items":{"type":"string","maxLength":4096}}},"required":["cwd","argv"]}})]
+        "parameters":{"type":"object","additionalProperties":false,"properties":{"cwd":{"type":"string","minLength":1,"maxLength":4096,"x-max-utf8-bytes":4096},"argv":{"type":"array","description":"At most 16384 UTF-8 bytes in total, with a nonempty first argument.","minItems":1,"maxItems":128,"items":{"type":"string","maxLength":4096,"x-max-utf8-bytes":4096}}},"required":["cwd","argv"]}})]
 }
 
 fn config_schema()->Value{
@@ -65,7 +65,10 @@ async fn invoke(req:&Request)->Result<Value>{
     }
     if req.operation!=OP {return Err(invalid("unsupported operation").into());}
     let config:Config=serde_json::from_value(req.config.clone()).map_err(invalid)?;
-    let args:Arguments=serde_json::from_value(req.input.clone()).map_err(invalid)?;
+    let args:Arguments=serde_json::from_value(req.input.clone()).map_err(|_| {
+        invalid(protocol::tools::argument_hint(&req.input, &tools()[0]["parameters"])
+            .unwrap_or_else(|| "Expected cwd and argv.".into()))
+    })?;
     let command=TerminalCommand{target:config.terminal_target.or(config.terminal_default_target).unwrap_or_else(||"local".into()),cwd:args.cwd,argv:args.argv};
     command.validate().map_err(invalid)?;
     let outcome=match (config.operator_terminal,config.terminal_route_unavailable,config.terminal_endpoint){

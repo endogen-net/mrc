@@ -83,7 +83,7 @@ pub struct ApplyReport {
     pub effects_uncertain: bool, pub is_error: bool,
 }
 
-pub enum Operation {Describe, WriterDescribe, Apply(ApplyInput, Option<String>), InvalidArguments(Invalid), Status(StatusInput), Diff(DiffInput), Log(LogInput)}
+pub enum Operation {Describe, WriterDescribe, Apply(ApplyInput, Option<String>), InvalidArguments(Invalid, String), Status(StatusInput), Diff(DiffInput), Log(LogInput)}
 pub struct Request {
     pub trace_id: crate::TraceId, pub request_id: Option<String>, pub operation: Operation,
     pub config: Option<Config>, pub output_targets: Vec<crate::output::Target>,
@@ -103,10 +103,10 @@ fn cwd(value: &Option<super::tool_files::FilePath>) -> Result<(), Invalid> {
     if let Some(path) = value {super::invocation::absolute(&path.0)?;} Ok(())
 }
 fn page(n: usize) -> Result<(), Invalid> {if !(1..=100).contains(&n) {Err(Invalid("page limit is 1 through 100"))} else {Ok(())}}
-fn decode<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, Invalid> {
-    serde_json::from_value(v).map_err(|_| Invalid("invalid Git tool shape"))
+fn decode<'de, T: serde::de::DeserializeOwned>(v: impl serde::Deserializer<'de>) -> Result<T, Invalid> {
+    T::deserialize(v).map_err(|_| Invalid("invalid Git tool shape"))
 }
-fn operation(name: &str, input: Value, capture:Option<String>) -> Result<Operation, Invalid> {
+fn operation(name: &str, input: &Value, capture:Option<String>) -> Result<Operation, Invalid> {
     Ok(match name {
         "git_apply" => {
             let a:ApplyInput=decode(input)?;
@@ -151,7 +151,10 @@ impl Request {
             super::invocation::absolute(&cfg.cwd.0)?;
             super::invocation::absolute(&cfg.git_binary)?;
             if !(1..=300).contains(&cfg.timeout_seconds) {return Err(Invalid("invalid Git timeout"));}
-            (operation(&e.operation, e.input, capture).unwrap_or_else(Operation::InvalidArguments), Some(cfg))
+            (operation(&e.operation, &e.input, capture).unwrap_or_else(|cause| {
+                let message = super::tool_files::rejection(&e.input, arguments_schema(&e.operation), cause);
+                Operation::InvalidArguments(cause, message)
+            }), Some(cfg))
         };
         Ok(Self {trace_id:e.trace_id, request_id:e.request_id, operation, config,
             output_targets:e.output_targets, result_delivery:e.result_delivery})

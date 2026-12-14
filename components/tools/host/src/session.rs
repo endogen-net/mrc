@@ -102,9 +102,15 @@ pub fn serve() -> i32 {
         Ok(request)=>request,
         Err(reason)=>{
             if records.error(ErrorCode::InvalidRequest,ErrorOutcome::Rejected,false,Some(serde_json::json!({"validation":{"stage":"validation","reason":reason.0}}))).is_err(){return 3;}
+            // parse_operation consumed the validated envelope. Recover it only
+            // on rejection, keeping large successful requests single-pass.
+            let message = match protocol::codec::decode::<protocol::tools::Request>(&raw, MAX_REQUEST) {
+                Ok(req) => protocol::tools::rejection_message(&req, Operation::schema_definitions(crate::CLIENT), reason.0),
+                Err(_) => reason.to_string(),
+            };
             let mut product=serde_json::json!({"protocol":"mrc-component","version":1,"trace_id":records.trace_id,
                 "result":RejectedResult{result_complete:false,error:protocol::tools::OperationError{
-                    code:ErrorCode::InvalidRequest,message:reason.to_string()}}});
+                    code:ErrorCode::InvalidRequest,message}}});
             if let Some(id)=&records.request_id {product["request_id"]=id.clone().into();}
             let mut bytes=serde_json::to_vec(&product).expect("rejection product");bytes.push(b'\n');
             if let Err(error)=records.deliver_product(&bytes){

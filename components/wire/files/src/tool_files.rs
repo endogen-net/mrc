@@ -28,7 +28,7 @@ pub struct FilePath(pub String);
 impl JsonSchema for FilePath {
     fn schema_name() -> std::borrow::Cow<'static, str> { "FilePath".into() }
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        json!({"type":"string","description":"Executor path relative to cwd or absolute. Only leading ~ or ~/ expands using HOME.","minLength":1,"maxLength":4096,"pattern":r"^[^\u0000-\u001f\u007f]+$"}).try_into().unwrap()
+        json!({"type":"string","description":"Executor path relative to cwd or absolute. Only leading ~ or ~/ expands using HOME.","minLength":1,"maxLength":4096,"x-max-utf8-bytes":4096,"pattern":r"^[^\u0000-\u001f\u007f]+$"}).try_into().unwrap()
     }
 }
 
@@ -64,6 +64,32 @@ impl TryFrom<String> for Hash {
 }
 impl From<Hash> for String { fn from(h: Hash) -> Self { h.0 } }
 
+// Hash and path semantics belong to this family of tools. Supply the location
+// only after the operation has rejected its input, without echoing that input.
+pub(crate) fn rejection(input: &Value, schema: Value, cause: Invalid) -> String {
+    if let Some(hint) = crate::tools::argument_hint(input, &schema) { return hint; }
+    fn bad_hash(value: &Value) -> bool {
+        value.as_str().is_some_and(|s| Hash::try_from(s.to_owned()).is_err())
+    }
+    let format = "must contain 64 lowercase hexadecimal characters.";
+    if bad_hash(&input["expected_sha256"]) {
+        return format!("expected_sha256 {format}");
+    }
+    if let Some(items) = input["expected"].as_array() {
+        if let Some(i) = items.iter().position(|v| bad_hash(&v["sha256"])) {
+            return format!("expected[{i}].sha256 {format}");
+        }
+    }
+    for key in ["path", "patch_path", "cwd"] {
+        if let Some(path) = input[key].as_str() {
+            if FilePath::try_from(path.to_owned()).is_err() {
+                return format!("{key} must be a nonempty path without control characters, up to 4096 UTF-8 bytes.");
+            }
+        }
+    }
+    cause.to_string()
+}
+
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -72,7 +98,7 @@ pub struct Config {
     pub cwd: FilePath,
 }
 fn cwd_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    json!({"type":"string","minLength":1,"maxLength":4096,"pattern":"^/[^\\u0000-\\u001f\\u007f]*$"}).try_into().unwrap()
+    json!({"type":"string","minLength":1,"maxLength":4096,"x-max-utf8-bytes":4096,"pattern":"^/[^\\u0000-\\u001f\\u007f]*$"}).try_into().unwrap()
 }
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -235,7 +261,7 @@ pub struct InfoInput {
 }
 
 pub enum Operation {
-    Describe, InvalidArguments(Invalid), Read(ReadInput), Tail(TailInput), Write(WriteInput), Edit(EditInput), Patch(PatchInput),
+    Describe, InvalidArguments(Invalid, String), Read(ReadInput), Tail(TailInput), Write(WriteInput), Edit(EditInput), Patch(PatchInput),
     List(ListInput), Find(FindInput), Search(SearchInput), Info(InfoInput),
 }
 pub struct Request {
@@ -245,8 +271,8 @@ pub struct Request {
     pub operation: Operation,
     pub config: Option<Config>,
 }
-fn decode<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, Invalid> {
-    serde_json::from_value(v).map_err(|_| Invalid("invalid filesystem tool shape"))
+fn decode<'de, T: serde::de::DeserializeOwned>(v: impl serde::Deserializer<'de>) -> Result<T, Invalid> {
+    T::deserialize(v).map_err(|_| Invalid("invalid filesystem tool shape"))
 }
 fn bound(n: usize, max: usize) -> Result<(), Invalid> {
     if n == 0 || n > max { Err(Invalid("filesystem bound exceeded")) } else { Ok(()) }
@@ -263,7 +289,7 @@ impl Request {
     /// Strict structural validation for callers checking request conformance.
     pub fn parse(v: Value) -> Result<Self, Invalid> {
         let request = Self::parse_invocation(v)?;
-        if let Operation::InvalidArguments(error) = &request.operation { return Err(*error); }
+        if let Operation::InvalidArguments(error, _) = &request.operation { return Err(*error); }
         Ok(request)
     }
     /// Reject invalid envelopes/configuration, but retain correctable tool
@@ -279,13 +305,16 @@ impl Request {
             if !NAMES.contains(&e.operation.as_str()) { return Err(Invalid("unsupported filesystem tool operation")); }
             let config: Config = decode(e.config)?;
             if !config.cwd.0.starts_with('/') { return Err(Invalid("absolute cwd required")); }
-            let operation = parse_operation(&e.operation, e.input).unwrap_or_else(Operation::InvalidArguments);
+            let operation = parse_operation(&e.operation, &e.input).unwrap_or_else(|cause| {
+                let message = rejection(&e.input, arguments_schema(&e.operation), cause);
+                Operation::InvalidArguments(cause, message)
+            });
             (operation, Some(config))
         };
         Ok(Self { trace_id: e.trace_id, request_id: e.request_id, output_targets:e.output_targets, result_delivery:e.result_delivery, operation, config })
     }
 }
-fn parse_operation(name: &str, input: Value) -> Result<Operation, Invalid> {
+fn parse_operation(name: &str, input: &Value) -> Result<Operation, Invalid> {
     let op = match name {
         "read" => {
             let a: ReadInput = decode(input)?;
@@ -299,8 +328,11 @@ fn parse_operation(name: &str, input: Value) -> Result<Operation, Invalid> {
         },
         "write" => {
             let a: WriteInput = decode(input)?;
-            if a.content.len() > MAX_FILE || matches!(a.mode, WriteMode::Create) == a.expected_sha256.is_some() {
-                return Err(Invalid("write requires create, or replace with expected hash"));
+            if a.content.len() > MAX_FILE { return Err(Invalid("content exceeds the write byte limit")); }
+            match (&a.mode, a.expected_sha256.is_some()) {
+                (WriteMode::Replace, false) => return Err(Invalid("mode replace requires expected_sha256")),
+                (WriteMode::Create, true) => return Err(Invalid("omit expected_sha256 in create mode")),
+                _ => {}
             }
             Operation::Write(a)
         },

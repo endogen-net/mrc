@@ -2,9 +2,9 @@ use serde_json::{json, Value};
 
 pub fn definitions(component: &str) -> Vec<Value> {
     let integer = json!({"type":"integer","minimum":1});
-    let title = json!({"type":"string","maxLength":160});
-    let summary = json!({"type":"string","maxLength":480});
-    let body = json!({"type":"string","maxLength":16384});
+    let title = json!({"type":"string","maxLength":160,"x-max-utf8-bytes":160});
+    let summary = json!({"type":"string","maxLength":480,"x-max-utf8-bytes":480});
+    let body = json!({"type":"string","maxLength":16384,"x-max-utf8-bytes":16384});
     let tool = |name: &str, description: &str, props: Value, required: &[&str]| {
         json!({"version":1,"name":name,"description":description,
                "parameters":{"type":"object","properties":props,"required":required,"additionalProperties":false}})
@@ -32,9 +32,9 @@ pub fn definitions(component: &str) -> Vec<Value> {
     let required = if goal { fields["summary"]=summary; vec!["title","summary"] } else {vec!["title","body"]};
     let mut result = vec![tool(&format!("{prefix}_write"),use_case,fields.clone(),&required)];
     if !goal {
-        let field = json!({"type":"string","maxLength":16384});
+        let field = json!({"type":"string","maxLength":16384,"x-max-utf8-bytes":16384});
         let mut update = tool("run_progress_update",
-            "Keep your place on a Run when it helps. Progress records what is settled for the requested outcome. Prospect holds as much of the route ahead as is useful now. Replace either field as the work changes. Omit a field to keep it or send an empty string to clear it. Later Turns see the latest entry. Use its ID with run_scratch_read or run_scratch_history for earlier versions.",
+            "Keep your place in a Run when the work changes direction or you find yourself retracing earlier steps. Progress records what is settled for the requested outcome. Prospect holds as much of the route ahead as is useful now. Replace either field as the work changes. Omit a field to keep it or send an empty string to clear it. Later Turns see the latest entry. Use its ID with run_scratch_read or run_scratch_history for earlier versions.",
             json!({"progress":field,"prospect":field}), &[]);
         update["parameters"]["anyOf"] = json!([{"required":["progress"]},{"required":["prospect"]}]);
         result.push(update);
@@ -70,7 +70,7 @@ pub fn definitions(component: &str) -> Vec<Value> {
     result.push(tool(&format!("{prefix}_history"),"List an entry's revisions, origin and retirement. Page backwards using before_revision.",json!({"id":integer,"before_revision":integer}),&["id"]));
     if goal {
         result.push(tool("goal_scratch_list","Browse current or explicitly retired entries by most recent change. Pass next_cursor as before to page.",json!({"before":integer,"retired":{"type":"boolean"}}),&[]));
-        result.push(tool("goal_scratch_search","Find findings anywhere in this Goal, including outside the initial index. Matches literal terms across title, summary and body. Pass next_cursor as before to page.",json!({"query":{"type":"string","minLength":1,"maxLength":256},"before":integer,"retired":{"type":"boolean"}}),&["query"]));
+        result.push(tool("goal_scratch_search","Search up to 16 literal terms anywhere in this Goal, including outside the initial index. Matches literal terms across title, summary and body. Pass next_cursor as before to page.",json!({"query":{"type":"string","minLength":1,"maxLength":256,"x-max-utf8-bytes":256},"before":integer,"retired":{"type":"boolean"}}),&["query"]));
     }
     result
 }

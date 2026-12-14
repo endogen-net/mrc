@@ -29,11 +29,15 @@ fn report(req: Option<&Request>, code: &str, message: &str, outcome: ErrorOutcom
     let _ = ctx.error(code, message, Default::default(), Some(outcome), false);
 }
 
-fn invoke(req: &Request, publisher: &mrc_output::Publisher) -> Result<Value, &'static str> {
+fn invoke(req: &Request, publisher: &mrc_output::Publisher) -> Result<Value, String> {
     if req.operation == "describe_tools" && req.input == json!({}) {
         return Ok(json!({"tools":schema::tools()}));
     }
-    let input = session::Input::parse(req)?;
+    let input = session::Input::parse(req).map_err(|reason| {
+        schema::tools().iter().find(|t| t["name"] == req.operation)
+            .and_then(|t| protocol::tools::argument_hint(&req.input, &t["parameters"]))
+            .unwrap_or_else(|| reason.to_owned())
+    })?;
     let session = session::Session::bind(req)?;
     match session.invoke(input) {
         Ok(value) => {
@@ -88,7 +92,7 @@ fn run() -> i32 {
                 report(
                     Some(&req),
                     "invalid_request",
-                    message,
+                    &message,
                     ErrorOutcome::Rejected,
                 );
                 (

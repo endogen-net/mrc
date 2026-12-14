@@ -110,6 +110,8 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
   recover_previous(&mut input.submission,scope_id.as_deref(),&runtime,&request.output_targets,trace,id,cancel,&retention).await?;
   return Ok(None);
  }
+ let policies=runtime.effective_policies(goal.as_ref().map(|g|g.definition.policies.as_slice()).unwrap_or_default())
+  .map_err(|error|{let mut failure=Failure::invalid("context_build","policies","invalid policy selection");failure.facts.insert("reason".into(),error.into());failure})?;
  let inline=[("goal.inline_tool_profiles",goal.as_ref().map(|g|g.definition.inline_tool_profiles.as_slice()).unwrap_or_default()),("input.inline_tool_profiles",input.inline_tool_profiles.as_slice())];
  crate::tools::validate_selection(&runtime.tool_profiles,&inline)?;
  crate::output_routes::prepare(&mut request.output_targets,&runtime.output_locations,config.output_broker.as_deref(),cancel).await?;
@@ -177,7 +179,7 @@ pub async fn prepare(request:api::Request,cancel:&CancellationToken,boundary:&mu
  let (mut history,item,head,turn_number)=if let Some(context)=&runtime.context {
   let scope_id=scope_id.as_ref().ok_or_else(||Failure::invalid("context_build","input.selection","Context construction requires a history scope"))?;
   if input.carry_forward.is_some(){return Err(Failure::invalid("context_build","input.carry_forward","Carry-forward history cannot be combined with Context construction"));}
-  let mut prepared_request=envelope(&request.output_targets,trace,id,"build",json!({"scope_id":scope_id,"additional_instructions":instructions,"paths":paths,"instructions":runtime.execution.settings.instructions,"prompt":input.prompt,"policies":context.policies}),&context.config);
+  let mut prepared_request=envelope(&request.output_targets,trace,id,"build",json!({"scope_id":scope_id,"additional_instructions":instructions,"paths":paths,"instructions":runtime.execution.settings.instructions,"prompt":input.prompt,"policies":policies}),&context.config);
   if let Some((w,_))=&window{prepared_request["input"]["window"]=json!(w);}
   let mut result:context::ResultData=call(&context.endpoint,"mrc-context",prepared_request,context::MAX_OUTPUT,if context.config.build_timeout_seconds==0{0}else{context.config.build_timeout_seconds+5},runtime.launch_cwd.as_deref(),cancel,&retention).await?;
   if &result.sources.scope_id!=scope_id || !result.sources.history.complete || result.replay.projection!=context.config.history_projection {return Err(Failure::new("dependency_error"));}

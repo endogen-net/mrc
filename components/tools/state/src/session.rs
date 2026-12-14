@@ -99,7 +99,7 @@ pub fn serve() -> i32 {
             }
             if records.error(ErrorCode::InvalidRequest,ErrorOutcome::Rejected,false,Some(serde_json::json!({"validation":reason.location(),"source_excluded":"request bytes may contain credentials"}))).is_err(){return 3;}
             if let Some(e)=envelope {
-                let error=protocol::tools::OperationError{code:ErrorCode::InvalidRequest,message:reason.to_string()};
+                let error=protocol::tools::OperationError{code:ErrorCode::InvalidRequest,message: protocol::tools::rejection_message(&e, Operation::schema_definitions(), &reason.to_string())};
                 let mut product=serde_json::json!({"protocol":"mrc-component","version":1,"trace_id":e.trace_id,
                     "result":RejectedResult{result_complete:false,error}});
                 if let Some(id)=e.request_id {product["request_id"]=id.into();}

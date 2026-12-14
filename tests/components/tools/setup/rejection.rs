@@ -36,7 +36,9 @@ fn invalid_arguments_preserve_correlation_and_never_dispatch() {
     assert_eq!(product.request_id.as_deref(),Some("call-replace"));
     assert_eq!(product.result["result_complete"],false);
     assert_eq!(product.result["error"]["code"],"invalid_request");
-    assert_eq!(product.result["error"]["message"],"invalid replacement input");
+    let message = product.result["error"]["message"].as_str().unwrap();
+    assert!(message.starts_with("invalid replacement input. Unexpected field"));
+    assert!(message.contains("expected_revision"));
     let report=error_test::terminal(&out.stderr).unwrap();
     assert_eq!(report["trace_id"],req["trace_id"]);
     assert_eq!(report["request_id"],req["request_id"]);

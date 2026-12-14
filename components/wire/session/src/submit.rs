@@ -2,6 +2,7 @@
 use serde::{Serialize,Deserialize};
 use crate::validation::{Invalid,Validate};
 use super::{run,context,state::identifier,invocation::{absolute,endpoint}};
+pub use context::PolicyReference;
 pub const MAX_REQUEST:usize=20*1024*1024;
 pub const MAX_PROMPT:usize=1024*1024;
 pub const MAX_METADATA:usize=16*1024*1024;
@@ -48,7 +49,33 @@ pub struct RuntimeDefinition {
 }
 fn queue_disabled(enabled:&bool)->bool{!*enabled}
 fn empty_path(path:&std::path::PathBuf)->bool {path.as_os_str().is_empty()}
+
+/// Keep runtime order first, then append Goal pins. The same document must
+/// never contribute multiple revisions to one instruction set.
+pub fn merge_policies(runtime:&[context::PolicyReference],goal:&[context::PolicyReference])->Result<Vec<context::PolicyReference>,String>{
+ let mut seen=std::collections::BTreeMap::new();
+ let mut policies=Vec::new();
+ for pin in runtime.iter().chain(goal){
+  match seen.entry(pin.document_id.as_str()){
+   std::collections::btree_map::Entry::Vacant(entry)=>{entry.insert(pin.revision);policies.push(pin.clone());}
+   std::collections::btree_map::Entry::Occupied(entry) if *entry.get()==pin.revision=>{},
+   std::collections::btree_map::Entry::Occupied(entry)=>return Err(format!("Policy {} is pinned to conflicting revisions {} and {}",pin.document_id,entry.get(),pin.revision)),
+  }
+ }
+ Ok(policies)
+}
+
 impl RuntimeDefinition {
+ /// Resolve the pins, without loading policy content. Context loads the pinned
+ /// revisions at dispatch, from the source selected by the runtime.
+ pub fn effective_policies(&self,goal:&[context::PolicyReference])->Result<Vec<context::PolicyReference>,String>{
+  let context=self.context.as_ref();
+  let runtime=context.map(|ctx|ctx.policies.as_slice()).unwrap_or_default();
+  if !(runtime.is_empty() && goal.is_empty()) && context.and_then(|ctx|ctx.config.policy.as_ref()).is_none(){
+   return Err("Policy pins require a Policy source in the selected runtime's Context configuration".into());
+  }
+  merge_policies(runtime,goal)
+ }
  pub fn validate(&self)->Result<(),Invalid>{
   validate_tool_profiles(&self.tool_directory, &self.tool_profiles)?;
   if let Some(socket)=&self.error_socket {super::runtime_gate::socket(socket)?;}
@@ -119,7 +146,7 @@ pub struct RuntimeExecutionConfig {
     pub reasoning_summary_window: usize,
     #[serde(default = "run::default_continuation_window")]
     pub encrypted_reasoning_window: usize,
-    /// Offer the model the current-run reasoning-effort tool when discovered.
+    /// Offer Run's own set_reasoning_effort tool. Manual controls remain independent.
     #[serde(default = "runtime_dynamic_reasoning")]
     pub dynamic_reasoning: bool,
     #[serde(default)]

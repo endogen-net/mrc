@@ -1,4 +1,6 @@
 //! One-shot executable tool protocol, owned independently of the model transport.
+mod feedback;
+pub use feedback::{argument_hint, rejection_message};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

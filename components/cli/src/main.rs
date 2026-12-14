@@ -577,13 +577,16 @@ async fn choose_candidates(options:&Options,output:&mut Console,current:&mut Cur
  if let Err(error)=cleanup{error.observation();if result.is_ok(){return Err(PickerError::Terminal(error));}}
  result.map_err(PickerError::Terminal)
 }
-async fn bind_state_commands(options:&Options,goal:&goal::Goal,catalogue:&mut mrc_cli::command_frontend::Catalogue,output:&mut Console)->Result<(),Failure>{
+type GoalPolicies = Result<Vec<mrc_wire_session::submit::PolicyReference>, String>;
+async fn bind_state_commands(options:&Options,goal:&goal::Goal,catalogue:&mut mrc_cli::command_frontend::Catalogue,output:&mut Console)->Result<GoalPolicies,Failure>{
  // A failed or absent new binding must not expose the previous Goal's store.
  catalogue.unbind("state");
  catalogue.unbind("queue");
+ let mut policies=Err("no runtime profile directory configured".into());
  if let Some(directory)=&options.runtime_directory {
   let binding=match mrc_cli::state_commands::profile_configured(directory,goal,&options.entry().auth().map_err(|e|fail().native(e))?,&options.setup_config()).await {
    Ok(profile)=>{
+    policies=profile.runtime.effective_policies(&goal.definition.policies);
     if profile.runtime.queue {
      catalogue.bind_endpoint("queue",mrc_cli::component_commands::Commands::standard("mrc-host-client","mrc-host-client"),
        serde_json::json!({"host_socket_path":options.host()?}));
@@ -594,12 +597,12 @@ async fn bind_state_commands(options:&Options,goal:&goal::Goal,catalogue:&mut mr
     }
     Ok(())
    }
-   Err(error)=>Err(error),
+   Err(error)=>{policies=Err(format!("runtime profile unavailable ({})",error.code));Err(error)},
   };
   if let Err(error)=binding {error.observation();output.print(&format!("State resource configuration unavailable: {}. No fallback resource selected.\n",error.code))?;}
  }
  output.set_component_commands(catalogue.completions());
- Ok(())
+ Ok(policies)
 }
 fn remember_navigation(options:&Options,goal_id:&str,pending:Option<TraceId>,output:&mut Console)->Result<(),Failure>{
  let result=options.navigation_path()
@@ -681,7 +684,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
  let mut ui=mrc_cli::capabilities::Session::default();
  let mut picker=mrc_cli::picker::Interaction::default();let single=once.is_some();
  let mut component_commands=mrc_cli::command_frontend::Catalogue::default();
- if !single {
+ let policies=if !single {
   component_commands.bind_endpoint("goal",mrc_cli::component_commands::Commands::configured(goals.endpoint.clone(),"mrc-goal"),serde_json::json!({"database_path":goals.database}));
   for (component,owner,config) in [
    ("mrc-host-client","host",serde_json::json!({"host_socket_path":options.host()?})),
@@ -693,14 +696,15 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
   }
   component_commands.bind_operation_config("submit","queue",serde_json::json!({"host_socket_path":options.host()?,"timeout_seconds":30}));
   component_commands.bind_endpoint("auth",mrc_cli::component_commands::Commands::standard("mrc-auth","auth"),serde_json::json!({"directory":options.entry().auth().map_err(|e|fail().native(e))?}));
-  bind_state_commands(options,&current.goal,&mut component_commands,&mut output).await?;
+  let policies=bind_state_commands(options,&current.goal,&mut component_commands,&mut output).await?;
   if let Some(i)=&options.installation {
    for (owner,b) in &i.bindings{
     component_commands.bind_endpoint(owner,mrc_cli::component_commands::Commands::configured(b.endpoint.clone(),&b.component),b.config.clone());
    }
   }
 
- }
+  Some(policies)
+ }else{None};
  let mut scratch_tasks:tokio::task::JoinSet<String>=tokio::task::JoinSet::new();
  let mut component_tasks:tokio::task::JoinSet<String>=tokio::task::JoinSet::new();
  let component_cancel=tokio_util::sync::CancellationToken::new();
@@ -712,6 +716,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
  }else{
   if !options.fixed_goal {output.print(&format!("Goal: {}\n",current.goal.definition.name))?;}
   output.goal_commands(&current.goal,true)?;
+  if let Some(policies)=policies{output.goal_policies(policies)?;}
   output.print("Type /help to list slash commands; /cli for client operations, /bin for configured components, and /live for running components.\n")?;
   if !options.target_choice.is_empty(){output.print(&format!("Use /target {} to select the investigation target.\n",options.target_choice.join("|")))?;}
   if std::env::var_os("MRC_FOREGROUND_CLIENT").is_some() {
@@ -884,7 +889,7 @@ async fn session(options:&Options,name:&str,exact:bool,once:Option<Vec<String>>,
     let queue_command=matches!(head,"/q"|"/queue");
     if canonical.trim()=="/bin state" || canonical.trim()=="/bin queue" || canonical.starts_with("/bin state ") || canonical.starts_with("/help bin state")
       || canonical.starts_with("/bin queue ") || canonical.starts_with("/help bin queue") || queue_command {
-     bind_state_commands(options,&current.goal,&mut component_commands,&mut output).await?;
+     let _=bind_state_commands(options,&current.goal,&mut component_commands,&mut output).await?;
     }
     if let Some(query)=mrc_cli::command_frontend::help_query(canonical) {
      if query=="cli" || query.starts_with("cli ") {

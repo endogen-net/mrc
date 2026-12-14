@@ -19,7 +19,12 @@ pub fn installation(entry_path:&Path)->Result<Value>{
     v["host"]=json!(entry.resource_path("host.socket_path")?);
     v["broker"]=json!(entry.resource_path("broker.socket_path")?);
     v["goal_database"]=json!(entry.installed_goal()?);
-    v["setup_config"]=json!({"runtime_directory":paths.runtime_profile_dir,"tool_directory":paths.tool_profile_dir,"resources":entry.resources});
+    // The installed entry supplies the same owner paths needed to resolve
+    // compiled tool profiles when there is no CLI handoff.
+    v["setup_config"]=json!({"runtime_directory":paths.runtime_profile_dir,
+        "tool_directory":paths.tool_profile_dir,"resources":entry.resources,
+        "builtin":{"host":v["host"],"broker":v["broker"],"goal_database":v["goal_database"],
+            "runtime_directory":paths.runtime_profile_dir}});
     Ok(v)
 }
 pub fn ordinary(args: &Args, entry_path: Option<&Path>, mut target: Value, b: &Path) -> Result<(Value, Value)> {
@@ -114,9 +119,85 @@ fn source_setup_config(target: &Value, installed: &Value) -> Result<Option<Value
     }).transpose()
 }
 
+// Only the tool adapter calls the top-level runtime directory "directory".
+// Keep the original snapshot for ordinary Runtime/Queue and nested builtins.
+fn setup_tool_binding(mut source: Value) -> Option<Value> {
+    let directory = source.as_object_mut()?.remove("runtime_directory")?;
+    directory.as_str()?;
+    source["directory"] = directory;
+    Some(json!({"setup":source}))
+}
+
 #[cfg(test)]
 mod handoff_tests {
     use super::*;
+
+    #[test]
+    #[ignore = "set MRC_TEST_BIN to the staged directory from make PROFILE=debug"]
+    fn bound_setup_reads_real_profiles_in_both_private_modes() {
+        use std::{os::unix::fs::PermissionsExt, time::Duration};
+        struct Gate(std::process::Child);
+        impl Drop for Gate {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let bin = PathBuf::from(std::env::var_os("MRC_TEST_BIN").expect("select staged binaries"));
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::set_permissions(root, fs::Permissions::from_mode(0o700)).unwrap();
+        let gate = root.join("gate.sock");
+        let cfg = root.join("gate.json");
+        let runtimes = root.join("runtimes");
+        let profiles = root.join("tools");
+        fs::create_dir(&runtimes).unwrap();
+        fs::create_dir(&profiles).unwrap();
+        let endpoint = json!({"command":"/bin/false","args":[]});
+        let runtime = json!({
+            "auth_endpoint":endpoint,"run_endpoint":endpoint,"account":"fixture",
+            "execution":{"turn_endpoint":endpoint,"execute_endpoint":endpoint,
+            "settings":{"model":"fixture","instructions":"","reasoning_effort":"medium",
+                "reasoning_context":"current_turn","reasoning_summary":"none"}}
+        });
+        write(&runtimes.join("fixture.json"), &serde_json::to_vec(&runtime).unwrap()).unwrap();
+        write(&profiles.join("example.json"), br#"{"tool_binaries":[],"tool_config":{}}"#).unwrap();
+        write(&cfg, &serde_json::to_vec(&json!({"socket_path":gate, "max_connections":8,
+            "targets":{"setup":{"command":bin.join("mrc-setup"),"args":["invoke"]}}})).unwrap()).unwrap();
+        let mut service = Gate(Command::new(bin.join("mrc-runtime-gate"))
+            .args(["serve", "--config"]).arg(&cfg).spawn().unwrap());
+        for _ in 0..250 {
+            if gate.exists() { break; }
+            assert!(service.0.try_wait().unwrap().is_none(), "isolated Gate exited");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(gate.exists());
+        let source = json!({"runtime_directory":runtimes,"tool_directory":profiles});
+        let installed = json!({"setup_config":source,"runtime_directory":runtimes,
+            "host":root.join("ordinary.sock")});
+        for witch in [false, true] {
+            let target = if witch { json!({}) } else { json!({"interfaces":{"setup":{"config":source}}}) };
+            let profile = tools(&bin, root, &root.join("state.sqlite"), &root.join("private.sock"),
+                "scope", &target, &installed, None, &gate, root, witch).unwrap();
+            let mut found = false;
+            for entry in profile["tool_binaries"].as_array().unwrap() {
+                let path = Path::new(entry.as_str().unwrap());
+                if path.parent() != Some(root) { continue; }
+                let binding = load(&path.with_extension("json")).unwrap();
+                assert!(binding["operations"].get("set_reasoning_effort").is_none());
+                if binding["binary"] != json!(bin.join("mrc-tool-setup")) { continue; }
+                assert!(!found);
+                found = true;
+                let call = |op, input| invoke(path, op, input, &json!({})).unwrap();
+                assert_eq!(call("describe_tools",json!({}))["tools"].as_array().unwrap().len(), 10);
+                let read = call("mrc_runtime_profile_get", json!({"name":"fixture"}));
+                assert_eq!(read["runtime"]["account"], "fixture");
+                let tool = call("mrc_tool_profile_get", json!({"name":"example"}));
+                assert_eq!(tool["name"], "example");
+            }
+            assert!(found, "missing Setup binding");
+        }
+    }
 
     #[test]
     #[ignore = "set MRC_TEST_BIN to the staged directory from make PROFILE=debug"]
@@ -192,7 +273,16 @@ mod handoff_tests {
             "runtime_directory":"/different/runtimes", "host_socket":"/different/host.sock"});
         let installed = json!({"setup_config":{"runtime_directory":"/installed/runtimes",
             "tool_directory":"/installed/tools"}});
-        assert_eq!(source_setup_config(&target, &installed).unwrap(), Some(source));
+        let native = source_setup_config(&target, &installed).unwrap().unwrap();
+        assert_eq!(native, source);
+        let binding = setup_tool_binding(native).unwrap();
+        let mut expected = source.clone();
+        expected.as_object_mut().unwrap().remove("runtime_directory");
+        expected["directory"] = json!("/source/runtimes");
+        assert_eq!(binding, json!({"setup":expected}));
+        assert_eq!(source["builtin"]["runtime_directory"], "/source/builtin");
+        assert!(setup_tool_binding(json!({})).is_none());
+        assert!(setup_tool_binding(json!({"runtime_directory":null})).is_none());
         assert_eq!(source_setup_config(&json!({"interfaces":{"setup":{"config":{}}}}), &installed).unwrap(), Some(json!({})));
         assert_eq!(source_setup_config(&json!({}), &installed).unwrap(), Some(installed["setup_config"].clone()));
         assert!(source_setup_config(&json!({"interfaces":{"setup":{"config":{"directory":"/obsolete"}}}}), &installed).is_err());
@@ -236,7 +326,12 @@ impl Tools<'_> {
         let mut operations = json!({});
         for desc in self.descriptions(owner)? {
             let name = desc["name"].as_str().context("missing tool name")?;
-            if selected.is_some_and(|s| s != name) || (owner == "state" && name == "scope_create") {
+            if selected.is_some_and(|s| s != name)
+                || (owner == "state" && name == "scope_create")
+                || (owner == "host" && name == mrc_wire_session::run::REASONING_TOOL)
+                || (owner == "setup" && name.starts_with("tool_profile_")
+                    && !config["setup"]["tool_directory"].is_string())
+            {
                 continue;
             }
             operations[name] =
@@ -374,7 +469,9 @@ pub fn tools(
                 configs_by_owner["queue"] = json!({"runtime":runtime});
             }
         }
-        configs_by_owner["setup"] = json!({"setup":setup})
+        if let Some(binding) = setup_tool_binding(setup) {
+            configs_by_owner["setup"] = binding;
+        }
     }
     if let Some(socket) = target["error_socket"].as_str() {
         configs_by_owner["error"] = json!({"error":{"socket_path":socket}})

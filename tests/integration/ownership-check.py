@@ -52,7 +52,7 @@ elif r['operation']=='turn':
  assert r['config']['credentials']['access_token']=='fixture-secret'
  assert r['config']['settings']['model']=='goal-model'
  assert r['config']['settings']['reasoning_effort']=='high'
- assert r['input']['tools']==[]
+ assert [t['name'] for t in r['input']['tools']]==['set_reasoning_effort']
  text='accepted'
  p['result']=dict(result_complete=True,turn=dict(text=text,calls=[],continuation=dict(version=1,provider='openai_responses',output=[dict(type='message',role='assistant',status='completed',content=[dict(type='output_text',text=text)])])))
 else:raise AssertionError(r['operation'])

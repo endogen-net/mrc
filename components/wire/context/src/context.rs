@@ -26,7 +26,7 @@ pub struct WindowSize {pub items:u64,pub limit:u64,pub bytes:u64}
 pub struct WindowStats {#[serde(default)] pub interaction_facts_bytes:u64,pub recent:WindowSize,pub notes:WindowSize}
 pub const MAX_INPUT:usize=16*1024*1024;
 pub const MAX_OUTPUT:usize=16*1024*1024;
-#[derive(Debug,Serialize,Deserialize,schemars::JsonSchema)]
+#[derive(Clone,Debug,PartialEq,Eq,Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PolicyReference {
  #[schemars(schema_with="identifier_schema")] pub document_id:String,

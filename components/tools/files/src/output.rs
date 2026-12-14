@@ -12,12 +12,12 @@ pub fn discovery() -> Value {
 }
 pub fn run(operation: Operation, config: Option<Config>, stop: &dyn Fn()->bool,records:&crate::records::Records) -> crate::error::Result<Value> {
     if matches!(operation,Operation::Describe) {return Ok(json!({"tools":descriptions()}));}
-    if let Operation::InvalidArguments(error) = &operation {
+    if let Operation::InvalidArguments(_, error) = &operation {
         return Ok(serde_json::to_value(OperationErrorResult {
             is_error: true,
             error: protocol::tools::OperationError {
                 code: protocol::message::ErrorCode::InvalidRequest,
-                message: format!("Invalid tool arguments: {error}. Check the advertised parameter schema, including field types, bounds and SHA-256 format (64 lowercase hexadecimal characters). No changes were applied."),
+                message: format!("Invalid tool arguments: {}. No changes were applied.", error.trim_end_matches('.')),
             },
             effects: MutationResult::default(),
         }).expect("owned argument rejection serializes"));
@@ -60,7 +60,7 @@ pub fn run(operation: Operation, config: Option<Config>, stop: &dyn Fn()->bool,r
             } else {Ok(result)}
         }),
         Operation::Info(a)=>value(crate::discovery::info(&fs,a)),
-        Operation::Describe | Operation::InvalidArguments(_)=>unreachable!("handled before filesystem access"),
+        Operation::Describe | Operation::InvalidArguments(..)=>unreachable!("handled before filesystem access"),
     };
     match result {
         Err(e) if e.operation_message().is_some() => {

@@ -32,7 +32,7 @@ pub fn tools() -> Vec<Value> {
             "Open a fresh, observable Bash PTY on the executor for this Run. Use for persistent shell state, interactive programs, SSH/VM work or when asked to work in a visible terminal. Prefer exec for isolated commands and exact separate output. Returns the tmux observer command. Windows close at Run end.",
             vec![],
             json!({
-                "cwd":{"type":"string","pattern":"^/","maxLength":4096,"description":"Absolute directory on executor. Defaults to the tool workdir."}
+                "cwd":{"type":"string","pattern":"^/","maxLength":4096,"x-max-utf8-bytes":4096,"description":"Absolute directory on executor. Defaults to the tool workdir."}
             }),
         ),
         write,

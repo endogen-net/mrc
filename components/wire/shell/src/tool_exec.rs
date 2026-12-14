@@ -30,28 +30,48 @@ impl Validate for Request {
  fn validate(&self)->Result<(),Invalid> { Ok(()) }
 }
 pub fn parse(value:Value)->Result<Request,&'static str> {
- let mut envelope:crate::component::Request<Value,Value> = serde_json::from_value(value)
-  .map_err(|_|"invalid_request")?;
- envelope.validate().map_err(|_|"invalid_request")?;
- if envelope.operation!="exec" { return Err("invalid_request"); }
- let config:Config = serde_json::from_value(envelope.config).map_err(|_|"invalid_request")?;
- config.validate().map_err(|_|"invalid_request")?;
- if envelope.input.get("cwd").is_some_and(Value::is_null) {return Err("invalid_arguments");}
- if envelope.input.get("cwd").is_none() {
-  let cwd=config.default_cwd.as_ref().ok_or("invalid_arguments")?;
-  envelope.input.as_object_mut().ok_or("invalid_arguments")?.insert("cwd".into(),json!(cwd));
- }
- let input:Arguments = serde_json::from_value(envelope.input).map_err(|_|"invalid_arguments")?;
- input.validate().map_err(|_|"invalid_arguments")?;
+    parse_detailed(value).map_err(|(code, _)| code)
+}
+/// Keep the stable wire code separate from the safe reason for the caller.
+pub fn parse_detailed(value: Value) -> Result<Request, (&'static str, String)> {
+    let bad_request = || ("invalid_request", "Invalid component request".to_owned());
+    let bad_args = |message: &str| ("invalid_arguments", message.to_owned());
+    let mut envelope: crate::component::Request<Value, Value> =
+        serde_json::from_value(value).map_err(|_| bad_request())?;
+    envelope.validate().map_err(|_| bad_request())?;
+    if envelope.operation != "exec" { return Err(bad_request()); }
+    let config: Config = serde_json::from_value(envelope.config).map_err(|_| bad_request())?;
+    config.validate().map_err(|_| bad_request())?;
+    if !envelope.input.is_object() { return Err(bad_args("Expected an object of exec arguments.")); }
+    if envelope.input.get("cwd").is_none() {
+        let cwd = config.default_cwd.as_ref().ok_or_else(|| bad_args("Missing required field cwd. Supply an absolute path."))?;
+        envelope.input["cwd"] = json!(cwd);
+    }
+    let input = Arguments::deserialize(&envelope.input).map_err(|_| {
+        if envelope.input.get("max_output_bytes").is_none() {
+            return bad_args("Missing required field max_output_bytes. Supply an integer from 1 to 1048576 bytes per stream.");
+        }
+        let hint = mrc_discovery_protocol::tools::argument_hint(&envelope.input, &arguments_schema());
+        bad_args(hint.as_deref().unwrap_or("Expected command and cwd strings and nonnegative integer limits."))
+    })?;
+    input.validate().map_err(|reason| bad_args(reason.0))?;
  Ok(Request(crate::component::Request { mailbox:None, protocol:envelope.protocol, version:envelope.version,
   trace_id:envelope.trace_id, operation:envelope.operation, input, config, request_id:envelope.request_id,
   output_targets:envelope.output_targets, result_delivery:envelope.result_delivery }))
 }
 impl Validate for Arguments {
  fn validate(&self)->Result<(),Invalid> {
- if self.command.is_empty() || self.command.contains('\0') || self.cwd.as_ref().is_none_or(|p|!p.is_absolute()||p.as_os_str().as_encoded_bytes().contains(&0))
- || !(0..=3600).contains(&self.timeout_seconds) || !(1..=1_048_576).contains(&self.max_output_bytes) {return Err(Invalid("invalid exec argument shape"));}
- Ok(())
+    if self.command.is_empty() || self.command.contains('\0') {
+        return Err(Invalid("command must be nonempty and contain no NUL."));
+    }
+    if self.cwd.as_ref().is_none_or(|p| !p.is_absolute() || p.as_os_str().as_encoded_bytes().contains(&0)) {
+        return Err(Invalid("cwd must be an absolute path without NUL."));
+    }
+    if self.timeout_seconds > 3600 { return Err(Invalid("timeout_seconds must be between 0 and 3600.")); }
+    if !(1..=1_048_576).contains(&self.max_output_bytes) {
+        return Err(Invalid("max_output_bytes must be an integer from 1 to 1048576 bytes per stream."));
+    }
+    Ok(())
  }
 }
 impl Validate for Config {

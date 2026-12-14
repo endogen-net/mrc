@@ -1,6 +1,5 @@
-//! Real Run -> Turn -> HTTP request and selected Output; only the provider and
-//! HTTP provider is a fixture; Mailbox is a real standalone service without Host.
-//! Never infer effective effort from mailbox ack.
+//! Exercise real Run, Turn and provider requests using an isolated loopback provider.
+//! The operator test uses Mailbox. Model control requires no Mailbox or Host.
 use protocol::{TraceId, interfaces::mailbox as wire};
 use mrc_wire_provider::turn::Effort;
 use serde_json::{Value, json};
@@ -16,6 +15,29 @@ fn effort(owner:&mrc_mailbox::client::Client,mailbox_id:wire::Reference,n:u8,eff
 fn acknowledged(owner:&mrc_mailbox::client::Client,mailbox_id:wire::Reference,submission:TraceId)->bool{
     matches!(owner.command(id(1),wire::Command::Inspect{mailbox_id,instance_id:id(1)}).unwrap(),wire::Reply::Snapshot{acknowledged,..} if acknowledged.contains(&submission))
 }
+async fn request_body(provider: &TcpListener) -> (BufReader<tokio::net::TcpStream>, Value) {
+    let (stream,_) = provider.accept().await.unwrap();
+    let mut reader = BufReader::new(stream);
+    let mut length = None;
+    loop {
+        let mut line = String::new();reader.read_line(&mut line).await.unwrap();
+        assert!(!line.is_empty(),"HTTP request ended in headers");
+        if line=="\r\n" {break;}
+        if let Some((name,value))=line.split_once(':') && name.eq_ignore_ascii_case("content-length") {
+            length=Some(value.trim().parse::<usize>().unwrap());
+        }
+    }
+    let mut body=vec![0;length.unwrap()];reader.read_exact(&mut body).await.unwrap();
+    let body:Value=serde_json::from_slice(&body).unwrap();
+    (reader, body)
+}
+async fn answer(reader: &mut BufReader<tokio::net::TcpStream>, item: Value) {
+    let event=json!({"type":"response.completed","response":{"status":"completed","output":[item]}});
+    let event=format!("data: {event}\n\n");
+    let response=format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{event}",event.len());
+    reader.get_mut().write_all(response.as_bytes()).await.unwrap();
+}
+
 #[tokio::test]
 async fn effort_reaches_next_provider_request_and_only_prepared_changes_reach_output() {
     tokio::time::timeout(Duration::from_secs(25), check()).await.expect("bounded transport check");
@@ -44,19 +66,9 @@ async fn check() {
     let provider = tokio::spawn(async move {
         let mut sent = Vec::new();
         for turn in 1..=3 {
-            let (stream,_) = provider.accept().await.unwrap();
-            let mut reader = BufReader::new(stream);
-            let mut length = None;
-            loop {
-                let mut line = String::new();reader.read_line(&mut line).await.unwrap();
-                assert!(!line.is_empty(),"HTTP request ended in headers");
-                if line=="\r\n" {break;}
-                if let Some((name,value))=line.split_once(':') && name.eq_ignore_ascii_case("content-length") {
-                    length=Some(value.trim().parse::<usize>().unwrap());
-                }
-            }
-            let mut body=vec![0;length.unwrap()];reader.read_exact(&mut body).await.unwrap();
-            let body:Value=serde_json::from_slice(&body).unwrap();
+            let (mut reader, body) = request_body(&provider).await;
+            assert!(body["tools"][0]["tools"].as_array().unwrap().iter()
+                .all(|tool| tool["name"] != "set_reasoning_effort"));
             assert_eq!(body["reasoning"]["effort"],if turn==2 {"high"} else {"low"});
             assert_eq!(body["reasoning"]["summary"],"detailed");
             assert_eq!(body["model"],"synthetic");
@@ -81,10 +93,7 @@ async fn check() {
                 json!({"type":"message","id":"answer","role":"assistant","status":"completed",
                     "content":[{"type":"output_text","text":"finished","annotations":[]}]})
             };
-            let event=json!({"type":"response.completed","response":{"status":"completed","output":[item]}});
-            let event=format!("data: {event}\n\n");
-            let response=format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{event}",event.len());
-            reader.get_mut().write_all(response.as_bytes()).await.unwrap();
+            answer(&mut reader, item).await;
         }
         sent
     });
@@ -92,7 +101,7 @@ async fn check() {
         "input":{"history":[],"items":[{"type":"message","message":{"role":"user","content":"synthetic test"}}]},
         "output_targets":[{"id":"confirmation","socket_path":output_socket,"select":{"kinds":["data"],
             "components":["mrc-run"],"surfaces":["run.control.applied"]}}],
-        "mailbox":{"mailbox_id":mailbox_id,"socket_path":mailbox_socket,"invocation_id":id(1)},"config":{"include_evidence":true,
+        "mailbox":{"mailbox_id":mailbox_id,"socket_path":mailbox_socket,"invocation_id":id(1)},"config":{"include_evidence":true,"dynamic_reasoning":false,
             "credentials":{"type":"snapshot","access_token":"synthetic","expires_at":2100000000u64},
             "settings":{"model":"synthetic","instructions":"preserve instructions","reasoning_effort":"low",
                 "reasoning_summary":"detailed","reasoning_context":"current_turn"},"response_url":url,
@@ -127,4 +136,63 @@ async fn check() {
         assert_eq!(applied.invocation,invocation);
         assert_eq!(serde_json::to_value(applied.change).unwrap(),json!({"type":"reasoning_effort","previous":previous,"effort":effort}));
     }
+}
+
+#[tokio::test]
+async fn model_changes_effort_without_mailbox_or_external_tools() {
+    tokio::time::timeout(Duration::from_secs(25), async {
+        let dir = tempfile::tempdir().unwrap();
+        let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/responses", server.local_addr().unwrap());
+        let provider = tokio::spawn(async move {
+            for (index, effort) in ["medium", "high", "medium"].into_iter().enumerate() {
+                let (mut stream, body) = request_body(&server).await;
+                assert_eq!(body["reasoning"]["effort"], effort);
+                let tools = body["tools"][0]["tools"].as_array().unwrap();
+                assert_eq!(tools.len(), 1);
+                assert_eq!(tools[0]["name"], "set_reasoning_effort");
+                assert_eq!(tools[0]["parameters"]["required"], json!(["effort"]));
+                if index > 0 {
+                    let id = format!("call-{index}");
+                    let pair = body["input"].as_array().unwrap().iter().find(|item|
+                        item["type"] == "function_call_output" && item["call_id"] == id).unwrap();
+                    let receipt: Value = serde_json::from_str(pair["output"].as_str().unwrap()).unwrap();
+                    assert_eq!(receipt["type"], "reasoning_requested");
+                    assert_eq!(receipt["effort"], effort);
+                    assert!(receipt["submission_id"].is_string());
+                }
+                let item = if index < 2 {
+                    let next = if index == 0 { "high" } else { "medium" };
+                    json!({"type":"function_call","id":format!("wire-{index}"),
+                        "call_id":format!("call-{}",index+1),"namespace":"mrc",
+                        "name":"set_reasoning_effort","status":"completed",
+                        "arguments":json!({"effort":next}).to_string()})
+                } else {
+                    json!({"type":"message","id":"answer","role":"assistant","status":"completed",
+                        "content":[{"type":"output_text","text":"finished","annotations":[]}]})
+                };
+                answer(&mut stream, item).await;
+            }
+        });
+        let request = json!({"protocol":"mrc-component","version":1,"trace_id":id(1),"operation":"run",
+            "input":{"history":[],"items":[{"type":"message","message":{"role":"user","content":"fixture"}}]},
+            "config":{"include_evidence":true,
+                "credentials":{"type":"snapshot","access_token":"synthetic","expires_at":4102444800u64},
+                "settings":{"model":"synthetic","instructions":"","reasoning_effort":"medium",
+                    "reasoning_summary":"none","reasoning_context":"current_turn"},"response_url":url,
+                "turn_endpoint":{"command":support::binary("turn/target/debug/mrc-turn"),"args":["invoke"]},
+                "execute_endpoint":{"command":"/must-not-run","args":[]},
+                "tool_binaries":[],"max_turns":3}});
+        let mut child = Command::new(env!("CARGO_BIN_EXE_mrc-run")).arg("invoke")
+            .env_remove("MRC_ERROR_SOCKET").env("XDG_STATE_HOME",dir.path().join("state"))
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(format!("{request}\n").as_bytes()).await.unwrap();
+        let out = child.wait_with_output().await.unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        provider.await.unwrap();
+        let product: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(product["result"]["turns"], 3);
+        assert_eq!(product["result"]["tool_calls_completed"], 2);
+        assert_eq!(product["result"]["texts"].as_array().unwrap().last().unwrap(), "finished");
+    }).await.expect("bounded local transport check");
 }

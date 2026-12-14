@@ -231,7 +231,7 @@ pub fn serve() -> i32 {
                 records.select(&envelope.output_targets, envelope.result_delivery);
                 let message = match &reason { protocol::codec::DecodeError::Validation(reason) => reason.0, _ => "Invalid runtime tool request" };
                 let result = protocol::tools::RejectedResult { result_complete: false,
-                    error: protocol::tools::OperationError { code: ErrorCode::InvalidRequest, message: message.into() } };
+                    error: protocol::tools::OperationError { code: ErrorCode::InvalidRequest, message: protocol::tools::rejection_message(&envelope, Operation::schema_definitions(crate::CLIENT), message) } };
                 let product = protocol::component::Product { protocol: envelope.protocol, version: envelope.version, trace_id: envelope.trace_id, request_id: envelope.request_id, result };
                 let reported = records.error(ErrorCode::InvalidRequest, ErrorOutcome::Rejected, false,
                     Some(serde_json::json!({"validation":reason.location(),"source_excluded":"request bytes may contain credentials"}))).is_ok();

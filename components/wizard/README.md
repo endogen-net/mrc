@@ -118,6 +118,12 @@ acceptance after the matching binaries are built and installed.
 ## Ordinary runtime tools
 
 Wizard uses the existing bound tools for ordinary Host, Broker and Setup work.
+Wizard and Witch bind the source Setup configuration to `mrc-tool-setup` using
+`setup.directory` for the source runtime profile directory. The native Setup
+interface still uses `runtime_directory`. Tool profile operations require a
+`tool_directory`. Both modes obtain `set_reasoning_effort` from their own
+Run, independently of the ordinary Host bindings.
+
 With an ordinary installation and Goal bindings it can also submit a separate
 Goal prompt with `mrc_runtime_submit_goal`, read the collection and manage queues.
 These requests carry a model identity. An explicit tools configuration selects

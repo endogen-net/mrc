@@ -74,7 +74,7 @@ impl Input {
             "terminal_open" => {
                 let Open { cwd } = data(v)?;
                 if cwd.as_deref().is_some_and(|s| !directory(s)) {
-                    return Err("Expected an absolute working directory");
+                    return Err("cwd must be an absolute path of at most 4096 UTF-8 bytes without NUL");
                 }
                 Ok(Self::Open(cwd))
             }
@@ -84,16 +84,15 @@ impl Input {
             }
             "terminal_read" => {
                 let r: Read = data(v)?;
-                if !valid_id(&r.terminal) || r.scrollback > 500 || r.wait_ms > 10000 {
-                    return Err("Invalid handle, scrollback or wait");
-                }
+                if !valid_id(&r.terminal) { return Err("terminal must be a handle returned by terminal_open"); }
+                if r.scrollback > 500 { return Err("scrollback must be between 0 and 500"); }
+                if r.wait_ms > 10000 { return Err("wait_ms must be between 0 and 10000"); }
                 Ok(Self::Read(r))
             }
             "terminal_write" => {
                 let w: Write = data(v)?;
-                if !valid_id(&w.terminal) || w.wait_ms.unwrap_or(0) > 10000 {
-                    return Err("Invalid handle or wait");
-                }
+                if !valid_id(&w.terminal) { return Err("terminal must be a handle returned by terminal_open"); }
+                if w.wait_ms.unwrap_or(0) > 10000 { return Err("wait_ms must be between 0 and 10000"); }
                 match (&w.command, &w.text, &w.key) {
                     (Some(s), None, None) | (None, Some(s), None)
                         if !s.is_empty() && s.len() <= 2048 && !s.chars().any(char::is_control) =>
@@ -535,6 +534,15 @@ mod tests {
     fn request(input: Value) -> Request {
         serde_json::from_value(json!({"protocol":"mrc-component","version":1,"trace_id":"12345678-1234-4234-8234-123456789abc",
            "operation":"terminal_write","input":input,"config":{"tmux":{"run_id":ID,"goal_id":ID,"owner":"remote"}}})).unwrap()
+    }
+    #[test]
+    fn read_rejections_distinguish_the_wait_from_the_scrollback() {
+        for (key, value) in [("wait_ms", 10001), ("scrollback", 501)] {
+            let mut r = request(json!({"terminal":ID}));
+            r.operation = "terminal_read".into();
+            r.input[key] = json!(value);
+            assert!(Input::parse(&r).err().unwrap().contains(key));
+        }
     }
     #[test]
     fn scope_is_stable_and_handles_are_run_local() {

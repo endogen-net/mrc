@@ -197,7 +197,7 @@ pub fn serve() -> i32 {
                 records.select(&e.output_targets, e.result_delivery);
                 let error = protocol::tools::OperationError {
                     code: ErrorCode::InvalidRequest,
-                    message: reason.to_string(),
+                    message: protocol::tools::rejection_message(&e, Operation::schema_definitions(), &reason.to_string()),
                 };
                 let mut product = serde_json::json!({"protocol":"mrc-component","version":1,"trace_id":e.trace_id,
                     "result":RejectedResult{result_complete:false,error}});

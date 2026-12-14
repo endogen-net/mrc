@@ -1,4 +1,4 @@
-# Host activity, steering and reasoning tools
+# Host activity and steering tools
 
 A narrow runtime integration, not another runtime manager:
 
@@ -38,8 +38,8 @@ The two entries share their private framing, delivery and contract adaptation.
   This is **not** confirmed cancelled settlement; inspect afterwards when needed.
 - `activity_steer`: `input: {invocation_id, submission_id, text}`. Submits steering
   to an explicit activity mailbox; returns `steering_requested`, not application.
-- `set_reasoning_effort`: `input: {effort}`. Requests reasoning effort for subsequent
-  model invocations in the invoking run; returns `reasoning_requested`, not application.
+- Direct callers can request `set_reasoning_effort` with `input: {effort}`.
+  See [explicit reasoning control](#explicit-reasoning-control).
 
 For inspection/control-status/cancellation, an omitted activity ID requires an explicit trusted `current_activity_id` binding.
 Neither the tool-call trace nor the latest event/goal activity is assumed current.
@@ -111,46 +111,19 @@ and `python3 tests/components/tools/host/steering.py --bins /absolute/private/bi
 The acceptance test starts private Host/Gate processes and uses a deterministic
 mailbox-consumption fixture, not a provider/model interaction.
 
-## Model-selected reasoning
+## Explicit reasoning control
 
-The runtime profile's `execution.dynamic_reasoning` boolean defaults to `true`.
-Set it to `false` to omit `set_reasoning_effort` from the model's available tools
-for that run. Manual CLI reasoning changes remain available. This option does
-not install or configure the Host tool; the existing bindings are still required.
-Direct Run callers use `config.dynamic_reasoning`.
+Run supplies the [model-facing reasoning tool](../run/README.md#model-controlled-reasoning).
+Host continues to accept the explicit `set_reasoning_effort` operation for
+direct component callers. `describe_tools` omits this operation. Wizard and
+Witch use their own Run for model-selected changes.
 
-```json
-"execution": {
-  "dynamic_reasoning": false
-}
-```
-
-`set_reasoning_effort` is an ordinary tool call. Its only argument is `effort`,
-using the existing Turn levels: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`,
-`max`, `ultra`. It can accompany data gathering, edits, or tests in the same batch.
-Run processes the entire batch before preparing the next invocation with the
-latest accepted effort. No evaluator, mandatory assessment, extra evaluation
-invocation, or automatic adjustment is added. The provider must support the
-requested level; this tool does not add a provider capability map.
-
-Unlike inspection/cancellation, this operation always targets the invoking run:
-its common-envelope `trace_id` is propagated by Run and Execute and identifies the
-Host activity. There is no model-supplied target and no use of the optional
-`current_activity_id` binding. A tool-call `request_id` is required; the client
-derives a stable submission UUID from the activity and call identity for Host's
-existing idempotent control contract. No retry is introduced.
-
-The result confirms Host acceptance, not Run application. Run owns the setting,
-applies it at the next normal invocation boundary, emits `run.control.applied`,
-and sends it to Turn through ordinary request settings. The current response,
-retries, tool execution, Goal definition, session preference, and subsequent runs
-are unchanged. Missing or closed mailboxes reject explicitly. A lost reply after
-a control write is uncertain; do not automatically retry.
-
-There is no new runtime route: rebuild/install **both** `mrc-tool-host` and
-`mrc-host-client`. Existing Host Gate/tool bindings discover the new operation on
-fresh catalog preparation. Rebuild/install the CLI for the corresponding diagnostic
-presentation. No Host, Gate, or Execute behavior change is required. Run owns the model-tool availability option.
+For the explicit Host operation the envelope `trace_id` identifies the
+invoking activity. A `request_id` is required. The adapter derives the same
+submission UUID for the same activity and request. The `reasoning_requested`
+receipt confirms Host acceptance. Application happens at the next normal
+model boundary. A missing or closed mailbox rejects this route. A lost reply
+after a control write leaves the outcome uncertain. Avoid automatic replay.
 
 ## Explicit configuration
 

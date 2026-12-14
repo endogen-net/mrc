@@ -103,7 +103,7 @@ pub struct ExecutionConfig {
     pub reasoning_summary_window: usize,
     #[serde(default = "default_continuation_window")]
     pub encrypted_reasoning_window: usize,
-    /// Offer the model the current-run reasoning-effort tool when discovered.
+    /// Offer Run's own set_reasoning_effort tool. Manual controls remain independent.
     #[serde(default = "default_dynamic_reasoning")]
     pub dynamic_reasoning: bool,
     #[serde(default)]
@@ -118,6 +118,14 @@ pub fn default_tool_result_bytes() -> usize { 96 * 1024 }
 pub const DEFAULT_CONTINUATION_WINDOW: usize = 32;
 pub fn default_continuation_window() -> usize { DEFAULT_CONTINUATION_WINDOW }
 pub const DEFAULT_DYNAMIC_REASONING: bool = true;
+pub const REASONING_TOOL: &str = "set_reasoning_effort";
+
+/// This control only addresses the invoking Run.
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReasoningInput {
+    pub effort: super::turn::Effort,
+}
 fn default_dynamic_reasoning() -> bool { DEFAULT_DYNAMIC_REASONING }
 
 #[derive(Serialize,Deserialize, schemars::JsonSchema)]

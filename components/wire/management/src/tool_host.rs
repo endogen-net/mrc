@@ -48,12 +48,8 @@ pub struct SteeringInput {
     pub text: String,
 }
 
-/// Changes only the invoking activity, identified by its common-envelope trace_id.
-#[derive(Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ReasoningInput {
-    pub effort: super::turn::Effort,
-}
+// The direct Host adapter shares the argument shape with Run.
+pub use super::run::ReasoningInput;
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

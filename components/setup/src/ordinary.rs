@@ -343,6 +343,7 @@ impl Local {
             model: Some(settings.model.clone()),
             reasoning_effort: Some(settings.reasoning_effort.clone()),
             inline_tool_profiles: vec![],
+            policies: vec![],
         };
         for op in [
             goal::Operation::GoalCreate { definition },

@@ -3,7 +3,6 @@
 No installed services, model credentials, stores, or personal configuration used.
 """
 import argparse
-import base64
 import copy
 import json
 import pathlib
@@ -89,7 +88,10 @@ def main(args):
             assert p.returncode == 0 and json.loads(p.stdout)["contracts"]
         code, product, errors = invoke(bins["tool"], request("describe_tools"))
         assert code == 0 and not errors
-        assert {t["name"] for t in product["result"]["tools"]} == {"activity_list", "activity_inspect", "activity_cancel", "set_reasoning_effort"}
+        assert {t["name"] for t in product["result"]["tools"]} == {
+            "host_session_open", "host_session_close", "host_session_execution", "host_units",
+            "host_resolve_interruption", "activity_list", "activity_inspect", "activity_cancel",
+            "activity_controls", "activity_steer"}
         assert all(t["runtime_target"] == "host" for t in product["result"]["tools"])
         ok("static discovery without services")
 
@@ -182,33 +184,34 @@ def main(args):
             assert ids[2] in json.dumps(executed[1])
             ok("Execute discovery, retained catalog and routed tool invocation")
 
-            # Reasoning is an ordinary routed tool, scoped by the invocation envelope.
+            # Run owns model reasoning. Retain the explicit protocol for old callers.
+            assert all(r["description"]["name"] != "set_reasoning_effort" for r in catalog["registrations"])
             controlled = submit(slow, "reasoning-goal", mailbox=True)
-            setting = dict(id="effort-1", name="set_reasoning_effort", arguments=dict(effort="xhigh"))
-            control_request = request("execute", dict(calls=[setting]), cfg)
+            control_request = request("set_reasoning_effort", dict(effort="xhigh"), tool_cfg)
+            control_request["request_id"] = "effort-1"
             control_request["trace_id"] = controlled
-            changed = invoke(bins["execute"], control_request)
+            changed = invoke(bins["tool"], control_request)
             assert changed[0] == 0, changed
             assert "reasoning_requested" in json.dumps(changed[1]), changed
             pending = host_call(host_socket, dict(operation="controls", invocation_id=controlled))["pending"]
             assert len(pending) == 1 and pending[0]["command"] == dict(type="set_reasoning_effort", effort="xhigh"), pending
             # Same call identity is idempotent, distinct calls can change the setting.
-            assert invoke(bins["execute"], control_request)[0] == 0
+            assert invoke(bins["tool"], control_request)[0] == 0
             assert len(host_call(host_socket, dict(operation="controls", invocation_id=controlled))["pending"]) == 1
-            control_request["input"]["calls"][0] = dict(id="effort-2", name="set_reasoning_effort", arguments=dict(effort="medium"))
-            changed = invoke(bins["execute"], control_request)
+            control_request["request_id"] = "effort-2"
+            control_request["input"] = dict(effort="medium")
+            changed = invoke(bins["tool"], control_request)
             assert changed[0] == 0, changed
             pending = host_call(host_socket, dict(operation="controls", invocation_id=controlled))["pending"]
             assert [m["command"]["effort"] for m in pending] == ["xhigh", "medium"], pending
             host_call(host_socket, dict(operation="ack_controls", invocation_id=controlled,
                 submission_ids=[m["submission_id"] for m in pending]))
             host_call(host_socket, dict(operation="close_controls", invocation_id=controlled))
-            control_request["input"]["calls"][0]["id"] = "effort-3"
-            closed = invoke(bins["execute"], control_request)
-            failure_records = base64.b64decode(closed[1]["result"]["batch"]["results"][0]["exchange"]["stderr_base64"])
-            assert json.loads(failure_records)["code"] == "session_failed", failure_records
+            control_request["request_id"] = "effort-3"
+            closed = invoke(bins["tool"], control_request)
+            assert closed[0] != 0 and "session_failed" in json.dumps(closed[2]), closed
             host_call(host_socket, dict(operation="cancel", invocation_id=controlled))
-            ok("reasoning tool through Execute/Gate/Host, ordered controls and closed-mailbox rejection")
+            ok("explicit reasoning operation through Gate/Host, ordered controls and closed-mailbox rejection")
 
             missing = invoke(bins["tool"], request("activity_cancel", {}, tool_cfg))
             assert missing[0] == 2 and missing[2][-1]["code"] == "invalid_request", missing

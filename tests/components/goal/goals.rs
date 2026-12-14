@@ -78,12 +78,35 @@ fn inline_profiles_use_ordinary_validation_without_storage_effects(){
  assert!(call(&db,"goal_list",json!({"limit":10}))["result"]["entries"].as_array().unwrap().is_empty());
 }
 #[test]
+fn policy_pins_survive_update_and_export_import_after_format12_upgrade(){
+ let (d,db)=store();
+ let def=definition("policy");
+ let created=call(&db,"goal_create",json!({"definition":def}))["result"]["goal"].clone();
+ let selector=json!({"id":created["id"]});
+ let sql=rusqlite::Connection::open(&db).unwrap();
+ sql.execute_batch("ALTER TABLE goals DROP COLUMN policies; PRAGMA user_version=12;").unwrap();drop(sql);
+ assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],13);
+ assert_eq!(call(&db,"goal_get",json!({"goal":selector}))["result"]["goal"],created);
+ let mut pinned=def.clone();pinned["policies"]=json!([{"document_id":"programming","revision":3}]);
+ let updated=call(&db,"goal_update",json!({"goal":selector,"definition":pinned,"expected_revision":0}))["result"]["goal"].clone();
+ assert_eq!(updated["policies"],pinned["policies"]);
+ let exported=call(&db,"goal_list",json!({"limit":10}))["result"]["entries"].clone();
+ let other=d.path().join("other.db");call(&other,"database_init",json!({}));
+ assert!(call(&other,"goal_import",json!({"goals":exported})).get("result").is_some());
+ assert_eq!(call(&other,"goal_get",json!({"goal":selector}))["result"]["goal"],updated);
+ let mut invalid=pinned.clone();invalid["policies"]=json!([{"document_id":"programming","revision":3},{"document_id":"programming","revision":4}]);
+ assert!(call(&db,"goal_update",json!({"goal":selector,"definition":invalid,"expected_revision":1})).get("result").is_none());
+ let cleared=call(&db,"goal_update",json!({"goal":selector,"definition":def,"expected_revision":1}))["result"]["goal"].clone();
+ assert_eq!(cleared["revision"],2);assert!(cleared.get("policies").is_none());
+ assert_eq!(call(&db,"goal_create",json!({"definition":{"name":"/second","instructions":"","locations":[],"scope_id":"scope","runtime_ref":"default","policies":pinned["policies"]}}))["result"]["goal"]["policies"],pinned["policies"]);
+}
+#[test]
 fn explicit_format11_upgrade_adds_empty_profiles_and_preserves_goal(){
  let d=tempfile::tempdir().unwrap();let db=d.path().join("goals.db");call(&db,"database_init",json!({}));
  let created=call(&db,"goal_create",json!({"definition":definition("old-format")}))["result"]["goal"].clone();
- let sql=rusqlite::Connection::open(&db).unwrap();sql.execute_batch("ALTER TABLE goals DROP COLUMN inline_tool_profiles; PRAGMA user_version=11;").unwrap();drop(sql);
+ let sql=rusqlite::Connection::open(&db).unwrap();sql.execute_batch("ALTER TABLE goals DROP COLUMN policies; ALTER TABLE goals DROP COLUMN inline_tool_profiles; PRAGMA user_version=11;").unwrap();drop(sql);
  let before=std::fs::read(&db).unwrap();assert_eq!(call(&db,"goal_get",json!({"goal":{"id":created["id"]}}))["code"],"unsupported_database");assert_eq!(std::fs::read(&db).unwrap(),before);
- assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],12);
+ assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],13);
  assert_eq!(call(&db,"goal_get",json!({"goal":{"id":created["id"]}}))["result"]["goal"],created);
 }
 fn store()->(tempfile::TempDir,std::path::PathBuf){let d=tempfile::tempdir().unwrap();let db=d.path().join("goals.sqlite");assert_eq!(call(&db,"database_init",json!({"create_only":true}))["result"]["format"],"mrc-goal");(d,db)}
@@ -165,15 +188,15 @@ fn explicit_v10_upgrade_preserves_goal_instructions_and_associations(){
  let paths=call(&db,"goal_path_list",json!({"goal":{"id":id}}))["result"].clone();
  // Reconstitute the preceding layout without altering its contents.
  let sql=rusqlite::Connection::open(&db).unwrap();
- sql.execute_batch("ALTER TABLE goals DROP COLUMN inline_tool_profiles;ALTER TABLE goals RENAME COLUMN instructions TO purpose;PRAGMA user_version=10;").unwrap();drop(sql);
+ sql.execute_batch("ALTER TABLE goals DROP COLUMN policies; ALTER TABLE goals DROP COLUMN inline_tool_profiles;ALTER TABLE goals RENAME COLUMN instructions TO purpose;PRAGMA user_version=10;").unwrap();drop(sql);
  let bytes=std::fs::read(&db).unwrap();
  assert_eq!(call(&db,"goal_get",json!({"goal":{"id":id}}))["code"],"unsupported_database");
  assert_eq!(std::fs::read(&db).unwrap(),bytes);
- assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],12);
+ assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],13);
  assert_eq!(call(&db,"goal_get",json!({"goal":{"id":id}}))["result"],before);
  assert_eq!(call(&db,"default_get",json!({}))["result"],before);
  assert_eq!(call(&db,"goal_path_list",json!({"goal":{"id":id}}))["result"],paths);
- assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],12);
+ assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],13);
  d["instructions"]=json!("");
  assert_eq!(call(&db,"goal_update",json!({"goal":{"id":id},"expected_revision":before["goal"]["revision"],"definition":d}))["result"]["goal"]["instructions"],"");
 }
@@ -182,7 +205,7 @@ fn explicit_v10_upgrade_preserves_goal_instructions_and_associations(){
 fn current_format_initialization_is_repeat_safe(){
  let (_d,db)=store();
  let created=call(&db,"goal_create",json!({"definition":definition("current")}))["result"]["goal"].clone();
- assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],12);
+ assert_eq!(call(&db,"database_init",json!({}))["result"]["schema_version"],13);
  assert_eq!(call(&db,"goal_get",json!({"goal":{"id":created["id"]}}))["result"]["goal"],created);
 }
 

@@ -346,7 +346,7 @@ async fn cancellation_and_turn_limit_never_claim_unused_changes() {
 }
 
 // The model selects settings as ordinary calls in the same batch as useful work.
-// Run does not interpret tool names or add an evaluation invocation.
+// Run dispatches the work externally and consumes the effort choice locally.
 #[tokio::test]
 async fn model_selected_effort_round_trips_with_other_tool_results() {
     struct AdaptiveModel {
@@ -364,6 +364,11 @@ async fn model_selected_effort_round_trips_with_other_tool_results() {
             }).collect();
             assert_eq!(results.len(), index * 2);
             if index > 0 {
+                let requested = if index == 1 { "xhigh" } else { "medium" };
+                assert!(results.iter().any(|(id, value)| **id == format!("setting-{index}")
+                    && value["type"] == "reasoning_requested"
+                    && value["submission_id"].is_string()
+                    && value["effort"] == requested));
                 assert!(results.iter().any(|(id, value)| **id == format!("work-{index}") && value["data"] == "tool result"));
             }
             let calls = if index < 2 {
@@ -375,32 +380,50 @@ async fn model_selected_effort_round_trips_with_other_tool_results() {
             Ok(Turn { text: if index == 2 { "done".into() } else { String::new() }, calls, replay: index })
         }
     }
-    struct AdaptiveTools(Rc<RefCell<Queue>>);
+    struct AdaptiveTools {
+        enabled: bool,
+        manual: Option<Rc<RefCell<Queue>>>,
+    }
     impl ToolHost for AdaptiveTools {
+        fn dynamic_reasoning(&self) -> bool { self.enabled }
+        async fn prepare_calls(&mut self, calls: &[Call], _: &CancellationToken) -> Result<(), Failure> {
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0].name, "useful_work");
+            Ok(())
+        }
         async fn execute(&mut self, call: &Call, _: &CancellationToken) -> Result<Value, Failure> {
-            if call.name == "set_reasoning_effort" {
-                let effort: Effort = serde_json::from_value(call.arguments["effort"].clone()).unwrap();
-                let n = if call.id == "setting-1" { 1 } else { 2 };
-                self.0.borrow_mut().pending.push(effort_msg(n, effort));
-                Ok(json!({"type":"reasoning_requested"}))
-            } else { Ok(json!({"data":"tool result"})) }
+            assert_eq!(call.name, "useful_work");
+            if let Some(q) = self.manual.take() {
+                q.borrow_mut().pending.push(effort_msg(9, Effort::Low));
+            }
+            Ok(json!({"data":"tool result"}))
         }
     }
-    for setting_first in [false, true] {
+    for (enabled, setting_first, manual) in [
+        (true, false, false), (true, true, false), (true, false, true), (false, false, false),
+    ] {
         let q = Rc::new(RefCell::new(Queue::default()));
         let mut model = AdaptiveModel { efforts: vec![], setting_first };
-        let mut tools = AdaptiveTools(q.clone());
+        let mut tools = AdaptiveTools { enabled, manual: manual.then(|| q.clone()) };
         let mut initial = settings();
         initial.reasoning_effort = Effort::Medium;
         let mut history = vec![Entry::Message(Message { role: Role::User, content: "work".into() })];
         let out = core::run_session_controlled(&mut model, &mut tools, &mut history, initial.clone(),
             core::Limits { max_turns: Some(5), max_tool_calls: Some(8) }, &CancellationToken::new(),
             &mut mrc_run::observation::Ignore, &mut Stateless, &mut Mail(q.clone())).await;
+        if !enabled {
+            // A disabled call after a valid one rejects the whole batch before dispatch.
+            assert_eq!(out.error, Some("unknown_tool"));
+            assert_eq!(out.tool_calls_completed, 0);
+            assert_eq!(model.efforts, vec![Effort::Medium]);
+            continue;
+        }
         assert_eq!(out.status, "final");
         assert_eq!(out.turns, 3);
         assert_eq!(out.tool_calls_completed, 4);
-        assert_eq!(model.efforts, vec![Effort::Medium, Effort::Xhigh, Effort::Medium]);
+        let next = if manual { Effort::Low } else { Effort::Xhigh };
+        assert_eq!(model.efforts, vec![Effort::Medium, next, Effort::Medium]);
         assert_eq!(initial.reasoning_effort, Effort::Medium);
-        assert_eq!(q.borrow().acked.len(), 2);
+        assert_eq!(q.borrow().acked.len(), usize::from(manual));
     }
 }

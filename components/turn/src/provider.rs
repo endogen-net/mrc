@@ -571,18 +571,17 @@ fn report_failure(context:&mrc_reporting::Context,failure:&mut Failure,bearer:&s
 /// Retain protocol surprises even if a terminal response later succeeds. These
 /// are nonterminal reports, not a second stream archive or a retry instruction.
 fn report_stream_event(context:&mrc_reporting::Context,evidence:&AttemptEvidence,event:&Value,related:Option<&str>,bearer:&str)->Result<Option<String>,Failure>{
-    let (code,classification,retry_effect) = match evidence::classify(event) {
-        evidence::EventClass::Metadata => ("provider_metadata","recognized_non_consequential_metadata","unchanged"),
-        evidence::EventClass::ReplayBarrier("unrecognized_event") => ("provider_event_unrecognized","unknown_or_invalid_event","blocked"),
-        _ => return Ok(None),
-    };
+    // AttemptEvidence already counts recognized metadata, including on failure.
+    if !matches!(evidence::classify(event), evidence::EventClass::ReplayBarrier("unrecognized_event")) {
+        return Ok(None);
+    }
     let mut facts=json!({"event":event,"attempt_evidence":evidence.facts(),
-        "handling":{"action":"continue_stream","classification":classification,"retry_eligibility":retry_effect},
+        "handling":{"action":"continue_stream","classification":"unknown_or_invalid_event","retry_eligibility":"blocked"},
         "representation":"known credential bytes redacted"});
     scrub(&mut facts,bearer);
     mrc_wire_provider::turn::omit_replay_payloads(&mut facts);
     let mut header=context.header(protocol::report::Level::Warning,protocol::report::Disposition::Observation,
-        code,"Provider stream event classified",facts.as_object().unwrap().clone()).map_err(|_|Failure::uncertain("output_delivery_failed"))?;
+        "provider_event_unrecognized","Provider stream event classified",facts.as_object().unwrap().clone()).map_err(|_|Failure::uncertain("output_delivery_failed"))?;
     header.related=related.map(|id|vec![id.to_owned()]);
     let report=context.emit(header).map_err(|_|Failure::uncertain("output_delivery_failed"))?;
     Ok(Some(report.id().to_owned()))

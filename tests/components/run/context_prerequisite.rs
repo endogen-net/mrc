@@ -10,7 +10,7 @@ request['history']=request.pop('context')
 with open(sys.argv[1], 'a') as log: log.write(json.dumps(request)+'\n')
 results=[e for e in request['history'] if e['type']=='tool_result']
 recording=any(t['name']=='artifact_retrieve' for t in request['tools'])
-assert sorted(t['name'] for t in request['tools'])==(['artifact_retrieve','artifact_retrieve_many','exec'] if recording else ['exec'])
+assert sorted(t['name'] for t in request['tools'])==(['artifact_retrieve','artifact_retrieve_many','exec','set_reasoning_effort'] if recording else ['exec','set_reasoning_effort'])
 expected=bytes(range(256))*8192
 for i,e in enumerate(results[:2]):
  assert e['id']=='large-'+str(i)

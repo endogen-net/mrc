@@ -96,6 +96,9 @@ impl<'a> TurnEndpoint<'a> {
 }
 impl c::Provider for TurnEndpoint<'_> {
     type Replay = Replay;
+    async fn retain_local(&mut self, value: Replay, cancel: &CancellationToken) -> Result<Replay, c::Failure> {
+        crate::retention::local_delivery(value,self.artifact.as_ref(),self.trace_id,&self.output_targets,cancel).await
+    }
     fn owns_call(&self,name:&str)->bool { self.lookup_offered && name==crate::continuations::TOOL }
     async fn local_result(&mut self,call:&c::Call,cancel:&CancellationToken)->Result<c::Entry<Replay>,c::Failure> {
         let result=self.register.query(&call.arguments,&self.responses);
@@ -103,7 +106,7 @@ impl c::Provider for TurnEndpoint<'_> {
         if result["selected_for_next_request"].is_array() {
             return Ok(c::Entry::PendingRecall { id, output:result });
         }
-        let output=crate::retention::local_delivery(result,self.artifact.as_ref(),self.trace_id,&self.output_targets,cancel).await?;
+        let output=self.retain_local(result, cancel).await?;
         Ok(c::Entry::ToolResult { id, output })
     }
     fn steering_input(&mut self, messages: Vec<t::Message>) {

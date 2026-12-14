@@ -53,7 +53,8 @@ impl Context<'_> {
   if target.id==self.current.goal.id && target.resources.session_id==self.current.goal.resources.session_id {
    self.output.goal_commands(&target,true)?;
    self.current.goal=target;
-   bind_state_commands(self.options,&self.current.goal,self.catalogue,self.output).await?;
+   let policies=bind_state_commands(self.options,&self.current.goal,self.catalogue,self.output).await?;
+   self.output.goal_policies(policies)?;
    return Ok(self.selection());
   }
   let (mut next,attachment)=CurrentGoal::open(self.options,self.goals,target,self.presentation.clone(),self.preferences).await?;
@@ -69,9 +70,10 @@ impl Context<'_> {
   remember_navigation(self.options,&self.current.goal.id,pending_activity(self.current),self.output)?;
   // Selection has changed even if subsequent presentation/discovery fails.
   let followup:Result<(),Failure>=async {
-   bind_state_commands(self.options,&self.current.goal,self.catalogue,self.output).await?;
+   let policies=bind_state_commands(self.options,&self.current.goal,self.catalogue,self.output).await?;
    self.output.goal_switched(&self.current.goal.definition.name)?;
    if !self.current.goal.commands.is_empty(){self.output.print(&format!("{} Goal shell command(s). Type /cmd list.\n",self.current.goal.commands.len()))?;}
+   self.output.goal_policies(policies)?;
    apply_attachment(attachment,self.options,&self.current.goal,&mut self.current.transcript,self.output,&mut self.current.active,&mut self.current.ambiguous,true).await
   }.await;
   followup.map_err(|e|e.context("selected_goal_id",&self.current.goal.id).context("selection_changed",true))?;

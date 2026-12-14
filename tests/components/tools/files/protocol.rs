@@ -128,6 +128,33 @@ fn broken_cwd_configuration_remains_an_operational_failure() {
 }
 
 #[test]
+fn rejected_inputs_identify_only_relevant_constraints() {
+    for (name, args, wanted) in [
+        ("list_dir", json!({}), "path"),
+        ("read", json!({"path":"x","limit":201}), "limit"),
+        ("list_dir", json!({"path":"x","detailed":"private"}), "detailed"),
+        ("read", json!({"path":"å".repeat(2050)}), "4096 UTF-8 bytes"),
+        ("apply_patch", json!({"input":"private","expected":[{"path":"x","sha256":"private"}]}),
+            "expected[0].sha256"),
+    ] {
+        let mut r = base();
+        r["operation"] = json!(name);
+        r["input"] = args;
+        r["config"] = json!({"cwd":"/tmp"});
+        let out = raw(format!("{r}\n").as_bytes());
+        assert!(out.status.success());
+        let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let err = &reply["result"]["error"];
+        assert_eq!(err["code"], "invalid_request");
+        let text = err["message"].as_str().unwrap();
+        assert!(text.contains(wanted), "{text}");
+        assert!(!text.contains("private"));
+        assert_eq!(text.contains("64 lowercase hexadecimal"), name == "apply_patch");
+        assert_eq!(reply["result"]["effects"]["applied"],json!([]));
+    }
+}
+
+#[test]
 fn malformed_hash_returns_correlated_error_without_touching_the_file() {
     let d=tempfile::tempdir().unwrap();let target=d.path().join("kept");std::fs::write(&target,"original").unwrap();
     let mut r=base();r["operation"]=json!("write");r["request_id"]=json!("bad-hash");

@@ -20,7 +20,7 @@ pub fn run(operation: Operation, config: Option<Config>, stop: &dyn Fn() -> bool
         Operation::WriterDescribe => Ok(json!({"tools":writer_descriptions()})),
         Operation::Apply(input,capture) => crate::apply::run(input,config.expect("writer config"),capture,stop),
         Operation::Describe => Ok(json!({"tools":descriptions()})),
-        Operation::InvalidArguments(error) => Ok(serde_json::to_value(OperationErrorResult {is_error:true,
+        Operation::InvalidArguments(_, error) => Ok(serde_json::to_value(OperationErrorResult {is_error:true,
             error:protocol::tools::OperationError {code:protocol::message::ErrorCode::InvalidRequest,
                 message:format!("Invalid Git tool arguments: {error}")}, stderr:None}).expect("rejection")),
         operation => {

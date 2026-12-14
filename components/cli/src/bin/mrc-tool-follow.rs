@@ -561,9 +561,15 @@ async fn invoke(req: &Request, worker: bool) -> Result<Value> {
     {
         return Err(invalid("absolute follow bindings required").into());
     }
+    let invalid_input = |_| {
+        let op = if req.operation == "collect" { "follow_open" } else { req.operation.as_str() };
+        let message = tools().iter().find(|d| d["name"] == op)
+            .and_then(|d| protocol::tools::argument_hint(&req.input, &d["parameters"]));
+        invalid(message.unwrap_or_else(|| "Invalid follow arguments. Supply UUIDs for observation identifiers.".into()))
+    };
     match req.operation.as_str() {
         "follow_open" | "collect" => {
-            let open: Open = serde_json::from_value(req.input.clone()).map_err(invalid)?;
+            let open: Open = serde_json::from_value(req.input.clone()).map_err(invalid_input)?;
             if open.target_ids.is_empty()
                 || open.target_ids.len() > 16
                 || open.target_ids.iter().collect::<BTreeSet<_>>().len() != open.target_ids.len()
@@ -627,11 +633,11 @@ async fn invoke(req: &Request, worker: bool) -> Result<Value> {
             struct List {
                 after: Option<TraceId>,
             }
-            let query: List = serde_json::from_value(req.input.clone()).map_err(invalid)?;
+            let query: List = serde_json::from_value(req.input.clone()).map_err(invalid_input)?;
             list(&cfg, query.after).await
         }
         "follow_read" if !worker => {
-            let page: Page = serde_json::from_value(req.input.clone()).map_err(invalid)?;
+            let page: Page = serde_json::from_value(req.input.clone()).map_err(invalid_input)?;
             if page.wait_ms > 30000 {
                 return Err(invalid("wait_ms exceeds 30000").into());
             }
@@ -673,7 +679,7 @@ async fn invoke(req: &Request, worker: bool) -> Result<Value> {
             }
         }
         "follow_stop" | "follow_release" if !worker => {
-            let h: Handle = serde_json::from_value(req.input.clone()).map_err(invalid)?;
+            let h: Handle = serde_json::from_value(req.input.clone()).map_err(invalid_input)?;
             let directory = fs::File::open(path(&cfg, h.handle))?;
             let identity = directory.metadata()?;
             let db = database(&cfg, h.handle)?;

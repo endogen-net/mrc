@@ -49,3 +49,14 @@ pub fn request_schema()->Value {
 }
 
 fn default_max()->u64{4096}
+
+#[test]
+fn rejected_batch_names_the_missing_field_in_the_second_range() {
+    let range = json!({"store_root":"/evidence","artifact_id":"12345678-1234-4234-8234-123456789abc",
+        "relative_path":"entry.txt","offset":0,"max_bytes":512});
+    let mut batch = json!({"items":[range,range]});
+    batch["items"][1].as_object_mut().unwrap().remove("offset");
+    let schema = super::artifact::retrieval_many_arguments().schema();
+    assert_eq!(crate::tools::argument_hint(&batch, &schema).as_deref(),
+        Some("Missing required field items[1].offset."));
+}

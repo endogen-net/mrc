@@ -191,10 +191,10 @@ retry from entry into its next local dispatch and a completed retried exchange.
 Malformed/unfinished units and conflicting representations retain the evidence
 needed to inspect the specific check, with explicit credential redaction and
 existing large-facts attachments. This is not a full prompt or stream archive.
-Recognized moderation metadata (`provider_metadata`) and unfamiliar or invalid
-events (`provider_event_unrecognized`) are reported immediately as nonterminal
-observations through required stderr and the ordinary Reporting/Error path. They
-remain available when the stream later succeeds, not just when an attempt fails.
+Turn counts recognized moderation metadata in the attempt evidence without
+issuing a warning. Unfamiliar or invalid event shapes still generate a
+nonterminal observation (`provider_event_unrecognized`) through the Reporting/Error
+path, even when the stream later succeeds.
 Reports retain the credential-redacted event, local event ordinal, attempt and
 request correlation, classification and replay-safety effect. Subsequent attempt
 failure, interruption and recovery reports link the event observation; no Error

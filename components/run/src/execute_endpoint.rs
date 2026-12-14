@@ -365,6 +365,7 @@ impl ExecuteEndpoint {
     }
 }
 impl c::ToolHost for ExecuteEndpoint {
+    fn dynamic_reasoning(&self) -> bool { self.dynamic_reasoning }
     fn received(&self) -> &[Value] { &self.responses }
     fn artifacts(&self) -> &[TurnArtifact] { &self.records }
     fn definitions(&self) -> Vec<t::ToolDefinition> {
@@ -415,7 +416,6 @@ impl c::ToolHost for ExecuteEndpoint {
             }
         }
         self.tools=d.descriptions.into_iter()
-            .filter(|d| self.dynamic_reasoning || d.name != "set_reasoning_effort")
             .map(|d|t::ToolDefinition {name:d.name,description:d.description,parameters:d.parameters}).collect();
         self.bind_terminals(&d.catalog)?;
         self.catalog=Some(d.catalog);
@@ -586,7 +586,7 @@ mod tests {
         assert!(!failure.links.causes.is_empty(),"missing-family detail must be linked, not discarded");
     }
     #[tokio::test]
-    async fn dynamic_reasoning_controls_catalog_and_call_admission() {
+    async fn run_replaces_legacy_reasoning_registration_only_when_enabled() {
         use crate::core_contract::ToolHost;
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("execute.py");
@@ -608,12 +608,12 @@ print(json.dumps(dict(protocol='mrc-component', version=1, trace_id=r['trace_id'
             host.configure(Default::default(), Default::default(), None, None, enabled);
             let cancel = CancellationToken::new();
             host.discover(&cancel).await.unwrap();
-            assert_eq!(host.definitions().iter().any(|d| d.name == "set_reasoning_effort"), enabled);
-            assert!(host.definitions().iter().any(|d| d.name == "activity_inspect"));
-            let calls = [t::Call { id: "reason".into(), name: "set_reasoning_effort".into(), arguments: json!({"effort":"high"}) }];
-            let admitted = host.prepare_calls(&calls, &cancel).await;
-            if enabled { assert!(admitted.is_ok()); }
-            else { assert_eq!(admitted.unwrap_err().code, "unknown_tool"); }
+            let mut tools = host.definitions();
+            crate::reasoning::configure(&mut tools, host.dynamic_reasoning());
+            let native: Vec<_> = tools.iter().filter(|d| d.name == "set_reasoning_effort").collect();
+            assert_eq!(native.len(), usize::from(enabled));
+            if enabled { assert_ne!(native[0].description, "Test tool"); }
+            assert!(tools.iter().any(|d| d.name == "activity_inspect"));
         }
     }
     #[test]

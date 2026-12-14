@@ -231,7 +231,7 @@ assert r['protocol']=='mrc-component' and r['operation']=='turn' and r['version'
 assert r['config']['settings']['instructions']==p['instructions']
 c = r['input']['context']
 assert c[:len(p['input'])]==p['input']
-assert [t['name'] for t in r['input']['tools']]==['synthetic']
+assert [t['name'] for t in r['input']['tools']]==['synthetic','set_reasoning_effort']
 with open(log, 'a') as f: f.write(json.dumps(c)+'\n')
 if len(c)==len(p['input']):
     text, calls = '', [{'id':'new-call','name':'synthetic','arguments':{'value':'fixture'}}]
@@ -301,7 +301,7 @@ fn conversation_projection_composes_with_recording_and_outcomes() {
 import json, sys
 r=json.loads(sys.stdin.readline())
 assert r['config']['settings']['instructions']=='runtime instructions\n\nselected policy\n\n# Goal instructions\n\nfixed goal'
-assert r['input']['tools']==[]
+assert [t['name'] for t in r['input']['tools']]==['set_reasoning_effort']
 assert r['config'].get('output_mode','single')=='single'
 text='confirmed answer'
 output=[{'type':'reasoning','encrypted_content':'opaque-execution-sentinel'},

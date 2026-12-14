@@ -18,7 +18,9 @@ pub fn failure(status: &str, code: &str, uncertain: bool) -> Value {
 }
 pub fn tools() -> Value {
     completed(json!({"tools":crate::contract::Operation::schema_definitions(false).into_iter()
-        .filter(|(name, _, _, _)| *name != "describe_tools")
+        // Keep the explicit component operation for native callers. Run
+        // supplies its own model tool without a Host route or mailbox.
+        .filter(|(name, _, _, _)| *name != "describe_tools" && *name != mrc_wire_session::run::REASONING_TOOL)
         .map(|(name, parameters, _, description)| protocol::tools::Description {
             version:1, name:name.into(), description:description.into(), parameters,
             capture_directory:false, working_directory_config:None, host_session_config:None, runtime_target:Some("host".into()),

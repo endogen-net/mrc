@@ -718,6 +718,39 @@ fn failure_goal()->Value {
  json!({"id":"goal-id","revision":0,"name":"/test","instructions":"work","scope_id":"scope","runtime_ref":"default","locations":[],"account":"synthetic-account","model":"test-model","reasoning_effort":"low"})
 }
 #[test]
+fn goal_policies_are_merged_before_context_build() {
+ let dir=tempfile::tempdir().unwrap();let mut input=failing_goal_request(dir.path());
+ let mut goal=failure_goal();
+ goal["policies"]=json!([{"document_id":"shared","revision":1},{"document_id":"local","revision":3}]);
+ let goal_path=dir.path().join("failure-goal.json");
+ std::fs::write(&goal_path,goal.to_string()).unwrap();
+ let runtime=&mut input["input"]["runtime"]["definition"];
+ let context=dir.path().join("context.py");
+ std::fs::write(&context,r#"import json,pathlib,sys
+r=json.loads(sys.stdin.readline()); i=r['input']
+pathlib.Path(__file__).with_name('pins.json').write_text(json.dumps(i['policies']))
+result=dict(instructions=i['additional_instructions'],input=[dict(type='message',message=dict(role='user',content=i['prompt']))],sources=dict(scope_id='scope',policies=[],history=dict(after_ordinal=0,through_ordinal=0,complete=True,interactions=[])),budget=dict(unit='serialized_utf8_bytes',limit=10000,used=1,source_bytes=0),replay=dict(format='openai_responses_v1',projection='conversation_v1',excluded_developer_messages=0,excluded_readable_reasoning=0,excluded_interactions=[]))
+print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=result)))
+"#).unwrap();
+ runtime["context"]=json!({"history":{"mode":"full"},"endpoint":endpoint(&context),"policies":[{"document_id":"shared","revision":1}],"config":{"state":{"endpoint":{"command":"/unused-state","args":[]},"config":{"database_path":"/unused"}},"policy":{"endpoint":{"command":"/unused-policy","args":[]},"config":{"database_path":"/unused-policy.sqlite"}},"replay_format":"openai_responses_v1","budget_bytes":10000,"max_source_bytes":10000,"history_page_size":10,"max_history_interactions":10}});
+ std::fs::write(dir.path().join("run.py"),"import json,sys\nprint(json.dumps(json.loads(sys.stdin.readline())))\n").unwrap();
+ let output=spawn(&input).wait_with_output().unwrap();
+ assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
+ let pins=dir.path().join("pins.json");
+ assert_eq!(serde_json::from_slice::<Value>(&std::fs::read(&pins).unwrap()).unwrap(),goal["policies"]);
+ std::fs::remove_file(&pins).unwrap();
+ goal["policies"][0]["revision"]=json!(2);
+ std::fs::write(&goal_path,goal.to_string()).unwrap();
+ let output=spawn(&input).wait_with_output().unwrap();
+ assert!(!output.status.success());assert!(!pins.exists());
+ assert!(error_test::terminal(&output.stderr).unwrap()["facts"]["reason"].as_str().unwrap().contains("conflicting revisions"));
+ input["input"]["runtime"]["definition"]["context"]["config"].as_object_mut().unwrap().remove("policy");
+ input["input"]["runtime"]["definition"]["context"]["policies"]=json!([]);
+ let output=spawn(&input).wait_with_output().unwrap();
+ assert!(!output.status.success());assert!(!pins.exists());
+ assert!(error_test::terminal(&output.stderr).unwrap()["facts"]["reason"].as_str().unwrap().contains("require a Policy source"));
+}
+#[test]
 fn preparation_rejections_explain_the_failed_condition_without_request_dumps() {
  for (case,phase,field,reason) in [
   ("account","account_selection","account","destination Auth default"),

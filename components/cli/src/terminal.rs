@@ -176,6 +176,16 @@ impl Console {
         }
         Ok(())
     }
+    pub fn goal_policies(&mut self, policies: Result<Vec<mrc_wire_session::submit::PolicyReference>, String>) -> Result<(), Failure> {
+        let label = match policies {
+            Ok(pins) if pins.is_empty() => "Policies: none".into(),
+            Ok(pins) => format!("Policies: {}", pins.iter().map(|pin| {
+                format!("{} (rev {})", crate::input::safe(&pin.document_id), pin.revision)
+            }).collect::<Vec<_>>().join(", ")),
+            Err(message) => format!("Policies unavailable: {}", crate::input::safe(&message)),
+        };
+        self.print(&format!("{label}\n"))
+    }
     pub fn set_bindings(&mut self, bindings: crate::config::Bindings) { self.bindings = bindings; }
     pub fn select_history(&mut self, path: Option<std::path::PathBuf>, goal: &str) {
         use sha2::{Digest, Sha256};
@@ -943,6 +953,10 @@ mod tests {
             console.presentation.theme.resolve(context, Role::Label, true));
         assert_eq!(content.lines[1][0].style,
             console.presentation.theme.resolve(context, Role::Body, true));
+        console.goal_policies(Ok(vec![mrc_wire_session::submit::PolicyReference {
+            document_id: "programming".into(), revision: 3,
+        }])).unwrap();
+        assert!(console.deferred.as_ref().unwrap().plain().ends_with("Policies: programming (rev 3)\n"));
         console.event(Event::Key(KeyEvent::new(KeyCode::Char('!'), KeyModifiers::NONE)), 100).unwrap();
         assert_eq!(console.editor.expanded(), "draf!t");
     }

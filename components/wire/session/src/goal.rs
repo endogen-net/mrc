@@ -1,6 +1,6 @@
 //! Goal definitions and executable contract. No runtime, history or queue ownership.
 use serde::{Serialize,Deserialize};
-use crate::validation::Invalid;
+use crate::validation::{Invalid,Validate};
 use super::{state::{identifier,page},invocation::absolute,submit::{runtime_reference,runtime_reference_schema}};
 pub const COMPONENT:&str="mrc-goal";
 pub const PROTOCOL:&str="mrc-component";
@@ -71,6 +71,10 @@ pub struct GoalDefinition {
  #[serde(default,skip_serializing_if="Vec::is_empty")]
  #[schemars(length(max=32))]
  pub inline_tool_profiles:Vec<super::submit::InlineToolProfile>,
+ /// Additional pinned policy documents, loaded using the runtime's Policy source.
+ #[serde(default,skip_serializing_if="Vec::is_empty")]
+ #[schemars(length(max=32))]
+ pub policies:Vec<super::context::PolicyReference>,
  /// Goal-selected model; clients requiring a model reject omission.
  #[serde(default,skip_serializing_if="Option::is_none")] pub model:Option<String>,
  /// Goal-selected reasoning effort using Turn's public vocabulary.
@@ -78,7 +82,7 @@ pub struct GoalDefinition {
  /// Explicit goal account; omission uses Auth's configured default.
  #[serde(default,skip_serializing_if="Option::is_none")] pub account:Option<String>}
 
-impl GoalDefinition {pub fn validate(&self)->Result<(),Invalid>{identifier(&self.name)?;identifier(&self.scope_id)?;runtime_reference(&self.runtime_ref)?;super::submit::validate_inline_tool_profiles(&self.inline_tool_profiles)?;if let Some(account)=&self.account{identifier(account)?;}if self.model.as_ref().is_some_and(|model|model.is_empty()){return Err(Invalid("model must be nonempty"));}if self.instructions.len()>65536||self.locations.len()>64{return Err(Invalid("goal definition exceeds bounds"));}for l in &self.locations{l.validate()?;}Ok(())}}
+impl GoalDefinition {pub fn validate(&self)->Result<(),Invalid>{identifier(&self.name)?;identifier(&self.scope_id)?;runtime_reference(&self.runtime_ref)?;super::submit::validate_inline_tool_profiles(&self.inline_tool_profiles)?;if self.policies.len()>32{return Err(Invalid("too many Goal policies"));}for policy in &self.policies{policy.validate()?;}super::submit::merge_policies(&[],&self.policies).map_err(|_|Invalid("conflicting revisions in Goal policies"))?;if let Some(account)=&self.account{identifier(account)?;}if self.model.as_ref().is_some_and(|model|model.is_empty()){return Err(Invalid("model must be nonempty"));}if self.instructions.len()>65536||self.locations.len()>64{return Err(Invalid("goal definition exceeds bounds"));}for l in &self.locations{l.validate()?;}Ok(())}}
 /// A shell command stored with a Goal and invoked explicitly by an operator.
 #[derive(Clone,Debug,PartialEq,Eq,Serialize,Deserialize,schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -329,7 +333,7 @@ pub fn validate_result(operation:&Operation,value:&serde_json::Value)->Result<()
   },
   Operation::DatabaseInit{..}=>{
    let result:super::state::DatabaseResult=serde_json::from_value(value.clone()).map_err(|_|Invalid("invalid database result"))?;
-   if result.format!="mrc-goal"||result.schema_version!=12{return Err(Invalid("invalid Goal database format"));}
+   if result.format!="mrc-goal"||result.schema_version!=13{return Err(Invalid("invalid Goal database format"));}
   },
  }Ok(())
 }

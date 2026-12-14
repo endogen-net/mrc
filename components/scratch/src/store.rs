@@ -123,11 +123,15 @@ fn entry(row:&rusqlite::Row<'_>)->rusqlite::Result<Value>{
     }
     Ok(result)
 }
-fn text<'a>(s:Option<&'a str>,limit:usize,required:bool)->Result<&'a str>{
-    let s=s.unwrap_or("");
-    if (required && s.trim().is_empty()) || s.len()>limit || s.contains('\0'){
-        Err(Fault::input("Missing, blank or oversized scratch text. Limits in UTF-8 bytes: title 160, summary 480, body 16384."))
-    }else{Ok(s)}
+fn text<'a>(name: &str, s: Option<&'a str>, limit: usize, required: bool) -> Result<&'a str> {
+    let s = s.unwrap_or("");
+    if required && s.trim().is_empty() {
+        return Err(Fault::input(&format!("{name} must be nonblank.")));
+    }
+    if s.len() > limit || s.contains('\0') {
+        return Err(Fault::input(&format!("{name} accepts up to {limit} UTF-8 bytes and no NUL.")));
+    }
+    Ok(s)
 }
 impl Store {
     pub fn open(path:&Path,pad:&str,goal:bool,ctx:&mrc_reporting::Context)->Result<Self>{
@@ -247,11 +251,8 @@ impl Store {
         if fields == 0 {
             return Err(Fault::input("Supply progress, prospect, or both."));
         }
-        for field in [a.progress.as_deref(), a.prospect.as_deref()].into_iter().flatten() {
-            if field.len() > 16384 || field.contains('\0') {
-                return Err(Fault::input("Each progress or prospect field accepts up to 16384 UTF-8 bytes and no NUL."));
-            }
-        }
+        text("progress", a.progress.as_deref(), 16384, false)?;
+        text("prospect", a.prospect.as_deref(), 16384, false)?;
 
         let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if tx.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))? == 1 {
@@ -309,9 +310,9 @@ impl Store {
         if !retired && !create && a.title.is_none() && a.summary.is_none() && a.body.is_none() {
             return Err(Fault::input("Supply at least one field to revise."));
         }
-        let title=text(a.title.as_deref(),160,create || a.title.is_some())?;
-        let summary=text(a.summary.as_deref(),480,self.goal && (create || a.summary.is_some()))?;
-        let body=text(a.body.as_deref(),16384,!self.goal && (create || a.body.is_some()))?;
+        let title=text("title",a.title.as_deref(),160,create || a.title.is_some())?;
+        let summary=text("summary",a.summary.as_deref(),480,self.goal && (create || a.summary.is_some()))?;
+        let body=text("body",a.body.as_deref(),16384,!self.goal && (create || a.body.is_some()))?;
         let tx=self.db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         // A Run owns its call IDs. Re-observing a delivered mutation returns its original receipt.
         let existing=tx.query_row("SELECT * FROM scratch_revision WHERE pad=? AND origin_run=? AND call_id=?",
@@ -358,4 +359,16 @@ fn check_run_capacity(db:&Connection,pad:&str)->Result<()> {
         FROM scratch_current WHERE pad=? AND NOT retired",[pad],|r|Ok((r.get(0)?,r.get(1)?)))?;
     if count>64 || size>65536{return Err(Fault::input("Run pad is full. Shorten or retire an entry before adding more."));}
     Ok(())
+}
+
+#[test]
+fn multibyte_title_rejection_matches_the_published_byte_bound() {
+    let title = "å".repeat(80);
+    assert!(text("title", Some(&title), 160, true).is_ok());
+    let long = "å".repeat(81);
+    let error = text("title", Some(&long), 160, true).err().unwrap();
+    assert!(error.message.contains("title") && error.message.contains("160 UTF-8 bytes"));
+    let defs = crate::schema::definitions("mrc-run-scratch");
+    let write = defs.iter().find(|d| d["name"]=="run_scratch_write").unwrap();
+    assert_eq!(write["parameters"]["properties"]["title"]["x-max-utf8-bytes"], 160);
 }

@@ -167,11 +167,17 @@ impl Validate for TerminalCommand {
         if self.target.is_empty() || self.target.len()>64 || !self.target.bytes().all(|b|b.is_ascii_alphanumeric() || matches!(b,b'-'|b'_')) {
             return Err(Invalid("invalid terminal target"));
         }
-        if !std::path::Path::new(&self.cwd).is_absolute() || self.cwd.len()>4096 || self.cwd.chars().any(char::is_control)
-            || self.argv.is_empty() || self.argv.len()>128 || self.argv[0].is_empty()
-            || self.argv.iter().any(|a|a.len()>4096 || a.chars().any(char::is_control))
-            || self.argv.iter().map(String::len).sum::<usize>()>16384 {
-            return Err(Invalid("expected absolute cwd and bounded argv"));
+        if !std::path::Path::new(&self.cwd).is_absolute() || self.cwd.len()>4096 || self.cwd.chars().any(char::is_control) {
+            return Err(Invalid("cwd must be absolute, without control characters and at most 4096 UTF-8 bytes"));
+        }
+        if self.argv.is_empty() || self.argv.len()>128 || self.argv[0].is_empty() {
+            return Err(Invalid("argv needs 1 to 128 arguments and a nonempty argv[0]"));
+        }
+        if self.argv.iter().any(|a|a.len()>4096 || a.chars().any(char::is_control)) {
+            return Err(Invalid("each argv item accepts at most 4096 UTF-8 bytes without control characters"));
+        }
+        if self.argv.iter().map(String::len).sum::<usize>()>16384 {
+            return Err(Invalid("argv exceeds 16384 UTF-8 bytes in total"));
         }
         Ok(())
     }

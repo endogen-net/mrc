@@ -28,6 +28,7 @@ pub mod publication;
 pub mod scratch;
 mod stats;
 mod continuations;
+mod reasoning;
 mod working_context;
 
 mod retention;

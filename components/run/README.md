@@ -159,13 +159,24 @@ address. See [runtime provider configuration](../setup/README.md#provider-addres
 
 ## Model-controlled reasoning
 
-`config.dynamic_reasoning` defaults to `true` (runtime profiles:
-`execution.dynamic_reasoning`). When enabled, the discovered
-`set_reasoning_effort` tool is available to the model. Set it to `false` to omit
-that tool; Run's normal call admission also rejects calls to the omitted tool.
-Other tools and manual reasoning controls are unchanged. This does not add a
-reasoning evaluator or automatically install/bind the Host tool. See
-[the Host tool](../tools/host/README.md#model-selected-reasoning).
+The model can call `set_reasoning_effort` to change the effort for later Turns
+of its current Run. Run supplies this tool directly in ordinary, Wizard and
+Witch Runs. It works even when no external tools, Host route or mailbox are
+configured. Its one argument, `effort`, takes the same values as Turn settings.
+The provider must support the requested level.
+
+The runtime setting `execution.dynamic_reasoning` defaults to `true`. Direct
+Run callers use `config.dynamic_reasoning`. Setting it to `false` removes the
+tool and rejects a batch containing the reserved name before dispatch. Manual
+`/reasoning` still works through the existing control interface.
+
+The call can accompany other work in a batch. Each valid call returns a
+`reasoning_requested` receipt. The last valid model choice is pending until
+the next normal model invocation. An operator setting waiting at that boundary
+takes precedence. Invalid arguments return a tool error and leave the pending
+choice intact. An actual change is reported on `run.control.applied` when the
+next request is prepared. The current request, Goal and future Runs keep their
+own settings.
 
 ## Executable contract
 

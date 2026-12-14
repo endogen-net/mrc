@@ -39,6 +39,7 @@ pub enum Kind {
 #[serde(tag = "by", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Selector {
     Name {
+        #[schemars(length(min = 1, max = 256), extend("x-max-utf8-bytes" = 256))]
         name: String,
         scope: Option<Vec<String>>,
         kind: Option<Kind>,
@@ -82,7 +83,7 @@ pub struct ReadInput {
 pub struct FindInput {
     #[schemars(length(min = 1, max = 16))]
     pub paths: Vec<super::tool_files::FilePath>,
-    #[schemars(length(min = 1, max = 256))]
+    #[schemars(length(min = 1, max = 256), extend("x-max-utf8-bytes" = 256))]
     pub name: String,
     pub kind: Option<Kind>,
     #[serde(default)]
@@ -93,7 +94,7 @@ pub struct FindInput {
 }
 pub enum Operation {
     Describe,
-    InvalidArguments(Invalid),
+    InvalidArguments(Invalid, String),
     Outline(OutlineInput),
     Read(ReadInput),
     Find(FindInput),
@@ -106,8 +107,8 @@ pub struct Request {
     pub output_targets: Vec<crate::output::Target>,
     pub result_delivery: crate::output::ResultDelivery,
 }
-fn decode<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, Invalid> {
-    serde_json::from_value(v).map_err(|_| Invalid("invalid code tool shape"))
+fn decode<'de, T: serde::de::DeserializeOwned>(v: impl serde::Deserializer<'de>) -> Result<T, Invalid> {
+    T::deserialize(v).map_err(|_| Invalid("invalid code tool shape"))
 }
 fn page(n: usize) -> Result<(), Invalid> {
     if (1..=100).contains(&n) {
@@ -124,12 +125,12 @@ fn selector(s: &Selector) -> Result<(), Invalid> {
                 .as_ref()
                 .is_some_and(|v| v.len() > 64 || v.iter().any(|s| s.is_empty() || s.len() > 1024))
         {
-            return Err(Invalid("invalid declaration selector"));
+            return Err(Invalid("selector.name requires 1 to 256 UTF-8 bytes and selector.scope accepts up to 64 names of 1 to 1024 bytes each"));
         }
     }
     Ok(())
 }
-fn operation(name: &str, v: Value) -> Result<Operation, Invalid> {
+fn operation(name: &str, v: &Value) -> Result<Operation, Invalid> {
     Ok(match name {
         "code_outline" => {
             let a: OutlineInput = decode(v)?;
@@ -172,10 +173,11 @@ impl Request {
             }
             let cfg: Config = decode(e.config)?;
             super::invocation::absolute(&cfg.cwd.0)?;
-            (
-                operation(&e.operation, e.input).unwrap_or_else(Operation::InvalidArguments),
-                Some(cfg),
-            )
+            let operation = operation(&e.operation, &e.input).unwrap_or_else(|cause| {
+                let message = super::tool_files::rejection(&e.input, arguments_schema(&e.operation), cause);
+                Operation::InvalidArguments(cause, message)
+            });
+            (operation, Some(cfg))
         };
         Ok(Self {
             trace_id: e.trace_id,

@@ -18,7 +18,7 @@ pub fn run(
 ) -> crate::error::Result<Value> {
     match operation {
         Operation::Describe => Ok(json!({"tools":descriptions()})),
-        Operation::InvalidArguments(error) => Ok(serde_json::to_value(OperationErrorResult {
+        Operation::InvalidArguments(_, error) => Ok(serde_json::to_value(OperationErrorResult {
             is_error: true,
             error: protocol::tools::OperationError {
                 code: protocol::message::ErrorCode::InvalidRequest,

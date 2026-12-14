@@ -458,7 +458,7 @@ fn config_fields() -> Vec<Field> {
         default(
             required(
                 "dynamic_reasoning",
-                "Offer the discovered set_reasoning_effort tool to the model. Disabling leaves manual runtime reasoning controls unchanged.",
+                "Offer Run's own set_reasoning_effort tool to the model. Disabling leaves manual runtime reasoning controls unchanged.",
                 false,
                 Rule::Boolean,
             ),

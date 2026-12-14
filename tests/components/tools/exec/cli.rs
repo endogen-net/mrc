@@ -58,6 +58,28 @@ fn discovery_and_command_output_are_separate() {
     assert_eq!(v["result"]["command_success"], false);
 }
 #[test]
+fn rejected_inputs_name_the_field_without_echoing_arguments() {
+    for (field, bad) in [
+        ("max_output_bytes", None),
+        ("max_output_bytes", Some(json!(0))),
+        ("timeout_seconds", Some(json!("private"))),
+        ("cwd", Some(json!("relative"))),
+    ] {
+        let mut r = request("private", "/", 0, 100);
+        if let Some(value) = bad { r["input"][field] = value; }
+        else { r["input"].as_object_mut().unwrap().remove(field); }
+        let out = spawn(r).wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(v["request_id"], "one");
+        assert_eq!(v["result"]["error"]["code"], "invalid_arguments");
+        let text = v["result"]["error"]["message"].as_str().unwrap();
+        assert!(text.contains(field) && !text.contains("private"));
+        if field == "max_output_bytes" { assert!(text.contains("1048576")); }
+    }
+}
+
+#[test]
 fn malformed_arguments_and_output_bounds() {
     let o = spawn(request("pwd", "relative", 2, 100))
         .wait_with_output()

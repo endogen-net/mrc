@@ -39,12 +39,19 @@ enum Operand {
 struct Reference {pad:String,id:i64,revision:Option<i64>,field:Option<String>}
 struct Text {data:String, range:Option<Value>}
 
-fn load(value:Value,req:&Request,reporter:&mrc_reporting::Context)->Result<Text>{
-    let operand=serde_json::from_value(value).map_err(|_|Fault::input("Expected a text, scratch or artifact operand."))?;
+fn load(value:&Value,req:&Request,reporter:&mrc_reporting::Context,spec:&Value)->Result<Text>{
+    let operand = Operand::deserialize(value).map_err(|_| {
+        let hint = spec["anyOf"].as_array().into_iter().flatten()
+            .find(|branch| branch["required"][0].as_str().is_some_and(|k| value.get(k).is_some()))
+            .and_then(|branch| protocol::tools::argument_hint(value, branch));
+        Fault::input(hint.as_deref().unwrap_or("Expected one text, scratch or artifact operand."))
+    })?;
     let data=match operand {
         Operand::Text{text}=>text,
         Operand::Scratch{scratch:r}=>{
-            if !matches!(r.pad.as_str(),"run"|"goal") || r.id<1 || r.revision.is_some_and(|n|n<1){return Err(Fault::input("Invalid scratch reference."));}
+            if !matches!(r.pad.as_str(),"run"|"goal"){return Err(Fault::input("scratch.pad must be run or goal."));}
+            if r.id < 1 { return Err(Fault::input("scratch.id must be positive.")); }
+            if r.revision.is_some_and(|n|n<1){return Err(Fault::input("scratch.revision must be positive."));}
             let field=r.field.as_deref().unwrap_or("body");
             if !matches!(field,"title"|"body"|"summary"|"progress"|"prospect"){return Err(Fault::input("Unknown scratch field."));}
             if r.pad=="goal" && req.config["scratch"]["goal_id"].as_str().is_none(){
@@ -85,10 +92,16 @@ fn load(value:Value,req:&Request,reporter:&mrc_reporting::Context)->Result<Text>
     Ok(Text{data,range:None})
 }
 
-pub fn compare(req:&Request,reporter:&mrc_reporting::Context)->Result<Value>{
+pub fn compare(req:&Request,reporter:&mrc_reporting::Context,parameters:&Value)->Result<Value>{
     if req.input["left"].get("artifact").is_some() || req.input["right"].get("artifact").is_some() {select_cancellation()?;}
-    let left=load(req.input["left"].clone(),req,reporter)?;
-    let right=load(req.input["right"].clone(),req,reporter)?;
+    let read = |side: &str| {
+        load(&req.input[side], req, reporter, &parameters["properties"][side]).map_err(|mut fault| {
+            if fault.recoverable { fault.message = format!("{side} operand: {}", fault.message); }
+            fault
+        })
+    };
+    let left=read("left")?;
+    let right=read("right")?;
     let mut result=json!({"equal_in_compared_ranges":left.data==right.data,"left_range":left.range,"right_range":right.range});
     if left.data!=right.data {
         let a:Vec<_>=left.data.split_inclusive('\n').collect();

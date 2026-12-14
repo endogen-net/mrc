@@ -141,10 +141,11 @@ impl Register {
     pub fn query(&mut self, args: &Value, responses: &[Value]) -> Value {
         let error = |message: &str| json!({"is_error":true,"message":message});
         let Ok(query) = serde_json::from_value::<Query>(args.clone()) else {
-            return error("Invalid range arguments.");
+            let hint = protocol::tools::argument_hint(args, &definition().parameters);
+            return error(hint.as_deref().unwrap_or("Invalid action or Turn range."));
         };
         if query.start.is_none() && (query.action == "replay" || query.end.is_some()) {
-            return error("Choose a start turn for this range.");
+            return error("Supply start for replay or when end is present.");
         }
         let last = self.omitted_turns.last().copied().unwrap_or(0);
         let start = query.start.unwrap_or_else(|| last.saturating_sub(MAX_RECALL - 1).max(1));

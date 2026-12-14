@@ -54,7 +54,7 @@ async fn run_protocol() {
     }};
     let mut observer=None;
     let mut rejected=false;
-    let mut response=match contract::decode(&input) {
+    let mut response=match contract::decode_detailed(&input) {
         Ok(r)=> {
             records.request_id=correlation(r.call_id.clone()); records.trace_id=Some(r.trace_id);
                         observer=observation::connect(&r.output_targets,r.trace_id).await;
@@ -72,7 +72,7 @@ async fn run_protocol() {
                 }
             }
         }
-        Err((_id,code,_trace))=> {
+        Err((_id,code,_trace,detail))=> {
             rejected = true;
             // Do not trust IDs extracted from a malformed envelope. A valid
             // common envelope, however, owns a normal pre-dispatch rejection.
@@ -81,7 +81,9 @@ async fn run_protocol() {
                 records.request_id = envelope.request_id.clone();
                 records.select(&envelope.output_targets, envelope.result_delivery);
             }
-            failed(records.request_id.clone().unwrap_or_default(), Status::Failed, code)
+            let mut reply = failed(records.request_id.clone().unwrap_or_default(), Status::Failed, code);
+            if let (Some(error), Some(message)) = (&mut reply.error, detail) { error.message = message; }
+            reply
         }
     };
     response.trace_id = records.trace_id;

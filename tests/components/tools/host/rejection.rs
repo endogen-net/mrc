@@ -44,7 +44,15 @@ fn operation_rejections_are_correlated_products_and_reports_in_both_entries() {
             assert_eq!(product.request_id.as_deref(),Some("call-inspect"));
             assert_eq!(product.result["result_complete"],false);
             assert_eq!(product.result["error"]["code"],"invalid_request");
-            assert_eq!(product.result["error"]["message"],reason);
+            let message = product.result["error"]["message"].as_str().unwrap();
+            match op {
+                "activity_steer" => {
+                    assert!(message.starts_with("invalid steering input. Missing required field "));
+                    assert!(["invocation_id", "submission_id", "text"].iter().any(|f| message.ends_with(&format!("{f}."))));
+                }
+                "activity_list" => assert_eq!(message, "invalid page limit. limit must be at least 1."),
+                _ => assert_eq!(message,reason),
+            }
             let report=error_test::terminal(&out.stderr).unwrap();
             assert_eq!(report["trace_id"],req["trace_id"]);
             assert_eq!(report["request_id"],req["request_id"]);
