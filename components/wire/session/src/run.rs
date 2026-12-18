@@ -87,22 +87,10 @@ pub struct ExecutionConfig {
     /// Optional caller budget; Some(0) prohibits tools, None does not cap them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tool_calls: Option<usize>,
-    /// Full native call items, including their serialized arguments.
-    #[serde(default = "default_tool_call_bytes")]
-    #[schemars(range(min = 1))]
-    pub tool_call_bytes: usize,
-    /// Number of recent call IDs automatically retained with their paired results.
-    #[serde(default = "default_tool_interaction_window")]
-    #[schemars(range(min = 1))]
-    pub tool_interaction_window: usize,
-    #[serde(default = "default_tool_result_bytes")]
-    pub tool_result_bytes: usize,
-    #[serde(default = "default_continuation_window")]
-    pub assistant_message_window: usize,
-    #[serde(default = "default_continuation_window")]
-    pub reasoning_summary_window: usize,
-    #[serde(default = "default_continuation_window")]
-    pub encrypted_reasoning_window: usize,
+    /// Input token threshold for automatic compaction by the provider.
+    #[serde(default = "super::turn::default_compact_threshold")]
+    #[schemars(range(min = 1000))]
+    pub compact_threshold: usize,
     /// Offer Run's own set_reasoning_effort tool. Manual controls remain independent.
     #[serde(default = "default_dynamic_reasoning")]
     pub dynamic_reasoning: bool,
@@ -112,11 +100,6 @@ pub struct ExecutionConfig {
     pub tool_timeout_seconds: u64,
 }
 
-pub fn default_tool_call_bytes() -> usize { 64 * 1024 }
-pub fn default_tool_interaction_window() -> usize { 128 }
-pub fn default_tool_result_bytes() -> usize { 96 * 1024 }
-pub const DEFAULT_CONTINUATION_WINDOW: usize = 32;
-pub fn default_continuation_window() -> usize { DEFAULT_CONTINUATION_WINDOW }
 pub const DEFAULT_DYNAMIC_REASONING: bool = true;
 pub const REASONING_TOOL: &str = "set_reasoning_effort";
 

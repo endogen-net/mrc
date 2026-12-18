@@ -12,14 +12,10 @@ pub enum Entry<R> {
     Message(Message),
     Turn(R),
     ToolResult { id: String, output: Value },
-    /// A replay selection is provisional until the complete next request fits.
-    PendingRecall { id: String, output: Value },
 }
 #[allow(async_fn_in_trait)]
 pub trait Provider {
     type Replay;
-    fn owns_call(&self,_name:&str)->bool {false}
-    async fn local_result(&mut self,_call:&Call,_cancel:&CancellationToken)->Result<Entry<Self::Replay>,Failure> {unreachable!("no provider-owned tool")}
     /// Store the result of a Run-owned tool through the existing Artifact path.
     async fn retain_local(&mut self, value: Value, _cancel: &CancellationToken) -> Result<Value, Failure> {
         Ok(value)
@@ -33,17 +29,6 @@ pub trait Provider {
     fn set_tools(&mut self, _tools: Vec<::mrc_wire_provider::turn::ToolDefinition>) {}
     fn after_turn(&mut self) -> Result<(), Failure> {
         Ok(())
-    }
-    /// Adapters with deferred local results checkpoint their final values before
-    /// dispatch. Providers without local tools have no additional work here.
-    async fn turn_recorded(
-        &mut self,
-        history: &mut [Entry<Self::Replay>],
-        settings: &Settings,
-        cancel: &CancellationToken,
-        _checkpoint: impl AsyncFnMut(&[Entry<Self::Replay>], &[Value]) -> Result<(),Failure>,
-    ) -> Result<Turn<Self::Replay>, Failure> {
-        self.turn(history, settings, cancel).await
     }
     async fn turn(
         &mut self,

@@ -6,6 +6,7 @@ mod settlement;
 mod tools;
 mod shell_output;
 pub use fields::Fields;
+pub(crate) use input::run_body;
 pub use settlement::settlement;
 pub use sizes::{SectionSize, Sizes};
 
@@ -313,46 +314,82 @@ impl Progress {
                 return vec![Entry::ProviderWait(marker)];
             }
             ("mrc-turn", Kind::Data, "turn.stats") => {
-                let usage = &value["usage"];
-                let (Some(input), Some(output)) = (
-                    usage["input_tokens"].as_u64(),
-                    usage["output_tokens"].as_u64(),
-                ) else {
+                let Some(report) = response_stats(value) else { return vec![]; };
+                if let Some(request) = value["request_id"].as_str()
+                    && !self.usage_requests.insert(request.to_owned())
+                {
                     return vec![];
-                };
-                if let Some(request) = value["request_id"].as_str() {
-                    if !self.usage_requests.insert(request.to_owned()) {
-                        return vec![];
-                    }
                 }
-                let line = Fields::from("tokens: ")
-                    .value(token_count(input))
-                    .description(" input")
-                    .separator(" · ")
-                    .value(token_count(output))
-                    .description(" output");
-                let mut included = Vec::new();
-                if let Some(cached) = usage["input_tokens_details"]["cached_tokens"].as_u64() {
-                    included.push(Fields::from("").value(token_count(cached)).description(" cached input"));
-                }
-                if let Some(reasoning) = usage["output_tokens_details"]["reasoning_tokens"].as_u64() {
-                    included.push(Fields::from("").value(token_count(reasoning)).description(" reasoning output"));
-                }
-                if included.is_empty() {
-                    line
-                } else {
-                    let mut details = Fields::from("included: ");
-                    for (index, field) in included.into_iter().enumerate() {
-                        if index > 0 { details = details.separator(" · "); }
-                        details = details.append(field);
-                    }
-                    Fields::joined(&[line, details])
-                }
+                report
             }
             _ => return vec![],
         };
         vec![Entry::Status(status)]
     }
+}
+
+// A response can contain compaction evidence even if it omits token usage.
+fn response_stats(value: &serde_json::Value) -> Option<Fields> {
+    let mut lines = Vec::new();
+    let usage = &value["usage"];
+    if let (Some(input), Some(output)) = (
+        usage["input_tokens"].as_u64(),
+        usage["output_tokens"].as_u64(),
+    ) {
+        lines.push(Fields::from("tokens: ")
+            .value(token_count(input)).description(" input")
+            .separator(" · ")
+            .value(token_count(output)).description(" output"));
+        let mut details = Fields::from("included: ");
+        let cached = usage["input_tokens_details"]["cached_tokens"].as_u64();
+        let reasoning = usage["output_tokens_details"]["reasoning_tokens"].as_u64();
+        if let Some(n) = cached {
+            details = details.value(token_count(n)).description(" cached input");
+        }
+        if let Some(n) = reasoning {
+            if cached.is_some() { details = details.separator(" · "); }
+            details = details.value(token_count(n)).description(" reasoning output");
+        }
+        if cached.is_some() || reasoning.is_some() { lines.push(details); }
+    }
+
+    for (label, detail) in provider_updates(value) {
+        lines.push(Fields::from(label).separator(" · ").append(detail));
+    }
+    (!lines.is_empty()).then(|| Fields::joined(&lines))
+}
+
+pub(crate) fn provider_updates(value: &serde_json::Value) -> Vec<(&'static str, Fields)> {
+    let mut updates = Vec::new();
+    let compaction = &value["compaction"];
+    if let (Some(count), Some(bytes)) = (
+        compaction["items"].as_u64().filter(|n| *n > 0),
+        compaction["bytes"].as_u64(),
+    ) {
+        let detail = Fields::default().value(count)
+            .description(if count == 1 { " item" } else { " items" })
+            .separator(" · ").bytes(bytes);
+        updates.push(("Compaction returned", detail));
+    }
+    let removed = &value["reasoning_removed"];
+    let mut detail = Fields::default();
+    for (key, label) in [
+        ("prefix_mismatch", "prefix mismatch"),
+        ("turn_boundary", "Turn boundary"),
+        ("end_user_mismatch", "end user mismatch"),
+        ("model_mismatch", "model mismatch"),
+        ("organization_mismatch", "organization mismatch"),
+        ("other", "other"),
+    ] {
+        if let Some(n) = removed[key].as_u64().filter(|n| *n > 0) {
+            if !detail.0.is_empty() { detail = detail.separator(" · "); }
+            detail = detail.description(label).separator(" ").value(n);
+        }
+    }
+    if !detail.0.is_empty() {
+        updates.push(("Reasoning items removed", detail));
+    }
+    updates
 }
 
 /// Exact provider counts, grouped for readability without rounding or unit conversion.
@@ -723,6 +760,25 @@ mod tests {
             "input_tokens_details":{"cached_tokens":0}}})));
         let [Entry::Status(fields)] = &entries[..] else { panic!("usage"); };
         assert_eq!(fields.plain(), "tokens: 0 input · 0 output\nincluded: 0 cached input");
+    }
+    #[test]
+    fn response_stats_show_provider_compaction_and_removals_once_without_opaque_data() {
+        let mut progress = Progress::default();
+        let r = record("mrc-turn", Kind::Data, "turn.stats", json!({
+            "request_id":"r1", "usage":{"input_tokens":12345,"output_tokens":5},
+            "compaction":{"items":1,"bytes":4096,"encrypted_content":"opaque"},
+            "reasoning_removed":{"prefix_mismatch":2,"turn_boundary":1,"other":0}
+        }));
+        let [Entry::Status(report)] = &progress.record(&r)[..] else { panic!("response stats") };
+        assert_eq!(report.plain(),
+            "tokens: 12,345 input · 5 output\nCompaction returned · 1 item · 4.0 KiB\nReasoning items removed · prefix mismatch 2 · Turn boundary 1");
+        assert!(progress.record(&r).is_empty());
+
+        let r = record("mrc-turn", Kind::Data, "turn.stats", json!({
+            "request_id":"r2", "compaction":{"items":2,"bytes":541}
+        }));
+        let [Entry::Status(report)] = &progress.record(&r)[..] else { panic!("compaction") };
+        assert_eq!(report.plain(), "Compaction returned · 2 items · 541 B");
     }
     #[test]
     fn usage_counts_are_exact_and_keep_value_roles() {

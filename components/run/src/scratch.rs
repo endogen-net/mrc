@@ -1,24 +1,28 @@
-//! Transient, model-authored working data. Conversation recording retains its
-//! existing meaning. Only the current views are projected into a provider request.
-use mrc_wire_provider::turn::{Entry,Message,Role};
-use serde_json::Value;
+//! Current Scratch views and append-only changes for the live provider input.
+//! Replacing an earlier message would invalidate its reasoning prefix.
+use mrc_wire_provider::turn::{Entry, Message, Role};
+use serde_json::{Value, json};
 
-#[derive(Clone,Default)]
+#[derive(Clone, Default)]
 pub struct Projection {
-    pub(crate) run_enabled:bool,
-    pub(crate) goal_enabled:bool,
-    pub(crate) goal:Option<View>,
-    pub(crate) run:Option<View>,
+    pub(crate) run_enabled: bool,
+    pub(crate) goal_enabled: bool,
+    pub(crate) goal: Option<View>,
+    pub(crate) run: Option<View>,
 }
-#[derive(Clone)]
+
+#[derive(Clone, PartialEq)]
 pub(crate) struct View {
-    message: Message,
-    items: usize,
+    entries: Vec<Value>,
     total: usize,
-    bytes: usize,
-    working_notes_bytes: usize,
 }
-pub(crate) struct Section {pub name:&'static str,pub items:usize,pub total:usize,pub bytes:usize}
+
+pub(crate) struct Section {
+    pub index: usize,
+    goal: bool,
+    pub bytes: usize,
+    working: usize,
+}
 
 impl Projection {
     pub(crate) fn update(&mut self,goal:bool,data:&Value)->Result<(),crate::core_contract::Failure>{
@@ -35,9 +39,7 @@ impl Projection {
         if goal {self.goal_enabled=true;} else {self.run_enabled=true;}
         let slot=if goal{&mut self.goal}else{&mut self.run};
         if items==0 { *slot=None;return Ok(()); }
-        let label=if goal{format!("Goal Scratch — showing {items} of {total} current entries. Historical model notes.")}
-            else{"Run Scratch — current working notes by the model.".to_owned()};
-        let mut current:Vec<_>=entries.iter().map(|e|if goal {e.clone()} else {
+        let current:Vec<_>=entries.iter().map(|e|if goal {e.clone()} else {
             let mut item=serde_json::json!({"id":e["id"],"revision":e["revision"],"pad_revision":e["pad_revision"],
                 "created_turn":e["created_turn"],"turn":e["turn"],"title":e["title"]});
             if e["kind"]=="progress" {
@@ -48,53 +50,70 @@ impl Projection {
             }
             item
         }).collect();
-        let make_message = |entries: &[Value]| -> Result<Message, crate::core_contract::Failure> {
-            let encoded = serde_json::to_string(entries).map_err(|_| invalid())?;
-            Ok(Message { role: Role::Assistant, content: format!("{label}\n{encoded}") })
-        };
-        let message = make_message(&current)?;
-        let bytes = serde_json::to_vec(&message).expect("provider message").len();
-        // Measure once when the view changes. Working notes form the baseline.
-        // The extra cost of Progress and Prospect includes JSON escaping and
-        // its separator, or the whole message when it is the only entry.
-        let working_notes_bytes = if goal {
-            0
-        } else {
-            current.retain(|entry| entry.get("body").is_some());
-            match current.len() {
-                0 => 0,
-                n if n == items => bytes,
-                _ => serde_json::to_vec(&make_message(&current)?).expect("provider message").len(),
-            }
-        };
-        *slot = Some(View { message, items, total, bytes, working_notes_bytes });
+        *slot = Some(View { entries: current, total });
         Ok(())
     }
-    pub(crate) fn complete_stats(&self,body:&mut Value) {
-        for (name,enabled) in [("goal_scratch",self.goal_enabled),("run_scratch",self.run_enabled)] {
-            if enabled && body.get(name).is_none() {
-                body[name]=serde_json::json!({"items":0,"total":0,"bytes":0});
+
+    /// The first input after a boundary has no prior view. Subsequent messages
+    /// contain just revised entries and IDs that left the view.
+    pub(crate) fn append_changes(&self, prior: &Projection, context: &mut Vec<Entry>,
+        sections: &mut Vec<Section>) {
+        for (goal, latest, old) in [(true, &self.goal, &prior.goal), (false, &self.run, &prior.run)] {
+            if latest == old { continue; }
+            let entries = latest.as_ref().map_or(&[][..], |v| v.entries.as_slice());
+            let total = latest.as_ref().map_or(0, |v| v.total);
+            let earlier = old.as_ref().map_or(&[][..], |v| v.entries.as_slice());
+            let mut changed: Vec<_> = entries.iter().filter(|e| !earlier.contains(e)).collect();
+            let removed: Vec<_> = earlier.iter()
+                .filter(|e| !entries.iter().any(|n| n["id"] == e["id"]))
+                .map(|e| &e["id"]).collect();
+            let mut label = if goal {
+                format!("Goal Scratch — showing {} of {total} current entries. Historical model notes.", entries.len())
+            } else {
+                "Run Scratch — current working notes by the model.".to_owned()
+            };
+            if old.is_some() {
+                label.push_str(" Changes since the previous view. Replace entries by ID.");
+                if !removed.is_empty() {
+                    let action = if goal { "No longer in the index" } else { "Retired" };
+                    label.push_str(&format!(" {action} IDs {}.", json!(removed)));
+                }
             }
-        }
-        if self.run_enabled {
-            let (working, progress) = self.run.as_ref().map_or((0, 0), |view| {
-                (view.working_notes_bytes, view.bytes - view.working_notes_bytes)
-            });
-            body["run_scratch"]["parts"] = serde_json::json!({
-                "working_notes": working,
-                "progress_and_prospect": progress,
-            });
+            let message_for = |values: &[&Value]| Message {
+                role: Role::Assistant,
+                content: format!("{label}\n{}", json!(values)),
+            };
+            let message = message_for(&changed);
+            let bytes = serde_json::to_vec(&message).expect("Scratch message").len();
+            // Count the shared framing once, with working notes when present.
+            let working = if goal { 0 } else if changed.is_empty() {
+                if earlier.iter().any(|e| e.get("body").is_some()) { bytes } else { 0 }
+            } else {
+                changed.retain(|e| e.get("body").is_some());
+                if changed.is_empty() { 0 } else {
+                    serde_json::to_vec(&message_for(&changed)).expect("Scratch message").len()
+                }
+            };
+            sections.push(Section { index: context.len(), goal, bytes, working });
+            context.push(Entry::Message { message });
         }
     }
-    pub(crate) fn insert(&self,context:&mut Vec<Entry>,start:usize)->Vec<Section>{
-        let mut sections=vec![];
-        for (name,view) in [("goal_scratch",&self.goal),("run_scratch",&self.run)] {
-            if let Some(view)=view {
-                let entry = Entry::Message { message: view.message.clone() };
-                context.insert(start+sections.len(),entry);
-                sections.push(Section{name,items:view.items,total:view.total,bytes:view.bytes});
+
+    pub(crate) fn complete_stats(&self, body: &mut Value, sections: &[Section]) {
+        for (goal, name, enabled, current) in [
+            (true, "goal_scratch", self.goal_enabled, &self.goal),
+            (false, "run_scratch", self.run_enabled, &self.run),
+        ] {
+            let bytes: usize = sections.iter().filter(|s| s.goal == goal).map(|s| s.bytes).sum();
+            if !enabled && bytes == 0 { continue; }
+            let (items, total) = current.as_ref().map_or((0, 0), |v| (v.entries.len(), v.total));
+            body[name] = json!({"items":items, "total":total, "bytes":bytes});
+            if !goal {
+                let working: usize = sections.iter().map(|s| s.working).sum();
+                body[name]["parts"] = json!({
+                    "working_notes":working, "progress_and_prospect":bytes - working
+                });
             }
         }
-        sections
     }
 }

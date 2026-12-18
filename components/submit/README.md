@@ -168,11 +168,16 @@ python3 tests/components/submit/provider_endpoint_check.py \
   --simulator-bin "$HOME/.cache/mrc/target/debug/mrc-model-simulator"
 ```
 
-It uses fresh isolated directories, checks the tool's exact returned value at the
-provider boundary, and retains evidence under the printed temporary path. It does
+It uses fresh isolated directories and checks the tool's exact returned value
+and the saved compaction threshold at the provider boundary. Evidence is retained
+under the printed temporary path. It does
 not install binaries, alter saved user configuration or start MRC services.
 Provider selection is ordinary `execution.response_url`; see
 [configuration and trust](../setup/README.md#provider-address).
+
+Submit passes `execution.compact_threshold` from the selected runtime to Run.
+For inline runtime definitions, use `input.runtime.definition.execution.compact_threshold`.
+See [provider compaction and profile migration](../setup/README.md#provider-compaction).
 
 RuntimeDefinition.execution.runtime carries the central Gate route map. Submit
 freezes it with the existing profile snapshot; Run forwards it to Execute without

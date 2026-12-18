@@ -21,24 +21,27 @@ r=json.loads(line)
 assert set(r)=={'protocol','version','trace_id','operation','input','config','request_id'}
 assert r['protocol']=='mrc-component' and r['version']==1 and r['operation']=='turn'
 assert set(r['input'])=={'context','tools','origin'}
-assert set(r['config'])=={'credentials','settings','request_timeout_seconds'}
+assert set(r['config'])=={'credentials','settings','compact_threshold','request_timeout_seconds'}
 assert r['config']['credentials']['access_token']=='fixture-secret-credentials'
 assert r['config']['settings']['model']=='fixture-model'
 assert r['config']['request_timeout_seconds']==0
+assert r['config']['compact_threshold']==100000
 h=r['input']['context']; mode=sys.argv[1]
 artifact_off=mode in ('off','bytes_off')
 byte_case=mode in ('bytes','bytes_off')
 def check_stream(stream, expected, limit):
- assert stream['excerpt']['encoding']=='base64'
- assert base64.b64decode(stream['excerpt']['data'],validate=True)==expected[:limit]
+ try:
+  text=expected[:limit].decode('utf-8')
+ except UnicodeDecodeError:
+  assert stream['excerpt']['encoding']=='base64'
+  assert base64.b64decode(stream['excerpt']['data'],validate=True)==expected[:limit]
+ else:
+  assert stream['excerpt']['encoding']=='utf-8' and stream['excerpt']['data']==text
  assert stream['excerpt']['truncated']==(len(expected)>limit)
  assert stream['bytes_observed']==len(expected)
  assert stream['eof']==True and stream['read_error'] is None
  if artifact_off: assert stream['retained'] is None
- else:
-  retained=stream['retained']
-  assert retained['encoding']=='raw' and retained['complete']==True
-  assert retained['bytes_written']==len(expected) and retained['write_error'] is None
+ else: assert 'retained' not in stream
 with open(sys.argv[2], 'a') as f: f.write(json.dumps(r)+'\n')
 pass # No arbitrary diagnostics on the machine error stream.
 results=[e for e in h if e['type']=='tool_result']
@@ -65,7 +68,7 @@ if mode=='plain' or results:
     assert output['exit_code']==(7 if byte_case and i==1 else 0)
     assert output['command_success']==(not byte_case or i==0)
   if artifact_off: assert all(e['output']['reference'] is None for e in results)
-  else: assert all(e['output']['reference']['artifact_id'] for e in results)
+  else: assert all(e['output']['reference']['retrieve_response']['artifact_id'] for e in results)
   replay=[e for e in h if e['type']=='continuation'][0]['continuation']
   assert replay['output'][0]['encrypted_content']=='opaque-fixture-reasoning'
   assert replay['output'][0]['summary']==[{'type':'summary_text','text':'unchanged'}]
@@ -143,9 +146,11 @@ fn call_artifact(v:&Value)->&Value {
         .find(|a|a["calls"].as_array().is_some_and(|c|!c.is_empty())).unwrap()
 }
 fn assert_stream(stream: &Value, encoded: &str, bytes: &[u8], truncated: bool, recording: bool) {
+    let prefix = if truncated { &bytes[..4] } else { bytes };
+    let encoding = if std::str::from_utf8(prefix).is_ok() { "utf-8" } else { "base64" };
     assert_eq!(
         stream["excerpt"],
-        json!({"encoding":"base64","data":encoded,"truncated":truncated})
+        json!({"encoding":encoding,"data":encoded,"truncated":truncated})
     );
     assert_eq!(stream["bytes_observed"], bytes.len());
     assert_eq!(stream["eof"], true);
@@ -195,7 +200,7 @@ fn binary_excerpts_and_nonzero_command_exit_round_trip_with_artifacts_on_and_off
             (
                 b"second".as_slice(),
                 b"\x00\xff".as_slice(),
-                "c2Vjbw==",
+                "seco",
                 "AP8=",
             ),
         ]
@@ -317,8 +322,8 @@ fn provider_address_is_forwarded_unchanged_and_omitted_by_default() {
             f.input["config"]["response_url"] = json!(url);
             // The fixture continues to require the exact admitted Turn config.
             fs::write(f.dir.path().join("turn.py"), PROVIDER.replace(
-                "{'credentials','settings','request_timeout_seconds'}",
-                "{'credentials','settings','request_timeout_seconds','response_url'}",
+                "{'credentials','settings','compact_threshold','request_timeout_seconds'}",
+                "{'credentials','settings','compact_threshold','request_timeout_seconds','response_url'}",
             )).unwrap();
         }
         let (out, value) = f.run();
@@ -348,8 +353,8 @@ fn sequential_tool_round_trip_replay_and_retained_references() {
     let h = v["product"]["result"]["evidence"]["history"].as_array().unwrap();
     let results: Vec<_> = h.iter().filter(|e| e["type"] == "tool_result").collect();
     for (e, (bytes, encoded)) in results.into_iter().zip([
-        (b"first".as_slice(), "Zmlyc3Q="),
-        (b"second".as_slice(), "c2Vjb25k"),
+        (b"first".as_slice(), "first"),
+        (b"second".as_slice(), "second"),
     ]) {
         assert_stream(
             &e["output"]["output"]["stdout"],
@@ -574,7 +579,7 @@ p=subprocess.run([{binary:?},'invoke'],input=(json.dumps(r)+'\n').encode());sys.
     assert_eq!(results[0]["id"], "one");
     assert_stream(
         &results[0]["output"]["output"]["stdout"],
-        "Zmlyc3Q=",
+        "first",
         b"first",
         false,
         true,
@@ -996,7 +1001,7 @@ fn bounded_cancel_with_escaped_pipes_keeps_correlated_completed_reply_and_refere
     assert_eq!(result["id"], "one");
     assert_eq!(
         result["output"]["output"]["stdout"]["excerpt"]["data"],
-        "Zmlyc3Q="
+        "first"
     );
     let evidence = &result["output"]["reference"]["exchange"];
     let observed: Value =
@@ -1009,7 +1014,7 @@ fn bounded_cancel_with_escaped_pipes_keeps_correlated_completed_reply_and_refere
     }
     let retained: Value =
         serde_json::from_slice(&fs::read(evidence["stdout"].as_str().unwrap()).unwrap()).unwrap();
-    assert_eq!(retained["result"]["stdout"]["excerpt"]["data"], "Zmlyc3Q=");
+    assert_eq!(retained["result"]["stdout"]["excerpt"]["data"], "first");
     assert_eq!(retained["result"]["stdout"]["retained"]["complete"], true);
     assert_eq!(
         fs::read(PathBuf::from(evidence["directory"].as_str().unwrap()).join("output/stdout.bin"))

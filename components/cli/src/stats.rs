@@ -391,36 +391,12 @@ fn summary(out: &mut Vec<Row>, component: &str, v: &Value) {
         }
         "run" => {
             line(out, "Latest turn", count(&v["turn"]));
-            line(out, "Prepared conversation", size(&v["context_bytes"]));
-            line(out, "Instructions", size(&v["instructions_bytes"]));
-            section(
-                out,
-                "Initial messages",
-                &v["initial_messages"],
-                "items",
-                "messages",
-            );
-            section(
-                out,
-                "Added messages",
-                &v["added_messages"],
-                "items",
-                "messages",
-            );
-            for (key,label) in [("goal_scratch","Goal Scratch index"),("run_scratch","Run Scratch")] {
-                if let Some(part)=v["body"].get(key) {
-                    row(out,label,size(&part["bytes"]),&format!("{} / {} entries",count(&part["items"]),count(&part["total"])));
+            if let Some(sizes) = crate::progress::run_body(v) {
+                line(out, "Run body", size(&v["body"]["total_bytes"]));
+                for (title, value) in sizes.measurements() {
+                    line(out, title, value);
                 }
             }
-            section(out, "Tool definitions", &v["tools"], "definitions", "tools");
-            section(out, "Tool results", &v["tool_results"], "items", "results");
-            section(
-                out,
-                "Provider continuations",
-                &v["provider_continuations"],
-                "items",
-                "items",
-            );
         }
         "turn" => {
             line(
@@ -440,6 +416,9 @@ fn summary(out: &mut Vec<Row>, component: &str, v: &Value) {
                     .unwrap_or("pending / unavailable")
                     .into(),
             );
+            for (label, detail) in crate::progress::provider_updates(v) {
+                line(out, label, detail.plain());
+            }
             let usage = &v["usage"];
             if usage.is_object() {
                 line(
@@ -541,6 +520,29 @@ mod tests {
         stats.record(&old);
         assert!(stats.render().contains("unavailable"));
         assert!(!stats.render().contains("total_bytes"));
+    }
+    #[test]
+    fn snapshot_separates_input_compaction_bytes_from_provider_updates() {
+        let mut rows = Vec::new();
+        summary(&mut rows, "run", &json!({
+            "turn":4, "unit":"serialized_utf8_bytes", "compact_threshold":100000,
+            "body":{"total_bytes":720, "tool_result_bytes":520,
+                "provider_compaction_bytes":100, "restored_context_bytes":100}
+        }));
+        summary(&mut rows, "turn", &json!({
+            "compaction":{"items":1,"bytes":4096},
+            "reasoning_removed":{"end_user_mismatch":1,"model_mismatch":2,"organization_mismatch":3}
+        }));
+        for (label, value) in [
+            ("Run body", "720 B"),
+            ("Provider compaction", "100 B"),
+            ("Restored context", "100 B"),
+            ("Compaction threshold", "100,000 tokens"),
+            ("Compaction returned", "1 item · 4.0 KiB"),
+            ("Reasoning items removed", "end user mismatch 1 · model mismatch 2 · organization mismatch 3"),
+        ] {
+            assert!(rows.iter().any(|r| r.label == label && r.value == value), "{label}");
+        }
     }
     #[test]
     fn prepared_views_use_context_facts_not_run_totals() {

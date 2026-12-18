@@ -31,6 +31,14 @@ async fn request_body(provider: &TcpListener) -> (BufReader<tokio::net::TcpStrea
     let body:Value=serde_json::from_slice(&body).unwrap();
     (reader, body)
 }
+fn check_effort(body: &Value, initial: &str, expected: &[&str]) {
+    assert_eq!(body["reasoning"]["effort"], initial);
+    let updates: Vec<_> = body["input"].as_array().unwrap().iter()
+        .filter(|item| item["type"] == "configuration_update")
+        .map(|item| item["reasoning"]["effort"].as_str().unwrap()).collect();
+    assert_eq!(updates, expected);
+    assert_eq!(body["context_management"], json!([{"type":"compaction","compact_threshold":100_000}]));
+}
 async fn answer(reader: &mut BufReader<tokio::net::TcpStream>, item: Value) {
     let event=json!({"type":"response.completed","response":{"status":"completed","output":[item]}});
     let event=format!("data: {event}\n\n");
@@ -69,7 +77,7 @@ async fn check() {
             let (mut reader, body) = request_body(&provider).await;
             assert!(body["tools"][0]["tools"].as_array().unwrap().iter()
                 .all(|tool| tool["name"] != "set_reasoning_effort"));
-            assert_eq!(body["reasoning"]["effort"],if turn==2 {"high"} else {"low"});
+            check_effort(&body, "low", &["high", "low"][..turn-1]);
             assert_eq!(body["reasoning"]["summary"],"detailed");
             assert_eq!(body["model"],"synthetic");
             assert_eq!(body["instructions"],"preserve instructions");
@@ -147,7 +155,7 @@ async fn model_changes_effort_without_mailbox_or_external_tools() {
         let provider = tokio::spawn(async move {
             for (index, effort) in ["medium", "high", "medium"].into_iter().enumerate() {
                 let (mut stream, body) = request_body(&server).await;
-                assert_eq!(body["reasoning"]["effort"], effort);
+                check_effort(&body, "medium", &["high", "medium"][..index]);
                 let tools = body["tools"][0]["tools"].as_array().unwrap();
                 assert_eq!(tools.len(), 1);
                 assert_eq!(tools[0]["name"], "set_reasoning_effort");

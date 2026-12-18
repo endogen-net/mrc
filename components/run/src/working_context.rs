@@ -1,153 +1,94 @@
-//! Run-owned projection for model input only. Recording and carry-forward keep originals.
-use mrc_wire_provider::turn::Entry;
-use serde::Serialize;
-use serde_json::{Value, json};
-use std::collections::HashSet;
+//! One live, append-only provider input between compactions. The canonical
+//! conversation has its own cursor in Recording and is never drained here.
+use crate::{core_contract::Entry as Recorded, scratch::{Projection, Section}};
+use mrc_wire_provider::turn::{self, Effort, Entry, Message, Role};
+use serde_json::Value;
 
-#[derive(Default, Serialize)]
-pub(crate) struct Section {
-    items: usize,
-    bytes: usize,
+#[derive(Default)]
+pub(crate) struct Live {
+    pub entries: Vec<Entry>,
+    pub initial: usize,
+    pub restored: Option<usize>,
+    pub sections: Vec<Section>,
+    consumed: usize,
+    scratch: Projection,
+    first_effort: Option<Effort>,
+    current_effort: Option<Effort>,
 }
 
-/// A contiguous suffix of whole items. Once a newer item cannot fit, no
-/// smaller, older item may fill the gap. A fresh batch is shown once.
-struct Budget {
-    remaining: usize,
-    outside: bool,
-}
-
-impl Budget {
-    fn new(bytes: usize) -> Self {
-        Self { remaining: bytes, outside: false }
-    }
-
-    fn take(&mut self, size: usize) -> bool {
-        self.outside |= size > self.remaining;
-        self.remaining = self.remaining.saturating_sub(size);
-        !self.outside
-    }
-}
-
-#[derive(Serialize, Default)]
-pub(crate) struct Interactions {
-    limit: usize,
-    available: usize,
-    recent: usize,
-    fresh_overflow_items: usize,
-    recalled_items: usize,
-    #[serde(skip)]
-    recent_ids: HashSet<String>,
-}
-
-impl Interactions {
-    // Run appends results in execution order. On the reverse walk their IDs
-    // are known before we visit the calls, even with steering between results.
-    pub fn include_result(&mut self, id: &str, fresh: bool, recall: bool) -> bool {
-        self.available += 1;
-        if self.available <= self.limit {
-            self.recent += 1;
-        } else if fresh {
-            self.fresh_overflow_items += 1;
-        } else {
-            self.recalled_items += usize::from(recall);
-            return recall;
+impl Live {
+    /// Consume only the newly recorded suffix. A completed Turn always
+    /// precedes its results, then any newly admitted steering.
+    pub fn prepare(&mut self, history: &mut [Recorded<Value>], initial: usize,
+        scratch: &Projection, effort: &Effort) -> Effort {
+        if self.consumed == 0 { self.initial = initial; }
+        let mut boundary = None;
+        for (index, record) in history.iter_mut().enumerate().skip(self.consumed) {
+            let item = match record {
+                Recorded::Message(message) => Entry::Message { message: message.clone() },
+                Recorded::ToolResult { id, output } => {
+                    let mut output = output.clone();
+                    if index >= initial { model_result(&mut output); }
+                    Entry::ToolResult { id: id.clone(), output }
+                }
+                Recorded::Turn(value) if index < initial => Entry::Continuation {
+                    continuation: turn::historical_continuation(value),
+                },
+                Recorded::Turn(value) => {
+                    // Recording already checkpointed the readable response.
+                    // Keep the only live encrypted copy with the active input.
+                    let readable = turn::readable_provider_data(value);
+                    let mut continuation = std::mem::replace(value, readable);
+                    if turn::trim_before_compaction(&mut continuation) {
+                        self.entries.clear();
+                        self.initial = 0;
+                        self.restored = None;
+                        self.sections.clear();
+                        self.scratch = Projection::default();
+                        boundary = Some(index);
+                    }
+                    Entry::Continuation { continuation }
+                }
+            };
+            self.entries.push(item);
         }
-        self.recent_ids.insert(id.to_owned());
-        true
-    }
-}
-
-#[derive(Serialize, Default)]
-pub(crate) struct Calls {
-    budget_bytes: usize,
-    full: Section,
-    referenced: Section,
-    fresh_overflow_items: usize,
-    recalled_items: usize,
-    #[serde(skip)]
-    reference_ids: HashSet<String>,
-}
-
-impl Calls {
-    pub fn is_reference(&self, id: &str) -> bool {
-        self.reference_ids.contains(id)
-    }
-}
-
-/// A new selection is built for each request, including an oversize-recall retry.
-pub(crate) struct ToolWindows {
-    pub calls: Calls,
-    pub interactions: Interactions,
-    budget: Budget,
-}
-
-impl ToolWindows {
-    pub fn new(call_bytes: usize, limit: usize) -> Self {
-        Self {
-            calls: Calls { budget_bytes: call_bytes, ..Default::default() },
-            interactions: Interactions { limit, ..Default::default() },
-            budget: Budget::new(call_bytes),
+        self.consumed = history.len();
+        if let Some(end) = boundary {
+            self.restore_messages(&history[..end], initial);
         }
+        scratch.append_changes(&self.scratch, &mut self.entries, &mut self.sections);
+        self.scratch = scratch.clone();
+
+        // The top-level setting is part of the prefix. Subsequent changes
+        // travel in order and the provider reissues them at compaction.
+        let first = self.first_effort.get_or_insert_with(|| effort.clone());
+        if self.current_effort.as_ref().is_some_and(|prior| prior != effort) {
+            self.entries.push(Entry::Continuation { continuation: turn::effort_update(effort) });
+        }
+        self.current_effort = Some(effort.clone());
+        first.clone()
     }
 
-    /// The boolean indicates an omission under automatic selection, including
-    /// an item temporarily restored by explicit recall.
-    pub fn call(&mut self, item: &Value, turn: usize, fresh: bool, recall: bool) -> (Option<Value>, bool) {
-        let id = item["call_id"].as_str().unwrap_or_default();
-        let recent = self.interactions.recent_ids.contains(id);
-        if !recent && !recall {
-            return (None, true);
-        }
-        // Past the boundary, avoid serializing long arguments just to omit them.
-        let bytes = if self.budget.outside && !fresh && !recall {
-            0
-        } else {
-            serde_json::to_vec(item).expect("native call serializes").len()
-        };
-        let fits = recent && self.budget.take(bytes);
-        let omitted = !fits && !fresh;
-        if !omitted || recall {
-            self.calls.fresh_overflow_items += usize::from(fresh && !fits);
-            self.calls.recalled_items += usize::from(omitted);
-            self.calls.full.items += 1;
-            self.calls.full.bytes += bytes;
-            return (Some(item.clone()), omitted);
-        }
-        let reference = mrc_wire_provider::turn::call_reference(item, turn);
-        self.calls.reference_ids.insert(id.to_owned());
-        self.calls.referenced.items += 1;
-        self.calls.referenced.bytes += serde_json::to_vec(&reference).expect("call reference serializes").len();
-        (Some(reference), true)
+    fn restore_messages(&mut self, history: &[Recorded<Value>], initial: usize) {
+        // Quote the original bounded messages and earlier steering once, with
+        // roles intact inside the quotation. Never create a new user event,
+        // restore a tool exchange, or quote a previous restoration.
+        let messages: Vec<_> = history.iter().enumerate().filter_map(|(i, entry)| match entry {
+            Recorded::Message(m) if i < initial || matches!(m.role, Role::User) => Some(m),
+            _ => None,
+        }).collect();
+        if messages.is_empty() { return; }
+        let content = format!(
+            "Earlier context for reference (original messages and steering, already received)\n{}",
+            serde_json::to_string(&messages).expect("recorded messages")
+        );
+        // Keep fresh steering after the quoted material, and tool outputs
+        // adjacent to the new calls supplied after the compaction item.
+        let index = self.entries.iter().position(|e| matches!(e, Entry::Message { .. }))
+            .unwrap_or(self.entries.len());
+        self.entries.insert(index, Entry::Message { message: Message { role: Role::Assistant, content } });
+        self.restored = Some(index);
     }
-}
-
-#[derive(Serialize)]
-struct ResultSizes {
-    median_bytes: usize,
-    max_bytes: usize,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Window {
-    budget_bytes: usize,
-    #[serde(skip)]
-    referenced_indices: Vec<usize>,
-    #[serde(skip)]
-    missing_indices: Vec<usize>,
-    full: Section,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    full_result_sizes: Option<ResultSizes>,
-    referenced: Section,
-    /// Omitted results that had no reference at the producing boundary.
-    unavailable_items: usize,
-    /// Fresh batch results outside the normal window, shown at least once.
-    fresh_overflow_items: usize,
-}
-
-fn result_bytes(id: &str, output: &Value) -> usize {
-    serde_json::to_vec(&mrc_wire_provider::turn::provider_result(id, output))
-        .expect("provider tool result serializes").len()
 }
 
 // Only the projected copy is compacted. Execute products, State evidence and
@@ -179,136 +120,107 @@ fn model_result(delivery: &mut Value) {
     }
 }
 
-/// Window only the results produced during this Run. Keep their original positions.
-pub(crate) fn apply(context: &mut [Entry], budget_bytes: usize, fresh_from: usize, initial: usize) -> Window {
-    let mut window = Window {
-        budget_bytes, missing_indices: Vec::new(), referenced_indices: Vec::new(), full: Section::default(),
-        full_result_sizes: None, referenced: Section::default(), unavailable_items: 0,
-        fresh_overflow_items: 0,
-    };
-    let mut budget = Budget::new(budget_bytes);
-    let mut full_sizes = Vec::new();
-    for (index, entry) in context.iter_mut().enumerate().skip(initial).rev() {
-        let Entry::ToolResult { id, output } = entry else { continue };
-        model_result(output);
-        // Past the boundary an older body cannot re-enter this projection.
-        let size = if budget.outside && index < fresh_from { 0 } else { result_bytes(id, output) };
-        let fits = budget.take(size);
-        if fits || index >= fresh_from {
-            window.fresh_overflow_items += usize::from(!fits);
-            window.full.items += 1;
-            window.full.bytes += size;
-            full_sizes.push(size);
-        } else {
-            // Artifact owns its locator. Forward it unchanged, without probing storage.
-            match output.get("reference").filter(|r| !r["retrieve_response"].is_null()) {
-                Some(reference) => {
-                    *output = json!({"output_omitted":true,"reference":reference});
-                    window.referenced.items += 1;
-                    window.referenced.bytes += result_bytes(id, output);
-                    window.referenced_indices.push(index);
-                }
-                None => {
-                    window.missing_indices.push(index);
-                    window.unavailable_items += 1;
-                    *output = json!({"output_omitted":true,"error":{"code":"artifact_reference_unavailable",
-                        "message":"No Artifact reference was supplied for this result."}});
-                }
-            }
-        }
-    }
-    window.referenced_indices.reverse();
-    window.missing_indices.reverse();
-    full_sizes.sort_unstable();
-    if let Some(&max_bytes) = full_sizes.last() {
-        let upper = full_sizes.len() / 2;
-        let lower = (full_sizes.len() - 1) / 2;
-        // Even populations use the midpoint, rounded down to a whole byte.
-        window.full_result_sizes = Some(ResultSizes {
-            median_bytes: full_sizes[lower] + (full_sizes[upper] - full_sizes[lower]) / 2,
-            max_bytes,
-        });
-    }
-    window
-}
-
-impl Window {
-    pub(crate) fn is_missing(&self, index: usize) -> bool {
-        self.missing_indices.binary_search(&index).is_ok()
-    }
-    pub(crate) fn is_reference(&self, index: usize) -> bool {
-        self.referenced_indices.binary_search(&index).is_ok()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn result(n: usize) -> Entry {
-        Entry::ToolResult {
-            id: format!("call-{n}"),
-            output: json!({
-                "output": {"content": format!("body-{n}"), "next_offset": 123},
-                "reference": {"retrieve_response": {
-                    "store_root": "/evidence", "artifact_id": "12345678-1234-4234-8234-123456789abc",
-                    "relative_path": format!("tool-calls/{n}/protocol.stdout"), "offset": 0, "max_bytes": 4096
-                }}
-            }),
-        }
-    }
-    fn value(entry: &Entry) -> &Value {
-        let Entry::ToolResult { output, .. } = entry else {
-            panic!("tool result")
-        };
-        output
-    }
+    use serde_json::json;
+
     #[test]
-    fn exact_boundary_and_one_byte_less() {
-        let original: Vec<_> = (0..5).map(result).collect();
-        let size = |i: usize| result_bytes(&format!("call-{i}"), value(&original[i]));
-        let budget = size(3) + size(4);
-        for (limit, expected) in [(budget, 2), (budget - 1, 1)] {
-            let mut view = original.clone();
-            let window = apply(&mut view, limit, 5, 1);
-            assert_eq!(window.full.items, expected);
-            assert_eq!(window.referenced.items, 4 - expected);
-            assert_eq!(value(&view[0]), value(&original[0]));
-            assert_eq!(value(&view[1])["reference"], value(&original[1])["reference"]);
-        }
+    fn model_delivery_keeps_real_stream_receipts_and_unrelated_product_fields() {
+        let original = json!({"output":{"stdout":{"retained":{"complete":true,"path":"/tmp/gone"}},
+            "stderr":{"retained":{"complete":false,"write_error":"disk","path":"/tmp/gone"}},
+            "exchange":"tool data","process_settled":false},
+            "reference":{"artifact_id":"duplicate","exchange":{"old":1},"index_hints":[{}],
+            "streams":{"stdout":{"relative_path":"stdout.bin"}},"retrieve_response":{"relative_path":"protocol.stdout"}}});
+        let mut output=original.clone();
+        model_result(&mut output);
+        assert_eq!(output["output"]["exchange"],"tool data");
+        assert_eq!(output["output"]["stderr"]["retained"],json!({"complete":false,"write_error":"disk"}));
+        assert!(!output.to_string().contains("/tmp/gone"));
+        assert!(original.to_string().contains("/tmp/gone"));
+        let expected=json!({"retrieve_response":{"relative_path":"protocol.stdout"},"retrieve_stdout":{"relative_path":"stdout.bin"}});
+        assert_eq!(output["reference"],expected);
+    }
+
+    fn user(text: &str) -> Recorded<Value> {
+        Recorded::Message(Message { role: Role::User, content: text.into() })
+    }
+
+    fn native(output: Value) -> Recorded<Value> {
+        Recorded::Turn(json!({"version":1,"provider":"openai_responses","output":output}))
     }
 
     #[test]
-    fn fresh_batch_may_overflow_once_and_missing_reference_is_reported() {
-        let mut original: Vec<_> = (0..4).map(result).collect();
-        if let Entry::ToolResult { output, .. } = &mut original[0] { *output=json!({"body":"secret"}); }
-        let mut first=original.clone();
-        let fresh=apply(&mut first, 1, 1, 0);
-        assert_eq!((fresh.full.items,fresh.fresh_overflow_items,fresh.unavailable_items),(3,3,1));
-        assert_eq!(value(&first[0])["error"]["code"],"artifact_reference_unavailable");
-        let later=apply(&mut original, 1, 4, 0);
-        assert_eq!((later.full.items,later.referenced.items,later.unavailable_items),(0,3,1));
-    }
-}
+    fn stable_prefix_then_latest_boundary_restores_only_current_working_data() {
+        let mut history = vec![user("initial-task"), user("prior-steering")];
+        let mut live = Live::default();
+        let mut pad = Projection::default();
+        pad.update(true, &json!({"entries":[{"id":2,"title":"goal-title","summary":"brief","revision":1}],"total":1})).unwrap();
+        pad.update(false, &json!({"entries":[{"id":1,"title":"notes","body":"superseded","revision":1}]})).unwrap();
+        assert_eq!(live.prepare(&mut history, 1, &pad, &Effort::Low), Effort::Low);
+        let prefix = serde_json::to_value(&live.entries).unwrap();
+        history.push(native(json!([
+            {"type":"reasoning","encrypted_content":"old-cipher"},
+            {"type":"function_call","call_id":"prev","name":"read","arguments":"{}"}
+        ])));
+        history.push(Recorded::ToolResult { id:"prev".into(), output:json!({"text":"old-result"}) });
+        pad.update(false, &json!({"entries":[{"id":1,"title":"notes","body":"revised-note","revision":2}]})).unwrap();
+        assert_eq!(live.prepare(&mut history, 1, &pad, &Effort::High), Effort::Low);
+        let before = serde_json::to_value(&live.entries).unwrap();
+        assert_eq!(&before.as_array().unwrap()[..4], prefix.as_array().unwrap().as_slice());
+        assert_eq!(before.to_string().matches("goal-title").count(), 1);
+        assert!(before.to_string().contains("revised-note"));
+        assert!(before.to_string().contains("old-cipher"));
+        assert_eq!(before[7]["continuation"]["output"][0]["reasoning"]["effort"], "high");
 
-#[test]
-fn model_delivery_keeps_real_stream_receipts_and_unrelated_product_fields() {
-    let original = json!({"output":{"stdout":{"retained":{"complete":true,"path":"/tmp/gone"}},
-        "stderr":{"retained":{"complete":false,"write_error":"disk","path":"/tmp/gone"}},
-        "exchange":"tool data","process_settled":false},
-        "reference":{"artifact_id":"duplicate","exchange":{"old":1},"index_hints":[{}],
-        "streams":{"stdout":{"relative_path":"stdout.bin"}},"retrieve_response":{"relative_path":"protocol.stdout"}}});
-    let mut input=vec![Entry::ToolResult{id:"c".into(),output:original.clone()}];
-    let full=apply(&mut input,10000,0,0);
-    let Entry::ToolResult{id,output}=&input[0] else {unreachable!()};
-    assert_eq!(full.full.bytes,result_bytes(id,output));
-    assert_eq!(output["output"]["exchange"],"tool data");
-    assert_eq!(output["output"]["stderr"]["retained"],json!({"complete":false,"write_error":"disk"}));
-    assert!(!output.to_string().contains("/tmp/gone"));
-    assert!(original.to_string().contains("/tmp/gone"));
-    let expected=json!({"retrieve_response":{"relative_path":"protocol.stdout"},"retrieve_stdout":{"relative_path":"stdout.bin"}});
-    assert_eq!(output["reference"],expected);
-    let mut input=vec![Entry::ToolResult{id:"c".into(),output:original}];
-    apply(&mut input,1,1,0);
-    let Entry::ToolResult{output,..}=&input[0] else {unreachable!()};
-    assert_eq!(*output,json!({"output_omitted":true,"reference":expected}));
+        history.push(native(json!([
+            {"type":"reasoning","encrypted_content":"before-boundary"},
+            {"type":"compaction","encrypted_content":"new-cipher"},
+            {"type":"configuration_update","reasoning":{"effort":"high"}},
+            {"type":"function_call","name":"read","call_id":"new","arguments":"{}"}
+        ])));
+        history.push(Recorded::ToolResult { id:"new".into(), output:json!({"text":"new-result"}) });
+        history.push(user("fresh-steering"));
+        live.prepare(&mut history, 1, &pad, &Effort::High);
+        let after = serde_json::to_value(&live.entries).unwrap();
+        assert_eq!(after[0]["continuation"]["output"][0]["encrypted_content"], "new-cipher");
+        assert_eq!(after[0]["continuation"]["output"][1]["type"], "configuration_update");
+        assert_eq!(after[0]["continuation"]["output"][2]["call_id"], "new");
+        assert_eq!(after[1]["id"], "new");
+        assert_eq!(after[3]["message"]["content"], "fresh-steering");
+        for text in ["old-cipher","before-boundary","superseded","old-result"] {
+            assert!(!after.to_string().contains(text));
+        }
+        for text in ["goal-title","revised-note","initial-task","prior-steering","fresh-steering","new-result"] {
+            assert_eq!(after.to_string().matches(text).count(), 1);
+        }
+        assert_eq!(live.initial, 0);
+        assert_eq!(live.restored, Some(2));
+        let durable = serde_json::to_string(&crate::turn_endpoint::to_turn_context(&history)).unwrap();
+        assert!(durable.contains("old-result"));
+        assert!(!durable.contains("cipher"));
+        assert!(!durable.contains("Earlier context for reference"));
+        let input = turn::Input { origin:Some(turn::InputOrigin { initial_entries:0, invocation:3 }),
+            context:live.entries.clone(), tools:vec![] };
+        let stats = crate::stats::body(&input, &pad, &live.sections, live.restored);
+        assert_eq!(stats["restored_context_bytes"], serde_json::to_vec(&after[2]["message"]).unwrap().len());
+        assert_eq!(stats["steering_bytes"], serde_json::to_vec(&after[3]["message"]).unwrap().len());
+        assert_eq!(stats["run_scratch"]["items"], 1);
+
+        // A later retirement cannot rewrite a message that was already sent.
+        pad.update(false, &json!({"entries":[]})).unwrap();
+        live.prepare(&mut history, 1, &pad, &Effort::High);
+        let retired = serde_json::to_value(&live.entries).unwrap();
+        assert_eq!(retired.as_array().unwrap().len(), after.as_array().unwrap().len()+1);
+        assert!(retired.as_array().unwrap().last().unwrap()["message"]["content"]
+            .as_str().unwrap().contains("Retired IDs [1]"));
+        history.push(native(json!([{"type":"compaction","encrypted_content":"last-cipher"},
+            {"type":"configuration_update","reasoning":{"effort":"high"}}])));
+        live.prepare(&mut history, 1, &pad, &Effort::High);
+        let again = serde_json::to_string(&live.entries).unwrap();
+        assert_eq!(again.matches("Earlier context for reference").count(), 1);
+        assert_eq!(again.matches("fresh-steering").count(), 1);
+        assert!(!again.contains("revised-note"));
+        assert!(!again.contains("new-cipher"));
+    }
 }

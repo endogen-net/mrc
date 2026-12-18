@@ -2,13 +2,15 @@
 
 A Run can keep working values and revise a conclusion as evidence changes. A Goal can keep a handoff for a later Run. A tool call writes each note explicitly.
 
-| Scope | Model tools | What enters the next Turn |
+| Scope | Model tools | Current view |
 | --- | --- | --- |
 | Run | `run_scratch_write`, `revise`, `retire`, `read`, `history` under the same prefix | The current title and body of every active entry, with its ID, revision, creation Turn and last edit Turn. |
 | Run progress | `run_progress_update` | One optional entry in Run Scratch with current progress and prospect. |
 | Goal | `goal_scratch_write`, `revise`, `retire`, `read`, `history`, `list`, `search` under the same prefix | An index of recent active titles and summaries. Read an entry by ID for its body. Search covers all current entries, including bodies outside the index. |
 
-Use `run_progress_update` when keeping your place helps. Record what you can rely on in `progress` and the route still worth anticipating in `prospect`. Either can be written first. For example, after a receiver test passes, an update might contain `{"progress":"Local delivery survives disconnect","prospect":"Check that a new remote receiver can attach"}`. As the route changes, update the relevant field. Omitting a field preserves it. An empty string clears it. Clearing both removes the entry from current context. A later update in the same Run reuses its ID. Use `run_scratch_history` and `run_scratch_read` for earlier versions, or select `progress` or `prospect` as a Compare field. Each field accepts up to 16,384 UTF-8 bytes and counts toward the Run pad limit.
+Run appends changes to these views so previously sent input stays in place. A later revision supersedes an earlier one. After provider compaction, Run includes the current views again.
+
+Use `run_progress_update` when keeping your place helps. Record what you can rely on in `progress` and the route still worth anticipating in `prospect`. Either can be written first. For example, after a receiver test passes, an update might contain `{"progress":"Local delivery survives disconnect","prospect":"Check that a new remote receiver can attach"}`. As the route changes, update the relevant field. Omitting a field preserves it. An empty string clears it. Clearing both removes the entry from the current view. A later update in the same Run reuses its ID. Use `run_scratch_history` and `run_scratch_read` for earlier versions, or select `progress` or `prospect` as a Compare field. Each field accepts up to 16,384 UTF-8 bytes and counts toward the Run pad limit.
 
 Each edit advances the entry revision and the pad revision. A revision receipt identifies both. To inspect the inputs behind an earlier conclusion, read the first revision of that conclusion, then use its `pad_revision` to read another Run entry or the entire Run pad. A `turn` selector returns the state after the last edit in that Turn. When several edits share a Turn, use the pad revision to select an exact point. Revise changes the supplied fields and preserves the others. Revise and retire take `expected_revision` so competing edits to a Goal note are visible to the caller. Retirement removes the note from the active view and preserves earlier revisions.
 
@@ -26,7 +28,7 @@ Malformed model arguments remain correctable tool data. Artifact dependency fail
 
 Forwarded Goal owner terminal outcomes use the shared component exit contract: `failed`, `cancelled` and `limit` exit 1, `rejected` exits 2, and `delivery_failed` exits 3. The wrapper's report and failure product preserve the outcome and any uncertain settlement, with the owner report as a cause and the owner/helper observations as dependencies. This prevents a valid owner rejection or delivery failure from becoming an exit/report protocol mismatch at the caller.
 
-The compiled-in default tools, Wizard and Witch expose Scratch and Compare alongside `inform`. Scratch tool calls use ordinary tool dispatch diagnostics. The CLI shows entry counts and serialized bytes for each selected Scratch section in the Run body. Turn includes those bytes in its Run total.
+The compiled-in default tools, Wizard and Witch expose Scratch and Compare alongside `inform`. Scratch tool calls use ordinary tool dispatch diagnostics. The CLI shows the current entry counts and serialized bytes for each selected Scratch section. Until compaction, the bytes include earlier updates still present in the request.
 
 Reading one entry by ID or listing its revisions also returns the original
 `call_id` alongside the Run and Turn. Use that ID with `state_interaction_calls`

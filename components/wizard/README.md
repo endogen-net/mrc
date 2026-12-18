@@ -33,7 +33,7 @@ On a new entry, `mrc-wizard --init-config --auth-directory DIR` reuses an Auth
 directory. This registers Wizard and defers launching it. An existing entry with
 a different Auth selection is preserved and the explicit mismatch is reported.
 
-## Scratch and live provider continuations
+## Scratch and provider compaction
 
 Ordinary setup's default catalogue and both private modes select Run Scratch and
 Goal Scratch, alongside Inform and Compare. Wizard and Witch create their own
@@ -41,7 +41,8 @@ private Goals and bind Goal Scratch to those Goals through their private Gate;
 choosing an ordinary investigation target does not merge the Scratch pads.
 Run Scratch stays local to the current Model Interaction.
 
-Wizard and Witch use the [four Run windows](../run/README.md#model-input-during-a-run).
+Wizard and Witch use [automatic provider compaction](../setup/README.md#provider-compaction).
+The bundled profile uses the default threshold of 100,000 input tokens.
 The bundled profile captures tool results under the private environment’s
 `artifact.store_root`. For Witch this is the current session’s `artifacts/` directory.
 `artifact_retrieve` and `artifact_retrieve_many` work through the private Gate even
@@ -50,6 +51,8 @@ investigation bindings.
 
 Wizard uses a saved `runtime.json` in place of its bundled template when present.
 An override needs its own `execution.artifact` selection to enable capture.
+[Remove retired window keys](../setup/README.md#migrating-saved-runtime-profiles)
+from any saved override and set `execution.compact_threshold` there if needed.
 Witch always uses the bundled template.
 
 These source defaults do not replace an installed Witch payload or restart a

@@ -1,4 +1,4 @@
-//! Public Run -> Execute -> tool -> Gate -> Artifact retrieval past the default window.
+//! Public Run -> Execute -> tool -> Gate -> Artifact retrieval and evidence preservation.
 use std::{fs, process::Command};
 
 mod support;
@@ -26,30 +26,22 @@ for i,e in enumerate(results):
   got=subprocess.run([sys.argv[3],'invoke'],input=json.dumps(req)+'\n',text=True,capture_output=True,timeout=10)
   assert got.returncode==0,got.stderr
   assert base64.b64decode(json.loads(got.stdout)['result']['data'])==b'result 0 \xe7\x95\x8c\n'
- if not e['output'].get('output_omitted') and i<34:
+ assert 'output_omitted' not in e['output']
+ if i<4:
   assert 'retained' not in e['output']['output']['stdout']
- assert e['id']==('result-'+str(i) if i<34 else 'retrieve-old')
- if not e['output'].get('output_omitted'):
-  if e['id'] in originals: assert originals[e['id']]==e
-  else: originals[e['id']]=e
+ assert e['id']==('result-'+str(i) if i<4 else 'retrieve-old')
+ if e['id'] in originals: assert originals[e['id']]==e
+ else: originals[e['id']]=e
 originals_path.write_text(json.dumps(originals))
-# All fresh results are seen once. Older results, not arbitrary text, are projected.
-omitted=0 if len(results)<=32 else len(results)-1
-for i,e in enumerate(results):
- if i<omitted:
-  assert e['output']['output_omitted'] is True
-  assert e['output']['reference']['retrieve_response']==originals[e['id']]['output']['reference']['retrieve_response']
- else:
-  assert e==originals[e['id']]
 assert [e['message']['content'] for e in context if e['type']=='message' and e['message']['role']=='user']==['Keep messages and original evidence.']
 with (directory/'requests.jsonl').open('a') as f: f.write(json.dumps(r)+'\n')
 calls=[]; text=''
-if len(results)<34:
- # Reach the real default boundary in a bounded number of model turns.
- end=32 if not results else len(results)+1
+if len(results)<4:
+ # Reuse the initial batch across two further calls before retrieval.
+ end=2 if not results else len(results)+1
  for i in range(len(results),end):
   calls.append(dict(id='result-'+str(i),name='exec',arguments=dict(command="printf 'result %s 界\\n' "+str(i),cwd=str(directory),max_output_bytes=4 if i==0 else 1024,timeout_seconds=5)))
-elif enabled and len(results)==34:
+elif enabled and len(results)==4:
  if many:
   calls=[dict(id='retrieve-old',name='artifact_retrieve_many',arguments=dict(items=[results[i]['output']['reference']['retrieve_response'] for i in [1,0]]))]
  else:
@@ -90,8 +82,6 @@ import json,pathlib,subprocess,sys,time
 run,execute,tool,artifact,gate,adapter,directory,mode=sys.argv[1:]
 directory=pathlib.Path(directory); enabled=mode!='off'; process=None
 config=dict(include_evidence=True,credentials=dict(type='snapshot',access_token='fixture-only',expires_at=9999999999),settings=dict(model='fixture',instructions='',reasoning_effort='none',reasoning_summary='none',reasoning_context='current_turn'),turn_endpoint=dict(command='python3',args=[str(directory/'provider.py'),str(directory),mode,artifact]),execute_endpoint=dict(command=execute,args=['invoke']),tool_binaries=[tool],artifact=dict(binary=artifact,store_root=str(directory/'store')),max_turns=5)
-# Force a one-byte budget. The whole first batch is fresh and must appear once.
-config['tool_result_bytes']=1
 if enabled:
  socket=directory/'gate.sock'; path=directory/'gate.json'
  # Deliberately reject the failure case without changing the production budget.
@@ -105,11 +95,11 @@ try:
    assert process.poll() is None,'Gate exited before listening'
    time.sleep(.02)
   else: raise AssertionError('Gate did not listen')
- r=dict(protocol='mrc-component',version=1,trace_id='12345678-1234-4234-8234-123456789abc',request_id='window-test',operation='run',input=dict(history=[],items=[dict(type='message',message=dict(role='user',content='Keep messages and original evidence.'))]),config=config)
+ r=dict(protocol='mrc-component',version=1,trace_id='12345678-1234-4234-8234-123456789abc',request_id='artifact-test',operation='run',input=dict(history=[],items=[dict(type='message',message=dict(role='user',content='Keep messages and original evidence.'))]),config=config)
  p=subprocess.run([run,'invoke'],input=json.dumps(r)+'\n',text=True,capture_output=True,timeout=120)
  assert p.returncode==0,((directory/'provider-error').read_text() if (directory/'provider-error').exists() else p.stderr[-8000:])
  result=json.loads(p.stdout)['result']; assert result['result_complete'] is True
- assert result['tool_calls_completed']==(35 if enabled else 34)
+ assert result['tool_calls_completed']==(5 if enabled else 4)
  requests=[json.loads(line) for line in (directory/'requests.jsonl').read_text().splitlines()]
  assert len(requests)==(5 if enabled else 4)
  originals=json.loads((directory/'originals.json').read_text())
@@ -126,7 +116,7 @@ try:
   assert e['output']['reference'] is not None
  # Recording remains enabled even in the no-retrieval-tool case.
  assert len(result['evidence']['artifacts'])==len(retained)
- print('PASS '+mode+': byte-budget projection, original history and '+('model retrieval through Gate' if enabled else 'no-tool preservation'))
+ print('PASS '+mode+': stable projection, original history and '+('model retrieval through Gate' if enabled else 'no-tool preservation'))
 finally:
  if process:
   process.terminate(); process.communicate(timeout=10)
@@ -151,7 +141,7 @@ fn check(mode: &str) {
 }
 
 #[test]
-fn older_references_are_model_retrievable_through_gate() {
+fn captured_results_are_model_retrievable_through_gate() {
     check("on");
 }
 

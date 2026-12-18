@@ -35,7 +35,7 @@ async fn input_after_readiness_reaches_real_run_and_replays_in_order() {
     std::fs::write(&provider,r#"import sys,json,os,socket
 r=json.loads(sys.stdin.readline())
 # Request IDs are opaque correlation identities, not invocation counters.
-n=1+sum(e['type']=='continuation' for e in r['input']['context'])
+n=r['input']['origin']['invocation']
 users=[e['message']['content'] for e in r['input']['context'] if e['type']=='message' and e['message']['role']=='user']
 if n==1:
  assert r['config']['settings']['reasoning_effort']=='none'
@@ -50,11 +50,31 @@ if n==1:
  s.sendall((json.dumps(dict(protocol='mrc-mailbox',version=int(sys.argv[2]),request_id='00000000-0000-4000-8000-000000000006',trace_id=ident,command=dict(type='submit',mailbox_id=json.loads(sys.argv[3]),interface='run',version=1,instance_id=ident,submission_id='00000000-0000-4000-8000-000000000004',command=dict(type='set_reasoning_effort',effort='high'))))+'\n').encode())
  json.loads(s.makefile().readline());s.close()
 else:
- assert r['config']['settings']['reasoning_effort']=='high'
- assert n==2 and users==['original','preparation steering','live steering'],users
+ assert r['config']['settings']['reasoning_effort']=='none'
+ context=r['input']['context']
+ native=[v for e in context if e['type']=='continuation' for v in e['continuation']['output']]
+ assert [v['reasoning']['effort'] for v in native if v['type']=='configuration_update']==['high']
+ if n==2:
+  assert users==['original','preparation steering','live steering'],users
+ else:
+  assert n==3 and not users
+  assert native[0]['type']=='compaction' and native[0]['encrypted_content']=='private-boundary'
+  restored=[e['message']['content'] for e in context if e['type']=='message' and e['message']['role']=='assistant']
+  assert len(restored)==1 and restored[0].startswith('Earlier context for reference')
+  quoted=json.loads(restored[0].split('\n',1)[1])
+  assert quoted==[dict(role='user',content=t) for t in ('original','preparation steering','live steering')]
+  assert [e['id'] for e in context if e['type']=='tool_result']==['once']
 text='answer '+str(n)
+calls=[]
 output=[dict(type='message',id='msg-'+str(n),status='completed',role='assistant',content=[dict(type='output_text',text=text,annotations=[])])]
-result=dict(result_complete=True,turn=dict(text=text,calls=[],continuation=dict(version=1,provider='openai_responses',output=output)))
+if n==2:
+ text=''
+ args=dict(command='printf once',cwd=os.path.dirname(__file__),max_output_bytes=1024,timeout_seconds=5)
+ calls=[dict(id='once',name='exec',arguments=args)]
+ output=[dict(type='compaction',encrypted_content='private-boundary'),
+         dict(type='configuration_update',reasoning=dict(effort='high')),
+         dict(type='function_call',name='exec',call_id='once',arguments=json.dumps(args),status='completed')]
+result=dict(result_complete=True,turn=dict(text=text,calls=calls,continuation=dict(version=1,provider='openai_responses',output=output)))
 print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'],result=result)))
 "#).unwrap();
     let mut request = json!({"protocol":"mrc-component","version":1,"trace_id":id,"operation":"run",
@@ -107,7 +127,9 @@ print(json.dumps(dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],
         panic!()
     };
     assert!(result.result_complete);
-    assert_eq!(result.turns, 2);
+    assert_eq!(result.turns, 3);
+    assert_eq!(result.tool_calls_completed, 1);
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("private-boundary"));
     let users: Vec<_> = result
         .evidence.as_ref().unwrap().history
         .iter()

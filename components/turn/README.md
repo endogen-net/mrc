@@ -58,6 +58,10 @@ without provider access.
   no duration limit; a nonzero deadline covers the entire Turn, including retries
   and backoff and optional credential acquisition, not just connection
   establishment or stream idle time.
+- `config.compact_threshold` defaults to 100,000 provider input tokens, with
+  a minimum of 1,000. Turn supplies this threshold in `context_management`
+  on each Responses request. The provider performs automatic compaction
+  during the same stream. A provider rejection follows the normal error path.
 - Optional `config.credential_source` is an explicit Auth endpoint, absolute
   directory and fixed account ID, interpreted on the Turn host. It enables only
   pre-dispatch reacquisition of a locally expired credential. Auth still owns
@@ -122,6 +126,21 @@ Execution normalization and continuation remain separate; completed output-item
 events may supply continuation when the terminal snapshot has an empty output.
 Existing bounds and transient-credential protection still apply. Oversized required
 products report an explicit limit; optional frame delivery may be lost.
+
+### Automatic compaction
+
+Turn preserves each native `compaction` item and any following
+`configuration_update` in the ordered continuation for the live Run.
+The live continuation carries the encrypted content needed for the next
+request. Readable provider observations and retained history omit that payload.
+A tool call before a checkpoint in the same response would lose its matching
+result when Run trims the prefix. Turn rejects such a response before dispatch.
+
+During a Run, an effort change is appended as a `configuration_update` in
+`input`. The top-level effort stays fixed. Dispatch diagnostics show the
+effective effort. When present, `turn.stats.compaction` reports the number
+and serialized bytes of returned checkpoints, and `turn.stats.reasoning_removed`
+counts provider-reported reasoning removals by reason.
 
 ### Public reasoning summaries
 

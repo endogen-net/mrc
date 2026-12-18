@@ -130,22 +130,10 @@ pub struct RuntimeExecutionConfig {
     pub max_turns: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tool_calls: Option<usize>,
-    /// Full native call items, including their serialized arguments.
-    #[serde(default = "run::default_tool_call_bytes")]
-    #[schemars(range(min = 1))]
-    pub tool_call_bytes: usize,
-    /// Number of recent call IDs automatically retained with their paired results.
-    #[serde(default = "run::default_tool_interaction_window")]
-    #[schemars(range(min = 1))]
-    pub tool_interaction_window: usize,
-    #[serde(default = "run::default_tool_result_bytes")]
-    pub tool_result_bytes: usize,
-    #[serde(default = "run::default_continuation_window")]
-    pub assistant_message_window: usize,
-    #[serde(default = "run::default_continuation_window")]
-    pub reasoning_summary_window: usize,
-    #[serde(default = "run::default_continuation_window")]
-    pub encrypted_reasoning_window: usize,
+    /// Input token threshold for automatic compaction by the provider.
+    #[serde(default = "super::turn::default_compact_threshold")]
+    #[schemars(range(min = 1000))]
+    pub compact_threshold: usize,
     /// Offer Run's own set_reasoning_effort tool. Manual controls remain independent.
     #[serde(default = "runtime_dynamic_reasoning")]
     pub dynamic_reasoning: bool,
@@ -180,12 +168,7 @@ impl RuntimeExecutionConfig {
    artifact:self.artifact,
    max_turns:self.max_turns,
    max_tool_calls:self.max_tool_calls,
-   tool_call_bytes:self.tool_call_bytes,
-   tool_interaction_window:self.tool_interaction_window,
-   tool_result_bytes:self.tool_result_bytes,
-   assistant_message_window:self.assistant_message_window,
-   reasoning_summary_window:self.reasoning_summary_window,
-   encrypted_reasoning_window:self.encrypted_reasoning_window,
+   compact_threshold:self.compact_threshold,
    dynamic_reasoning:self.dynamic_reasoning,
    request_timeout_seconds:self.request_timeout_seconds,
    tool_timeout_seconds:self.tool_timeout_seconds,

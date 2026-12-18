@@ -77,10 +77,9 @@ impl Sizes {
             rows, footer: Vec::new(),
         }) })
     }
-    pub(super) fn heading(&mut self, title: &str) {
-        if let Some(b) = &mut self.breakdown {
-            b.rows.push(Row { title: title.into(), role: Role::Label, value: Fields::default() });
-        }
+    pub(crate) fn measurements(&self) -> impl Iterator<Item = (&str, String)> {
+        self.breakdown.iter().flat_map(|b| b.rows.iter())
+            .map(|r| (r.title.as_str(), r.value.plain()))
     }
     pub(super) fn stat(&mut self, title: &str, value: Fields) {
         if let Some(b) = &mut self.breakdown {
@@ -110,7 +109,7 @@ impl Sizes {
         };
         let available = columns.saturating_sub(if columns >= 4 { 2 } else { 0 });
         // Byte fields keep their units in one column, including supplementary
-        // measurements such as the window median. Leave textual stats alone.
+        // measurements. Leave textual stats alone.
         let number_width = |value: &Fields| match value.0.as_slice() {
             [(Role::Value, number), (Role::Separator, _), (Role::Unit, _)] =>
                 Some(UnicodeWidthStr::width(number.as_str())),
@@ -228,19 +227,19 @@ mod tests {
     use super::*;
     #[test]
     fn breakdown_titles_shrink_without_ellipsis_and_values_remain_aligned() {
-        let mut sizes = Sizes::breakdown("Run body", 3072, vec![
-            ("Older tool-result references",1024),("Tool definitions",2048)]);
-        sizes.stat("Window 28/32 median", Fields::default().bytes(1024));
+        let sizes = Sizes::breakdown("Run body", 4096, vec![
+            ("Input item metadata and framing", 1024), ("Tool definitions", 2048),
+            ("Provider compaction", 1024)]);
         let options = presentation::Options::default();
         let wide = sizes.render("[run 32]", &options, 8, 80).plain();
-        assert!(wide.starts_with("[run 32: Run body 3.0 KiB]\n│ "),"{wide}");
-        assert!(wide.contains("Older tool-result references"));
+        assert!(wide.starts_with("[run 32: Run body 4.0 KiB]\n│ "),"{wide}");
+        assert!(wide.contains("Input item metadata and framing"));
         let narrow = sizes.render("[run 32]", &options, 8, 30).plain();
-        assert!(!narrow.contains("Older tool-result references"));
+        assert!(!narrow.contains("Input item metadata and framing"));
         assert!(!narrow.contains('…'));
         assert!(!narrow.contains("..."));
         assert!(narrow.contains("1.0 KiB"),"{narrow}");
-        assert!(wide.contains("Window 28/32 median"),"{wide}");
+        assert!(wide.contains("Provider compaction"),"{wide}");
         let rows: Vec<_> = narrow.lines().filter(|l|l.starts_with("│ ")).collect();
         assert_eq!(rows.len(),3,"{narrow}");
         assert_eq!(rows[0].find("1.0"),rows[1].find("2.0"));
@@ -253,15 +252,14 @@ mod tests {
     }
     #[test]
     fn breakdown_byte_numbers_are_left_aligned_and_units_align() {
-        let mut sizes = Sizes::breakdown("Run body", 230810, vec![
-            ("Full tool results", 230810), ("Steering", 0)]);
-        sizes.stat("Window 28/32 median", Fields::default().bytes(1024));
+        let mut sizes = Sizes::breakdown("Run body", 231834, vec![
+            ("Tool results", 230810), ("Steering", 0), ("Provider compaction", 1024)]);
         sizes.stat("Format", Fields::default().metadata("json_schema"));
         let options = presentation::Options::default();
         for label in ["[run 32]", "[turn 32]"] {
             let output = sizes.render(label, &options, 9, 80).plain();
-            for (title, number) in [("Full tool results", "225.4"),
-                ("Steering", "0.0"), ("Window 28/32 median", "1.0")] {
+            for (title, number) in [("Tool results", "225.4"),
+                ("Steering", "0.0"), ("Provider compaction", "1.0")] {
                 assert!(output.contains(&format!("{title:<19} {number:<5} KiB")), "{output}");
             }
             assert!(output.contains(&format!("{:<19} json_schema", "Format")), "{output}");

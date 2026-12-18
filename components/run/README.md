@@ -15,7 +15,7 @@ positive. Omission makes no assertion about worktree changes. A per-call
 directory override can differ from the Run workdir.
 
 The original conversation stores the results. The [State tool](../tools/state/README.md)
-can select earlier calls even after all their items leave the live input windows.
+can select earlier calls even after the provider compacts the live input.
 For a captured Git patch, Run includes `retrieve_patch` only when Artifact
 acknowledges the corresponding file in that call's capture slot.
 
@@ -416,38 +416,43 @@ exchanges; CLI attachment tests check ordinary selected-event presentation.
 
 ## Model input during a Run
 
-Each runtime profile can set these fields under `execution`. A prepared Run accepts them under `config`.
+Run sends the complete live sequence of provider output items and model-facing
+tool results in order. New results, steering and Scratch changes extend the
+sequence. A reasoning effort change adds a `configuration_update` at that point.
+The initial instructions, tool catalogue and starting reasoning effort stay in
+their original request fields.
 
-| Field | Default | What occupies the window |
-|---|---:|---|
-| `tool_interaction_window` | 128 | Completed call IDs, each with its arguments and result |
-| `tool_call_bytes` | 65,536 | Bytes of complete provider-format calls including their arguments, newest first |
-| `tool_result_bytes` | 98,304 | Bytes of complete provider-format tool result items, newest first |
-| `assistant_message_window` | 32 | Turns containing assistant messages |
-| `reasoning_summary_window` | 32 | Reasoning items containing a nonempty summary |
-| `encrypted_reasoning_window` | 32 | Reasoning items carrying encrypted content |
+The provider counts rendered input tokens and performs automatic compaction.
+The default threshold is 100,000 tokens. Set `execution.compact_threshold` in
+a runtime profile or `config.compact_threshold` in a prepared Run to change
+it. The minimum is 1,000. The threshold is a trigger. The provider can return
+a larger input count, and per-request transport limits still apply.
 
-When upgrading a saved profile, remove `tool_result_window`, `provider_continuation_window` and `provider_continuation_bytes`. These keys are rejected. Omitted fields use the defaults above. Choose a byte budget explicitly when replacing a custom result count.
+When a completed response contains a compaction item, the next request starts
+at the latest such item and retains every following item in order, including
+any configuration update and new tool calls. Run appends the new results,
+quotes the bounded initial messages, original prompt and earlier steering
+once for reference, and includes current Scratch data. Fresh steering remains
+a distinct user message. The quotation is generated from the recorded
+messages and never enters State as another user submission.
 
-The outer window counts one interaction per completed call ID. With 129 completed calls, the next request normally contains calls 2 through 129 and their matching results. Call 1, its arguments, its result and any references to them leave the request together. The original interaction remains in the Run. This window does not change how many tools the model can call.
+This replaces the six independent limits on live tool calls, results,
+interactions, assistant messages, reasoning summaries and encrypted reasoning.
+See [Setup](../setup/README.md) for saved profile migration. The interaction
+history windows, Scratch limits and execution budgets retain their own rules.
 
-Within that window, Run fills two independent byte budgets from newest to oldest. Each stops at the first whole item that would exceed its budget. The items keep their original order in the request.
+The encrypted compaction item belongs to the live Run. State and carry-forward
+receive readable records. When State recording is enabled, use
+`state_interaction_calls` to look up earlier calls and results by number or ID.
+Artifact retrieval is available for captured outputs. Looking up an earlier
+call has no execution effects.
 
-- **Calls and arguments** share 64 KiB. An older call keeps its name and call ID in place. Its arguments contain a compact reference such as `{"arguments_omitted":true,"reference":{"turn":7}}`. Turn numbers start at 1 in the current Run.
-- **Results** have 96 KiB. An older result carries the Artifact locator or an explicit missing-reference result when capture supplied no locator. A full result can accompany a compact call and vice versa.
-
-Every fresh batch appears in full on its first presentation, even if it exceeds a byte budget or the interaction count. Later requests apply the normal limits. These rules apply to the current Run's model input. They leave the initial history, stored evidence and carry-forward intact.
-
-The model can use `run_continuations` to list earlier Turns and recall up to eight Turns for the next request. For example, `{"action":"replay","start":7}` restores the original calls from Turn 7 in place, including any outside the interaction window. Their paired results follow the usual result budget. Only new calls execute. Run checks all requested ranges against the complete next frame before retaining a recall result. If the combined recall exceeds the frame limit, the model receives a correctable error and the saved result identifies the same error. A Run that ends before preparation records the selection as unprepared. Historical State and diagnostic evidence omit the encrypted payload.
-
-Run reports the byte counts of full calls and references in `run.stats.tool_call_window`. The `tool_interaction_window` section reports the automatic count, limit and total completed interactions, with any fresh or recalled extras counted separately. In the Run body, `calls_bytes` and `arguments_bytes` divide the full calls. `call_references_bytes` counts the complete compact calls.
-
-When Run Scratch is enabled, `run.stats.body.run_scratch.parts` reports
-`working_notes` and `progress_and_prospect` in serialized bytes. Together
-they equal the existing `run_scratch.bytes` total. Run measures the message
-with working notes alone and attributes the extra bytes to Progress and
-Prospect. A lone Progress and Prospect entry accounts for its entire message.
-An empty pad reports two zeros. These measurements contain no note text.
+`run.stats.body` measures what Run supplies in the request, in serialized bytes.
+Compaction items, restored messages and configuration updates have separate
+rows. Scratch counts describe the current view. Bytes include earlier versions
+still in the same request, including updates and retirements. After compaction
+only the current views are included again. Run Scratch divides those bytes
+between working notes and Progress and Prospect.
 
 ### Multiple tool calls per response
 
@@ -483,9 +488,9 @@ The effective `settings.output_format` is published with `interaction.admitted`,
 
 ## Tool results in model input
 
-Run measures the compact reply and retrieval arguments against the byte window.
+Run includes the tool reply and its applicable retrieval arguments together.
 Execution evidence and the full Artifact protocol response retain the original
 records. A truncated shell stream can have a separate `reference.retrieve_stdout`
 or `reference.retrieve_stderr` receipt. These remain alongside
-`reference.retrieve_response` while the older result is included by reference. Each locator
+`reference.retrieve_response` until the next compaction. Each locator
 can be passed to `artifact_retrieve` or used in an `artifact_retrieve_many` batch.

@@ -36,8 +36,12 @@ def main():
                XDG_DATA_HOME=str(directory / "data"), XDG_STATE_HOME=str(directory / "state"),
                XDG_RUNTIME_DIR=str(directory))
     call_id = "call_endpoint_37"
+    threshold = 75_000
+    compaction = {"check": "equals", "path": "/context_management",
+                  "value": [{"type": "compaction", "compact_threshold": threshold}]}
     scenario = {"version": 1, "name": "runtime-provider-endpoint", "exchanges": [
         {"name": "execute", "expect": [
+            compaction,
             {"check": "equals", "path": "/model", "value": "simulated"},
             {"check": "equals", "path": "/stream", "value": True},
             {"check": "array_item", "path": "/tools", "matching": {"/name": "mrc"},
@@ -47,6 +51,7 @@ def main():
                      "arguments": {"command": "printf '37\\n'", "cwd": str(directory),
                                    "max_output_bytes": 1024, "timeout_seconds": 5}}},
         {"name": "check-tool-result", "expect": [
+            compaction,
             {"check": "array_item", "path": "/input",
              "matching": {"/type": "function_call", "/call_id": call_id},
              "expect": [{"check": "equals", "path": "/name", "value": "exec"}]},
@@ -91,6 +96,7 @@ print(json.dumps({'protocol':'mrc-component','version':1,'trace_id':r['trace_id'
                 "auth_endpoint": endpoint(sys.executable, str(auth)), "account": "simulator-test",
                 "run_endpoint": endpoint(bins / "mrc-run"), "launch_cwd": str(directory),
                 "execution": {
+                    "compact_threshold": threshold,
                     "response_url": ready["response_url"], "workdir": str(directory),
                     "settings": {"model": "simulated", "instructions": "",
                                  "reasoning_effort": "low", "reasoning_summary": "none",

@@ -183,10 +183,7 @@ fn discovery_is_one_complete_wire_advertisement_without_operation_effects() {
         let execution = serde_json::to_value(contract.execution.as_ref().unwrap()).unwrap();
         assert_eq!(execution["requests_per_process"], 1);
         assert_eq!(execution["exits"], serde_json::json!({"success":0,"production_failure":1,"input_rejection":2,"delivery_failure":3}));
-        let codes = execution["messages"]["schema"]["properties"]["code"]["enum"].as_array().unwrap();
-        assert!(codes.contains(&serde_json::json!("error_socket_invalid")));
-        assert!(!codes.contains(&serde_json::json!("fixture_failed")));
-        assert!(!codes.contains(&serde_json::json!("input_framing_failed")));
+        assert_eq!(execution["messages"]["schema"], protocol::report::schema());
         assert!(contract.response.as_ref().unwrap()["properties"].get("status").is_none());
         let mut authoritative = mrc_wire_provider::turn::request_schema();
         authoritative["$schema"] =
@@ -197,25 +194,27 @@ fn discovery_is_one_complete_wire_advertisement_without_operation_effects() {
             serde_json::json!("https://json-schema.org/draft/2020-12/schema");
         assert_eq!(contract.configuration, configuration);
         let props = &contract.request["properties"];
-        assert_eq!(props.as_object().unwrap().len(), 9);
+        assert_eq!(props.as_object().unwrap().len(), 10);
         assert_eq!(
             contract.request["required"],
             serde_json::json!(["trace_id", "protocol", "version", "operation", "input", "config"])
         );
-        assert_eq!(props["input"]["properties"].as_object().unwrap().len(), 2);
+        assert_eq!(props["input"]["properties"].as_object().unwrap().len(), 3);
+        assert!(props["input"]["properties"]["origin"].is_object());
+        for fields in [&props["config"]["properties"], &contract.configuration["properties"]] {
+            assert_eq!(fields["compact_threshold"]["default"], 100_000);
+            assert_eq!(fields["compact_threshold"]["minimum"], 1_000);
+        }
         assert_eq!(
             props["config"]["properties"]["request_timeout_seconds"]["default"],
-            120
+            mrc_wire_provider::turn::DEFAULT_TIMEOUT_SECONDS
         );
         assert_eq!(
             props["config"]["properties"]["credentials"]["properties"]["access_token"]["x-mrc-sensitive"],
             true
         );
-        assert_eq!(
-            props["observation"]["properties"]["socket_path"]["x-mrc-sensitive"],
-            true
-        );
-        assert!(props["observation"].get("default").is_none());
+        assert!(props.get("observation").is_none());
+        assert_eq!(props["output_targets"]["maxItems"], protocol::output::MAX_TARGETS);
         assert_eq!(
             props["input"]["properties"]["context"]["items"]["oneOf"]
                 .as_array()

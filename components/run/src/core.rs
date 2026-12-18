@@ -132,53 +132,6 @@ pub async fn run_session_recorded<P:Provider,H:ToolHost>(
     run_session_controlled(provider,host,history,settings,limits,cancel,observer,recorder,&mut crate::control::Disabled).await
 }
 pub async fn run_session_controlled<P:Provider,H:ToolHost>(
-    provider:&mut P, host:&mut H, history:&mut Vec<Entry<P::Replay>>, settings:Settings,
-    limits:Limits, cancel:&CancellationToken, observer:&mut impl Observer,
-    recorder:&mut impl Recorder<P::Replay>, steering:&mut impl crate::control::Input,
-) -> Outcome {
-    let outcome=run_loop(provider,host,history,settings,limits,cancel,observer,recorder,steering).await;
-    // Cancellation or a preparation failure can leave a selection
-    // without a next request. Never publish that selection as successful.
-    if outcome.status!="final" && abandon_recalls(history) {
-        if let Err(mut failure)=recorder.checkpoint(history,provider.received(),host.received(),host.artifacts()).await {
-            failure.uncertain |= outcome.effects_uncertain;
-            return outcome.stop(failure);
-        }
-    }
-    outcome
-}
-
-fn abandon_recalls<R>(history:&mut [Entry<R>])->bool {
-    let mut changed=false;
-    for entry in history {
-        if let Entry::PendingRecall {id,..}=entry {
-            *entry=Entry::ToolResult { id:id.clone(), output:serde_json::json!({
-                "is_error":true,"error":{"code":"continuation_recall_not_prepared",
-                    "message":"The Run ended before the next request was prepared."}
-            }) };
-            changed=true;
-        }
-    }
-    changed
-}
-
-#[cfg(test)]
-#[test]
-fn abandoned_recall_leaves_other_results_unchanged() {
-    let selected=serde_json::json!({"selected_for_next_request":[1,2]});
-    let mut history:Vec<Entry<()>>=vec![
-        Entry::PendingRecall{id:"pending".into(),output:selected.clone()},
-        Entry::ToolResult{id:"complete".into(),output:selected.clone()},
-    ];
-    assert!(abandon_recalls(&mut history));
-    assert!(matches!(&history[0], Entry::ToolResult{id,output}
-        if id=="pending" && output["error"]["code"]=="continuation_recall_not_prepared"
-        && output.get("selected_for_next_request").is_none()));
-    assert!(matches!(&history[1], Entry::ToolResult{id,output} if id=="complete" && *output==selected));
-    assert!(!abandon_recalls(&mut history));
-}
-
-async fn run_loop<P:Provider,H:ToolHost>(
     provider:&mut P, host:&mut H, history:&mut Vec<Entry<P::Replay>>, mut settings:Settings,
     limits:Limits, cancel:&CancellationToken, observer:&mut impl Observer,
     recorder:&mut impl Recorder<P::Replay>, steering:&mut impl crate::control::Input,
@@ -245,10 +198,7 @@ async fn run_loop<P:Provider,H:ToolHost>(
         });
         if let Err(f)=apply_controls(provider,host,history,recorder,steering,&mut settings,&mut pending_effort,false,&mut paused,observer,out.tool_calls_completed,Some((index+1,None)),cancel).await {if paused && f.code=="cancelled"{out.error_details.as_mut().unwrap().stage="paused";}return out.stop(f);}
         observer.emit(Event::ModelStarted { turn: index + 1 });
-        let prepared = provider.turn_recorded(history, &settings, cancel,
-            async |entries: &[Entry<P::Replay>], model: &[serde_json::Value]| {
-                recorder.checkpoint(entries,model,host.received(),host.artifacts()).await
-            }).await;
+        let prepared = provider.turn(history, &settings, cancel).await;
         let turn = match prepared {
             Ok(t) => t,
             Err(f) => {
@@ -314,7 +264,7 @@ async fn run_loop<P:Provider,H:ToolHost>(
         if !dynamic_reasoning && turn.calls.iter().any(|c| c.name == REASONING_TOOL) {
             return out.stop(Failure::new("unknown_tool"));
         }
-        let local = |call: &Call| call.name == REASONING_TOOL || provider.owns_call(&call.name);
+        let local = |call: &Call| call.name == REASONING_TOOL;
         let external = if turn.calls.iter().any(&local) {
             std::borrow::Cow::Owned(turn.calls.iter().filter(|call| !local(call)).cloned().collect::<Vec<_>>())
         } else {
@@ -352,8 +302,6 @@ async fn run_loop<P:Provider,H:ToolHost>(
                 let result = crate::reasoning::request(&call.arguments, &mut pending_effort);
                 provider.retain_local(result, cancel).await
                     .map(|output| Entry::ToolResult { id: call.id, output })
-            } else if provider.owns_call(&call.name) {
-                provider.local_result(&call,cancel).await
             } else {
                 host.execute(&call,cancel).await.map(|output| Entry::ToolResult{id:call.id,output})
             };

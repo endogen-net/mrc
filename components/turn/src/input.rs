@@ -13,6 +13,7 @@ pub struct Input {
     pub credential_source: Option<mrc_wire_provider::auth::CredentialSource>,
     pub request: Request,
     pub request_timeout_seconds: u64,
+    pub compact_threshold: usize,
     pub request_id: Option<String>,
     pub output_targets:Vec<protocol::output::Target>,
     pub result_delivery:protocol::output::ResultDelivery,
@@ -39,6 +40,12 @@ pub fn configuration() -> Rule {
                 metadata:json!({"id":"responses-url","description":"Absolute http/https URL without userinfo or fragment; caller explicitly owns endpoint trust"}),
                 check:|v|v.as_str().is_some_and(|s|reqwest::Url::parse(s).is_ok_and(|u|matches!(u.scheme(),"http"|"https")&&u.host_str().is_some()&&u.username().is_empty()&&u.password().is_none()&&u.fragment().is_none())),error:"input_invalid",
             })),
+            Field::defaulted(
+                "compact_threshold",
+                Rule::integer(mrc_wire_provider::turn::MIN_COMPACT_THRESHOLD as u64, usize::MAX as u64,
+                    "Provider input-token threshold for automatic Responses compaction.", false),
+                json!(mrc_wire_provider::turn::default_compact_threshold()),
+            ),
             Field::required("credentials", definitions::credentials()),
             Field::optional("credential_source", Rule::credential_source()),
             Field::required("settings", definitions::settings()),
@@ -137,6 +144,7 @@ pub fn decode(bytes: &[u8]) -> Result<Input, Rejected> {
             settings: wire.config.settings,
         },
         request_timeout_seconds: wire.config.request_timeout_seconds,
+        compact_threshold: wire.config.compact_threshold,
         request_id: wire.request_id,
         output_targets:wire.output_targets,result_delivery:wire.result_delivery,
         response_url: wire.config.response_url,
@@ -145,6 +153,19 @@ pub fn decode(bytes: &[u8]) -> Result<Input, Rejected> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn automatic_compaction_has_a_validated_token_threshold() {
+        let mut invocation = value();
+        let parse = |v:&Value| decode(&serde_json::to_vec(v).unwrap());
+        assert_eq!(parse(&invocation).unwrap().compact_threshold, 100_000);
+        invocation["config"]["compact_threshold"] = json!(1_000);
+        assert_eq!(parse(&invocation).unwrap().compact_threshold, 1_000);
+        for bad in [json!(999), json!(0), json!(-10), json!(null), json!("100000")] {
+            invocation["config"]["compact_threshold"] = bad;
+            assert!(parse(&invocation).is_err());
+        }
+    }
+
     fn value() -> Value {
         json!({"protocol":"mrc-component","trace_id":"12345678-1234-4234-8234-123456789abc","version":1,"operation":"turn","input":{"context":[{"type":"message","message":{"role":"user","content":"hello"}}]},"config":{"credentials":{"access_token":"fixture","expires_at":u64::MAX},"settings":{"model":"fixture","instructions":"","reasoning_effort":"low","reasoning_summary":"none","reasoning_context":"current_turn"}}})
     }

@@ -196,12 +196,16 @@ notes=[e['message']['content'] for e in entries if e['type']=='message' and e['m
 goal=[note for note in notes if note.startswith('Goal Scratch')]
 scratch=[note for note in notes if note.startswith('Run Scratch')]
 assert len(goal)==1 and 'Broker route' in goal[0] and 'server-raven' not in goal[0]
+compact=sys.argv[1]=='compact'
 if idx==1: assert not scratch
 else:
- assert len(scratch)==1
- view=json.loads(scratch[0].split('\\n',1)[1])
- assert len(view)==2
- regular, progress=view
+ batches=[json.loads(note.split('\\n',1)[1]) for note in scratch]
+ ids=[[item['id'] for item in batch] for batch in batches]
+ assert ids==([[1,2]] if compact and idx==4 else [[1,2],[1],[2]][:idx-1]),ids
+ assert 'Changes since' not in scratch[0]
+ assert all('Changes since' in note for note in scratch[1:])
+ current={item['id']:item for batch in batches for item in batch}
+ regular, progress=current[1],current[2]
  assert regular['body']==('6' if idx==2 else '7')
  assert regular['created_turn']==1 and regular['turn']==min(idx-1,2)
  assert progress['id']==2 and progress['created_turn']==1
@@ -216,8 +220,14 @@ if idx==1: calls=[dict(id='c1',name='run_scratch_write',arguments=dict(title='in
 if idx==2: calls=[dict(id='c2',name='run_scratch_revise',arguments=dict(id=1,expected_revision=1,title='input',body='7'))]
 if idx==3: calls=[dict(id='p2',name='run_progress_update',arguments=dict(progress='Value checked',prospect=''))]
 base=dict(protocol='mrc-component',version=1,trace_id=r['trace_id'],request_id=r['request_id'])
+output=[dict(type='function_call',name=c['name'],call_id=c['id'],status='completed',
+             arguments=json.dumps(c['arguments'])) for c in calls]
+if compact and idx==3:
+ output.insert(0,dict(type='compaction',encrypted_content='fixture-pad-checkpoint'))
+if not calls:
+ output=[dict(type='message',role='assistant',status='completed',content=[dict(type='output_text',text='VERIFIED')])]
 print(json.dumps(dict(base,result=dict(result_complete=True,turn=dict(text='' if calls else 'VERIFIED',calls=calls,
- continuation=dict(provider='fixture',output=[]))))))
+ continuation=dict(version=1,provider='openai_responses',output=output))))))
 """
 
 
@@ -233,10 +243,11 @@ def run_rounds(root):
             "settings":settings,"turn_endpoint":{"command":sys.executable,"args":[str(turn)]},
             "execute_endpoint":{"command":str(BINS / "mrc-execute"),"args":["invoke"]},
             "tool_binaries":list(tools),"tool_config":tools,"max_turns":4}
-    for _ in range(2):
+    for mode in ("append","compact"):
+        config["turn_endpoint"]["args"]=[str(turn),mode]
         result=invoke("mrc-run","run",{"history":[],"items":[{"type":"message","message":{"role":"user","content":"fixture"}}]},config)
         assert "VERIFIED" in json.dumps(result), result
-    print("PASS  Two fresh Runs each present exactly one evolving pad and a bounded Goal index")
+    print("PASS  Scratch changes append once and current Run and Goal views return after compaction")
 
 
 def live_inspection(root):

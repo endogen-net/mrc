@@ -183,6 +183,8 @@ fn advertisement_covers_the_owned_contract_and_sensitive_fields() {
     assert_eq!(properties["max_turns"]["anyOf"][0]["maximum"], json!(usize::MAX));
     assert_eq!(properties["max_tool_calls"]["default"], Value::Null);
     assert_eq!(properties["max_tool_calls"]["anyOf"][0]["minimum"], 0);
+    assert_eq!(properties["compact_threshold"]["default"], 100_000);
+    assert_eq!(properties["compact_threshold"]["minimum"], 1_000);
     assert_eq!(properties["request_timeout_seconds"]["default"], 0);
     assert_eq!(properties["tool_timeout_seconds"]["default"], 0);
     assert_eq!(properties["dynamic_reasoning"]["default"], true);
@@ -340,6 +342,7 @@ fn definition_bounds_shapes_and_required_fields_reject_before_child_effects() {
         ("unexpected", json!(true)),
         ("max_turns", json!(0)),
         ("max_turns", json!(-1)),
+        ("compact_threshold", json!(999)),
         ("request_timeout_seconds", json!(1.0)),
         ("observation", Value::Null),
         ("tool_binaries", json!([""])),
@@ -480,6 +483,7 @@ fn input_establishes_owned_conversation_and_declared_defaults() {
     let fields = &ad.contracts[0].request["properties"]["config"]["properties"];
     assert_eq!(request.max_turns, None);
     assert_eq!(request.max_tool_calls, None);
+    assert_eq!(fields["compact_threshold"]["default"], request.compact_threshold);
     assert!(fields["max_turns"]["default"].is_null());
     assert!(fields["max_tool_calls"]["default"].is_null());
     assert_eq!(

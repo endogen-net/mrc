@@ -22,7 +22,7 @@ Saving profiles does not start tunnels or services.
 ## Connect an existing custom profile
 
 Retaining results in Artifact and exposing retrieval are separate selections. All
-three must be present for usable older-result references:
+three are needed to capture new results and read them back through Gate.
 
 1. The runtime selects `execution.artifact` with the intended Artifact executable
    and store root, so original tool exchanges are retained.
@@ -40,13 +40,15 @@ Saving configuration does not reload Gate; if its target needs changing, the
 operator manages that service separately. Verify discovery with Execute and a
 bounded read through the configured Gate, not just socket/file existence.
 
-Run defaults to a 96 KiB window for full tool results. The model sees each
-fresh result in full at least once. After a result leaves that window, its
-position carries a retrieval reference or an explicit indication that no
-reference was supplied. When the call leaves the outer interaction window
-(128 calls by default), its result and references leave automatic input with
-it. Run preserves the original evidence independently of which retrieval
-tools are exposed.
+## Finding a saved result
+
+Provider compaction removes earlier tool exchanges from automatic input. State
+and Artifact keep their recorded evidence. Run sends no replacement list of
+references. When the [State tools](../state/README.md#following-an-interaction-back-to-its-calls)
+are available, use `state_interaction_calls` to find the call number. For example,
+`{"from":17,"through":17,"view":"result"}` reads call 17 in the current trace.
+The returned entry's `detail.reference` contains any recorded retrieval operands.
+For an earlier interaction, also supply `interaction_id`.
 
 Use `reference.retrieve_response` for the retained tool reply. A shell reply
 can contain an excerpt. When present, `reference.retrieve_stdout` and
@@ -54,11 +56,6 @@ can contain an excerpt. When present, `reference.retrieve_stdout` and
 For a single range, read `encoding` before interpreting `data`. The tool
 returns valid UTF-8 as text and binary ranges as base64. Advance by
 `bytes_read`, including when a range ends inside a multibyte character.
-
-`tests/components/run/artifact_window.rs` uses a one-byte budget and 34 real
-command results to exercise fresh batches, older references and original
-evidence. The test without a selected retrieval tool also reads the captured
-stream through the native Artifact contract.
 
 ## Batch retrieval
 

@@ -449,12 +449,15 @@ fn config_fields() -> Vec<Field> {
             ),
             Value::Null,
         ),
-        default(required("tool_call_bytes", "Full call byte budget including arguments. Fresh calls always appear once.", false, Rule::Integer(1,usize::MAX as u64)), json!(super::default_tool_call_bytes())),
-        default(required("tool_interaction_window", "Keep the latest N tool interactions by call ID, including their results and references. Fresh batches appear once.", false, Rule::Integer(1,usize::MAX as u64)), json!(super::default_tool_interaction_window())),
-        default(required("tool_result_bytes", "Full result byte budget. Fresh results always appear once.", false, Rule::Integer(1,usize::MAX as u64)), json!(super::default_tool_result_bytes())),
-        default(required("assistant_message_window", "Recent Turns containing assistant messages.", false, Rule::Integer(1,100_000)), json!(super::default_continuation_window())),
-        default(required("reasoning_summary_window", "Recent reasoning items with readable summaries.", false, Rule::Integer(1,100_000)), json!(super::default_continuation_window())),
-        default(required("encrypted_reasoning_window", "Recent encrypted reasoning items.", false, Rule::Integer(1,100_000)), json!(super::default_continuation_window())),
+        default(
+            required(
+                "compact_threshold",
+                "Input token threshold for automatic compaction by the provider.",
+                false,
+                Rule::Integer(super::super::turn::MIN_COMPACT_THRESHOLD as u64, usize::MAX as u64),
+            ),
+            json!(super::super::turn::default_compact_threshold()),
+        ),
         default(
             required(
                 "dynamic_reasoning",

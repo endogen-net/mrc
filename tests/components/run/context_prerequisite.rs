@@ -36,7 +36,7 @@ elif recording and len(results)==2:
 else:
  if recording:
   read=results[-1]['output']['output']
-  assert base64.b64decode(read['data']).startswith(b'{')
+  assert read['encoding']=='utf8' and read['data'].startswith('{')
   assert read['bytes_read']==4096 and read['truncated'] is True
  text='done';calls=[]
  output=[dict(type='message',id='msg',status='completed',role='assistant',content=[dict(type='output_text',text=text,annotations=[])])]
@@ -78,10 +78,19 @@ results=[e for e in outcome['result']['evidence']['history'] if e['type']=='tool
 assert len(results)==(3 if recording else 2)
 expected=bytes(range(256))*8192
 for i,e in enumerate(results[:2]):
- # Earlier references and bounded representations survive later turns unchanged.
- for r in requests[i+1:]:
-  assert [x for x in r['history'] if x['type']=='tool_result' and x['id']==e['id']]==[e]
+ # A projected delivery stays unchanged until compaction. Evidence retains the full exchange.
+ projected=[x for x in requests[i+1]['history'] if x['type']=='tool_result' and x['id']==e['id']]
+ assert len(projected)==1
+ for r in requests[i+2:]:
+  assert [x for x in r['history'] if x['type']=='tool_result' and x['id']==e['id']]==projected
  reference=e['output']['reference']
+ if recording:
+  view=projected[0]['output']
+  assert view['reference']['retrieve_response']==reference['retrieve_response']
+  assert view['output']['stdout']['excerpt']==e['output']['output']['stdout']['excerpt']
+  assert 'retained' not in view['output']['stdout']
+ else:
+  assert projected==[e]
  if not recording:
   assert len(e['output']['output']['stdout']['excerpt']['data'])==87384
   assert reference is None and e['output']['output']['stdout']['retained'] is None

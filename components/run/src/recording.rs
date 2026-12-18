@@ -27,9 +27,6 @@ pub struct Recording {
     steering_after:Option<usize>,
     pub workdir:Option<String>,
     reported:std::collections::BTreeSet<String>,
-    // These are indices in the append-only live history. A pending recall
-    // must not delay persistence of unrelated tool results or steering.
-    pending_recalls:Vec<usize>,
     model_count:usize,
     execution_count:usize,
     artifacts:Value,
@@ -40,7 +37,7 @@ pub struct Recording {
 impl Recording {
     pub fn new(config:Option<Config>, supplied_history_count:usize, trace_id: ::protocol::correlation::TraceId, output_targets:Vec<protocol::output::Target>) -> Self {
         let status=config.as_ref().map(|_|Status {interaction_id:None,conversation_count:0,evidence_count:0,settlement_confirmed:false,failed:false,unrecorded_conversation_count:0,unrecorded_evidence_count:0,failure_stage:None});
-        Self { trace_id,output_targets,config,status,pending_recalls:Vec::new(),history_count:supplied_history_count,steering_after:None,workdir:None,reported:Default::default(),model_count:0,execution_count:0,artifacts:json!([]),sequence:0,write_uncertain:false }
+        Self { trace_id,output_targets,config,status,history_count:supplied_history_count,steering_after:None,workdir:None,reported:Default::default(),model_count:0,execution_count:0,artifacts:json!([]),sequence:0,write_uncertain:false }
     }
     fn scope_id(&self)->Option<&str> {
         match &self.config.as_ref().expect("selected recording").scope { Scope::Scoped {scope_id,..}=>Some(scope_id),Scope::Standalone=>None }
@@ -202,11 +199,9 @@ impl Recorder<Value> for Recording {
     async fn checkpoint(&mut self,history:&[Entry<Value>],model:&[Value],execution:&[Value],artifacts:&[TurnArtifact])->Result<(),Failure> {
         if self.config.is_none() {return Ok(());}
         let mut conversation=vec![];
-        let mut pending = Vec::new();
         let steering=self.steering_after.take();
-        for index in self.pending_recalls.iter().copied().chain(self.history_count..history.len()) {
-            match &history[index] {
-                Entry::PendingRecall {..} => pending.push(index),
+        for entry in &history[self.history_count..] {
+            match entry {
                 Entry::Message(message)=>{
                     let mut row=json!({"kind":"message","role":message.role,"content":message.content});
                     if let Some(n)=steering {row["steering_after_calls"]=json!(n);}
@@ -239,7 +234,6 @@ impl Recorder<Value> for Recording {
                 }
             }
         }
-        self.pending_recalls=pending;
         self.history_count=history.len();self.model_count=model.len();self.execution_count=execution.len();self.artifacts=artifact_value;
         Ok(())
     }

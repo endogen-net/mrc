@@ -13,6 +13,7 @@ import uuid
 
 class Provider(http.server.BaseHTTPRequestHandler):
     request_bytes = []
+    checkpoint = {'type': 'compaction', 'id': 'cp1', 'encrypted_content': 'private-checkpoint'}
 
     def log_message(self, *_):
         pass
@@ -20,9 +21,12 @@ class Provider(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers['Content-Length']))
         self.request_bytes.append(len(body))
-        response = {'status': 'completed', 'output': [
+        assert json.loads(body)['context_management'] == [{'type': 'compaction', 'compact_threshold': 100000}]
+        response = {'status': 'completed', 'output': [self.checkpoint,
             {'type': 'message', 'id': 'm1', 'role': 'assistant', 'status': 'completed',
              'content': [{'type': 'output_text', 'text': 'answer', 'annotations': []}]}],
+            'input_transformations': [{'type': 'reasoning', 'action': 'removed',
+                                       'id': 'rs_fixture', 'reason': 'prefix_mismatch'}],
             'usage': {'input_tokens': 2, 'output_tokens': 1, 'total_tokens': 3}}
         body = ('data: ' + json.dumps({'type': 'response.completed', 'response': response}) + '\n\n').encode()
         self.send_response(200)
@@ -103,11 +107,17 @@ def main():
             assert not errors and len(frames) == 3, (errors, frames)
             run = next(f['values'][''] for f in frames if f['surface'] == 'run.stats')
             turns = [f['values'][''] for f in frames if f['surface'] == 'turn.stats']
-            assert run['turn'] == 1 and run['body']['steering_bytes'] == 0 and run['body']['full_results_bytes'] == 0, run
+            assert run['turn'] == 1 and run['body']['steering_bytes'] == 0 and run['body']['tool_result_bytes'] == 0, run
+            assert run['compact_threshold'] == 100_000 and run['body']['provider_compaction_bytes'] == 0, run
             assert all(t['request_id'] == run['request_id'] for t in turns)
             assert turns[0]['usage'] is None and turns[-1]['usage']['input_tokens'] == 2
             assert turns[-1]['request_bytes'] == Provider.request_bytes[-1]
-            for secret in ['synthetic-token', 'private instructions', 'private prompt']:
+            assert 'compaction' not in turns[0] and 'reasoning_removed' not in turns[0]
+            assert turns[-1]['compaction'] == {
+                'items': 1, 'bytes': len(json.dumps(Provider.checkpoint, separators=(',', ':')).encode())}
+            assert turns[-1]['reasoning_removed'] == {'prefix_mismatch': 1}
+            assert b'private-checkpoint' not in result.stdout
+            for secret in ['synthetic-token', 'private instructions', 'private prompt', 'private-checkpoint', 'rs_fixture']:
                 assert secret not in json.dumps(frames)
             print('PASS: Run/Turn stats via real output sockets; exact sent bytes, usage, correlation, no content capture.')
     finally:

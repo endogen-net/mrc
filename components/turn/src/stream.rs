@@ -11,7 +11,8 @@ pub(crate) fn accept_observed(
     if matches!(event["type"].as_str(), Some("response.completed" | "response.failed" | "response.incomplete"))
         && let Some(response) = event.get("response").filter(|v| v.is_object())
     {
-        observer.emit(crate::observation::Event::FinalResponse { response });
+        let context = crate::observation::context_summary(response, state.items.values());
+        observer.emit(crate::observation::Event::FinalResponse { response, context });
     }
     let failing_unit=event.clone();
     state.accept(event).map_err(|mut failure|{failure.facts.insert("failing_event".into(),failing_unit);failure})
@@ -119,24 +120,33 @@ impl StreamState {
         }
         let result = (|| {
             if event["type"] == "response.completed" && !self.items.is_empty() {
-                if self.items.keys().copied().ne(0..self.items.len()) {
-                    let mut failure=Failure::uncertain("provider_missing_item");
-                    failure.facts=json!({"boundary":"completed_items","observed_indexes":self.items.keys().collect::<Vec<_>>(),
-                        "expected_indexes":(0..self.items.len()).collect::<Vec<_>>()}).as_object().unwrap().clone();
-                    return Err(failure);
-                }
                 let snapshot = event["response"]["output"]
                     .as_array()
                     .ok_or(Failure::uncertain("provider_response_invalid"))?;
-                let items: Vec<_> = self.items.values().cloned().collect();
-                // Neither source may silently discard replay data from the other.
-                if !snapshot.is_empty() && snapshot != &items {
-                    let mut failure=Failure::uncertain("provider_conflicting_output");
-                    failure.facts=json!({"boundary":"completed_output","completed_items":items,"snapshot":snapshot,
-                        "first_mismatch_index":snapshot.iter().zip(&items).position(|(a,b)|a!=b).unwrap_or(snapshot.len().min(items.len()))}).as_object().unwrap().clone();
-                    return Err(failure);
+                if snapshot.is_empty() {
+                    if self.items.keys().copied().ne(0..self.items.len()) {
+                        let mut failure=Failure::uncertain("provider_missing_item");
+                        failure.facts=json!({"boundary":"completed_items","observed_indexes":self.items.keys().collect::<Vec<_>>(),
+                            "expected_indexes":(0..self.items.len()).collect::<Vec<_>>()}).as_object().unwrap().clone();
+                        return Err(failure);
+                    }
+                    event["response"]["output"] = json!(self.items.values().collect::<Vec<_>>());
+                } else {
+                    // A final snapshot may supply compaction metadata without its
+                    // own done events. No tool call or message may be inferred.
+                    let mismatch = snapshot.iter().enumerate().position(|(index, item)| {
+                        match self.items.get(&index) {
+                            Some(done) => done != item,
+                            None => !matches!(item["type"].as_str(), Some("compaction" | "configuration_update")),
+                        }
+                    }).or_else(|| self.items.range(snapshot.len()..).next().map(|(index, _)| *index));
+                    if let Some(index) = mismatch {
+                        let mut failure=Failure::uncertain("provider_conflicting_output");
+                        failure.facts=json!({"boundary":"completed_output","completed_items":self.items.values().collect::<Vec<_>>(),
+                            "snapshot":snapshot,"first_mismatch_index":index}).as_object().unwrap().clone();
+                        return Err(failure);
+                    }
                 }
-                event["response"]["output"] = json!(items);
             }
             event_turn(&event)
         })();
@@ -175,6 +185,24 @@ fn event_turn(event: &Value) -> Result<Option<Turn>, Failure> {
         _ => Ok(None),
     }
 }
+fn valid_update(item: &Value) -> bool {
+    let effort = item.pointer("/reasoning/effort");
+    let format = item.pointer("/text/format");
+    (effort.is_some() || format.is_some())
+        && effort.is_none_or(|v| serde_json::from_value::<Effort>(v.clone()).is_ok())
+        && format.is_none_or(Value::is_object)
+}
+
+/// Run can append a configuration change between requests. A provider can
+/// emit a replacement for earlier updates immediately after compaction.
+pub(crate) fn valid_replay_output(output: &Value) -> bool {
+    if let Some([item]) = output.as_array().map(Vec::as_slice)
+        && item["type"] == "configuration_update" {
+        return valid_update(item);
+    }
+    normalize(&json!({"status":"completed","output":output})).is_ok()
+}
+
 pub(crate) fn normalize(response: &Value) -> Result<Turn, Failure> {
     let bad = || Failure::uncertain("provider_response_invalid");
     if response.get("status").and_then(Value::as_str) != Some("completed") {
@@ -187,7 +215,7 @@ pub(crate) fn normalize(response: &Value) -> Result<Turn, Failure> {
     let mut text = String::new();
     let mut calls = vec![];
     let mut ids = std::collections::HashSet::new();
-    for item in output {
+    for (index, item) in output.iter().enumerate() {
         match item.get("type").and_then(Value::as_str).ok_or_else(bad)? {
             "message" => {
                 if item.get("role").and_then(Value::as_str) != Some("assistant")
@@ -246,6 +274,18 @@ pub(crate) fn normalize(response: &Value) -> Result<Turn, Failure> {
                 calls.push(call);
             }
             "reasoning" => {}
+            "compaction" => {
+                // No output from a tool in this response can have been sent
+                // back yet. Pruning its call would orphan the eventual result.
+                if !calls.is_empty() || item["encrypted_content"].as_str().is_none_or(|s| s.is_empty()) {
+                    return Err(bad());
+                }
+            }
+            "configuration_update" => {
+                if index == 0 || output[index-1]["type"] != "compaction" || !valid_update(item) {
+                    return Err(bad());
+                }
+            }
             _ => return Err(Failure::new("provider_output_unsupported")),
         }
     }
@@ -279,6 +319,48 @@ mod tests {
         assert_eq!(failure.facts["observed_bytes"],16_777_217);
         assert_eq!(failure.facts["limit_bytes"],16_777_216);
     }
+    #[test]
+    fn compaction_and_carried_settings_are_replayed_without_authorizing_calls_twice() {
+        let output = vec![
+            json!({"type":"compaction","id":"cp_1","encrypted_content":"sealed","extra":true}),
+            json!({"type":"configuration_update","reasoning":{"effort":"high"},"text":{"format":{"type":"text"}}}),
+            json!({"type":"function_call","status":"completed","call_id":"c1","name":"read","arguments":"{}"}),
+        ];
+        for (start, use_snapshot) in [(0, true), (0, false), (2, true), (3, true)] {
+            let mut state = StreamState::default();
+            for (index, item) in output.iter().enumerate().skip(start) {
+                let event = json!({"type":"response.output_item.done","output_index":index,"item":item});
+                assert!(state.accept(event).unwrap().is_none());
+            }
+            let snapshot = if use_snapshot { json!(output) } else { json!([]) };
+            let event = json!({"type":"response.completed","response":{"status":"completed","output":snapshot}});
+            let turn = state.accept(event).unwrap().unwrap();
+            assert_eq!(turn.provider_response["output"], snapshot);
+            assert_eq!(turn.replay.output(), output.as_slice());
+            assert!(turn.text.is_empty());
+            assert_eq!(turn.calls.len(), 1);
+            let outcome = Outcome::from_result(Ok(turn));
+            assert!(!outcome.provider_response.unwrap().to_string().contains("sealed"));
+        }
+    }
+
+    #[test]
+    fn malformed_checkpoints_or_orphaned_calls_fail_before_execution() {
+        let call = json!({"type":"function_call","status":"completed","call_id":"c1","name":"read","arguments":"{}"});
+        let checkpoint = json!({"type":"compaction","encrypted_content":"opaque"});
+        for output in [
+            json!([{"type":"compaction"}]), json!([{"type":"compaction","encrypted_content":""}]),
+            json!([{"type":"compaction","encrypted_content":false}]),
+            json!([checkpoint,{"type":"configuration_update"}]),
+            json!([checkpoint,{"type":"configuration_update","reasoning":{"effort":"invalid"}}]),
+            json!([{"type":"configuration_update","reasoning":{"effort":"high"}}]),
+            json!([call,checkpoint]),
+        ] {
+            let failure = normalize(&json!({"status":"completed","output":output})).unwrap_err();
+            assert_eq!(failure.code, "provider_response_invalid");
+        }
+    }
+
     #[test]
     fn duplicate_tool_arguments_are_not_authorized_calls() {
         for arguments in [r#"{"path":"first","path":"second"}"#, r#"{"nested":[{"x":1,"x":2}]}"#] {

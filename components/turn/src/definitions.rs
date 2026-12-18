@@ -71,7 +71,7 @@ impl Constraint {
                 json!({"id":"unique-tool-names","description":"Tool names must be unique within this request."})
             }
             Self::ReplayOutput => {
-                json!({"id":"provider-replay-output","description":"Validated by Turn's Responses normalizer, not a caller formatter. Only message, function_call and reasoning items. Messages require role assistant, status completed and content array of output_text/text or refusal/refusal strings. Function calls require status completed, nonempty unique call_id, nonempty name, arguments containing serialized JSON object, optional namespace exactly mrc, and async absent/null/false. Reasoning fields and all extra provider fields are preserved verbatim. Completed empty output is a valid provider result. Unknown item/content types or malformed/incomplete output are rejected."})
+                json!({"id":"provider-replay-output","description":"Validated by Turn's Responses normalizer, not a caller formatter. Only message, function_call, reasoning, compaction and configuration_update items. Compaction requires nonempty encrypted_content. A configuration update carries reasoning.effort or text.format or both, either alone in prepared input or immediately after compaction. Messages require role assistant, status completed and content array of output_text/text or refusal/refusal strings. Function calls require status completed, nonempty unique call_id, nonempty name, arguments containing serialized JSON object, optional namespace exactly mrc, and async absent/null/false. Reasoning fields and all extra provider fields are preserved verbatim. Completed empty output is a valid provider result. Unknown item/content types or malformed/incomplete output are rejected."})
             }
             Self::Owned { metadata, .. } => metadata.clone(),
         }
@@ -88,7 +88,7 @@ impl Constraint {
                     .is_some_and(|items| items.iter().all(|t| names.insert(t["name"].as_str())))
             }
             Self::ReplayOutput => {
-                crate::stream::normalize(&json!({"status":"completed","output":value})).is_ok()
+                crate::stream::valid_replay_output(value)
             }
             Self::Owned { check, .. } => check(value),
         }

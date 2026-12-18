@@ -55,10 +55,7 @@ pub async fn run_with_text(
     // Admission and current-input events share one ordered publication path.
     provider.select_outputs(request.output_targets.clone(), publisher);
     provider.user_input(user_input);
-    provider.replay_limits=request.replay_limits;
-    provider.tool_call_bytes=request.tool_call_bytes;
-    provider.tool_interaction_window=request.tool_interaction_window;
-    provider.tool_result_bytes=request.tool_result_bytes;
+    provider.compact_threshold=request.compact_threshold;
     provider.artifact=request.artifact.clone();
     provider.initial_entries(history.len());
     provider.select_streaming(text);

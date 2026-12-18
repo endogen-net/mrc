@@ -74,6 +74,49 @@ fn frames(output: &[u8]) -> Vec<StreamFrame> {
     }).collect()
 }
 #[test]
+fn automatic_compaction_replays_sealed_checkpoint_and_latest_settings_on_the_wire() {
+    let cp = json!({"type":"compaction","id":"cp_1","encrypted_content":"SEALED_CHECKPOINT"});
+    let update = json!({"type":"configuration_update","reasoning":{"effort":"high"}});
+    let call = json!({"type":"function_call","status":"completed","name":"read","call_id":"c1","arguments":"{}"});
+    let (url, provider) = server(vec![
+        json!({"type":"response.output_item.done","output_index":0,"item":cp}),
+        json!({"type":"response.output_item.done","output_index":1,"item":update}),
+        json!({"type":"response.output_item.done","output_index":2,"item":call}),
+        json!({"type":"response.completed","response":{"status":"completed","output":[]}})
+    ], None);
+    let mut first = request(&url, None, "none");
+    first["config"]["compact_threshold"] = json!(16_384);
+    first["input"]["tools"] = json!([{"name":"read","description":"read fixture","parameters":{"type":"object"}}]);
+    first["input"]["context"].as_array_mut().unwrap().push(json!({
+        "type":"continuation","continuation":mrc_wire_provider::turn::effort_update(&mrc_wire_provider::turn::Effort::High)
+    }));
+    let out = start(&first).wait_with_output().unwrap();
+    assert!(out.status.success(), "{:?}", out.stderr);
+    let sent = provider.join().unwrap();
+    assert_eq!(sent["context_management"], json!([{"type":"compaction","compact_threshold":16_384}]));
+    assert_eq!(sent["reasoning"]["effort"], "low");
+    assert_eq!(sent["input"][1], update);
+    let mut product: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let replay = product["result"]["turn"]["continuation"].take();
+    assert_eq!(replay["output"], json!([cp, update, call]));
+    assert!(!product.to_string().contains("SEALED_CHECKPOINT"));
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("SEALED_CHECKPOINT"));
+
+    let (url, provider) = server(vec![terminal("done")], None);
+    first["config"]["response_url"] = json!(url);
+    first["input"]["context"] = json!([
+        {"type":"continuation","continuation":replay},
+        {"type":"tool_result","id":"c1","output":{"ok":true}}
+    ]);
+    let out = start(&first).wait_with_output().unwrap();
+    assert!(out.status.success(), "{:?}", out.stderr);
+    let sent = provider.join().unwrap();
+    assert_eq!(sent["context_management"], json!([{"type":"compaction","compact_threshold":16_384}]));
+    assert_eq!(sent["input"], json!([cp, update, call,
+        {"type":"function_call_output","call_id":"c1","output":json!({"ok":true}).to_string()}]));
+}
+
+#[test]
 fn updates_arrive_before_completion_and_final_answer_does_not_contain_reasoning() {
     let (release, wait) = mpsc::channel();
     let (url, provider) = server(vec![delta("summary", "Public summary"), delta("answer", "Hello 界"), terminal("Hello 界")], Some(wait));

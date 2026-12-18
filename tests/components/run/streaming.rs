@@ -41,11 +41,11 @@ if mode=='failure':
 calls=[];text='Final answer'
 if mode=='tools' and not any(e['type']=='tool_result' for e in r['input']['context']):
  calls=[dict(id='one',name='exec',arguments=dict(command='printf tool',cwd=directory,timeout_seconds=5,max_output_bytes=1024))];text=''
-if mode=='window':
+if mode=='inline':
  n=sum(e['type']=='tool_result' for e in r['input']['context'])
  if n<4:
-  calls=[dict(id='window-'+str(n),name='exec',arguments=dict(command='python3 -c \'print("x"*10000)\'',cwd=directory,timeout_seconds=5,max_output_bytes=32768))];text=''
-if mode in ('tools','window'):
+  calls=[dict(id='inline-'+str(n),name='exec',arguments=dict(command='python3 -c \'print("x"*30000)\'',cwd=directory,timeout_seconds=5,max_output_bytes=32768))];text=''
+if mode in ('tools','inline'):
  with open(directory+'/requests','a') as f:f.write(json.dumps(r)+'\n')
 final=dict(base,result=dict(result_complete=True,turn=dict(text=text,calls=calls,continuation={'provider':'fixture','output':[]})))
 if mode=='refusal':
@@ -69,15 +69,14 @@ impl Fixture {
     "turn_endpoint":{"command":"/usr/bin/python3","args":[path,mode,dir.path()]},
     "execute_endpoint":{"command":"/no-execute","args":[]},"max_turns":3}});
   if mode=="single" {request["config"].as_object_mut().unwrap().remove("output_mode");}
-  if mode=="tools" || mode=="window" {
+  if mode=="tools" || mode=="inline" {
    let root=support::root();
    request["config"]["execute_endpoint"]=json!({"command":support::binary("execute/target/debug/mrc-execute"),"args":["invoke"]});
    request["config"]["tool_binaries"]=json!([support::binary("tools/exec/target/debug/mrc-tool-exec")]);
   }
-  if mode=="window" {
+  if mode=="inline" {
    request["config"]["tool_binaries"].as_array_mut().unwrap().push(json!(support::binary("tools/artifact/target/debug/mrc-tool-artifact")));
    request["config"]["runtime"]=json!({"gate_sockets":{"artifact":dir.path().join("unused-gate.sock")}});
-   request["config"]["tool_result_bytes"]=json!(1);
    request["config"]["max_turns"]=json!(5);
    request["config"]["artifact"]=json!({"binary":support::binary("artifact/target/debug/mrc-artifact"),"store_root":dir.path().join("artifacts")});
   }
@@ -274,23 +273,21 @@ fn tool_continuations_do_not_echo_the_initial_prompt_again() {
  assert_eq!(stats.len(),2);
  for record in &stats {
   let body=&record.values[""]["body"];
-  let sum:u64=["tools_bytes","steering_bytes","full_results_bytes","references_bytes","calls_bytes","arguments_bytes","assistant_messages_bytes","summaries_bytes","encrypted_bytes","reasoning_fields_bytes","unavailable_bytes"]
+  let sum:u64=["tools_bytes","steering_bytes","tool_result_bytes","calls_bytes","arguments_bytes","assistant_messages_bytes","summaries_bytes","encrypted_bytes","reasoning_fields_bytes","provider_compaction_bytes","configuration_update_bytes","restored_context_bytes"]
    .iter().map(|k|body[k].as_u64().unwrap()).sum();
   assert_eq!(body["total_bytes"],sum);
+  assert_eq!(record.values[""]["compact_threshold"],100_000);
+  assert_eq!(body["provider_compaction_bytes"],0);
  }
-
- let value=&stats[1].values[""];
- assert_eq!(value["tool_result_window"]["budget_bytes"],96*1024);
- assert_eq!(value["tool_result_window"]["full"]["items"],1);
- assert_eq!(value["tool_result_window"]["referenced"]["items"],0);
- assert_eq!(value["body"]["full_results_bytes"],value["tool_result_window"]["full"]["bytes"]);
- assert!(value["body"]["total_bytes"].as_u64().unwrap()>value["body"]["full_results_bytes"].as_u64().unwrap());
+ let body=&stats[1].values[""]["body"];
+ assert!(body["tool_result_bytes"].as_u64().unwrap()>0);
+ assert!(body["total_bytes"].as_u64().unwrap()>body["tool_result_bytes"].as_u64().unwrap());
  assert_eq!(events.iter().filter(|e|**e=="tools_discovering").count(),2);
 }
 
 #[test]
-fn recent_result_window_projects_only_model_input_and_keeps_complete_evidence() {
- let fixture=Fixture::new("window");
+fn uncompacted_results_remain_inline_with_complete_evidence() {
+ let fixture=Fixture::new("inline");
  let output=fixture.start().wait_with_output().unwrap();
  assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
  let frames=frames(&output.stdout);let result=last_result(&frames);
@@ -299,19 +296,16 @@ fn recent_result_window_projects_only_model_input_and_keeps_complete_evidence() 
  assert_eq!(requests.len(),5);
  for (invocation,request) in requests.iter().enumerate().skip(1) {
   let results:Vec<_>=request["input"]["context"].as_array().unwrap().iter().filter(|e|e["type"]=="tool_result").collect();
+  assert_eq!(results.len(),invocation);
   for (n,entry) in results.iter().enumerate() {
-   assert_eq!(entry["id"],format!("window-{n}"));
-   if n+1<invocation {
-    assert_eq!(entry["output"]["output_omitted"],true);
-    let args=&entry["output"]["reference"]["retrieve_response"];
-    let path=std::path::Path::new(args["store_root"].as_str().unwrap()).join(args["artifact_id"].as_str().unwrap()).join("content").join(args["relative_path"].as_str().unwrap());
-    let retained:Value=serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert!(serde_json::to_vec(&retained["result"]).unwrap().len()>8192);
-   } else {
-    assert!(serde_json::to_vec(&entry["output"]["output"]).unwrap().len()>8192);
-    assert_eq!(entry["output"]["output"]["command_success"],true);
-    assert!(entry["output"]["output_omitted"].is_null());
-   }
+   assert_eq!(entry["id"],format!("inline-{n}"));
+   assert!(serde_json::to_vec(&entry["output"]["output"]).unwrap().len()>24*1024);
+   assert_eq!(entry["output"]["output"]["command_success"],true);
+   assert!(entry["output"]["output_omitted"].is_null());
+   let args=&entry["output"]["reference"]["retrieve_response"];
+   let path=std::path::Path::new(args["store_root"].as_str().unwrap()).join(args["artifact_id"].as_str().unwrap()).join("content").join(args["relative_path"].as_str().unwrap());
+   let retained:Value=serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+   assert!(serde_json::to_vec(&retained["result"]).unwrap().len()>24*1024);
   }
  }
  let evidence=result.evidence.as_ref().unwrap();
@@ -319,7 +313,7 @@ fn recent_result_window_projects_only_model_input_and_keeps_complete_evidence() 
   mrc_wire_provider::turn::Entry::ToolResult {output,..}=>Some(output),_=>None,
  }).collect();
  assert_eq!(full.len(),4);
- assert!(full.iter().all(|output|output["output_omitted"].is_null() && serde_json::to_vec(&output["output"]).unwrap().len()>8192));
+ assert!(full.iter().all(|output|output["output_omitted"].is_null() && serde_json::to_vec(&output["output"]).unwrap().len()>24*1024));
 }
 #[test]
 fn effective_format_is_retained_in_final_product_for_late_subscribers(){

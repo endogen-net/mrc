@@ -112,9 +112,13 @@ impl Observer for Output {
                 self.stats=Some(stats);
             },
             Event::Stream{object}=>connection.data("provider.event",&mrc_wire_provider::turn::readable_provider_data(object)),
-            Event::FinalResponse{response}=>{
+            Event::FinalResponse{response,context}=>{
                 connection.data("provider.response",&mrc_wire_provider::turn::readable_provider_data(response));
                 if let Some(stats)=&mut self.stats {
+                    let fields = stats.as_object_mut().expect("request statistics");
+                    fields.remove("compaction");
+                    fields.remove("reasoning_removed");
+                    fields.extend(context);
                     stats["usage"]=mrc_turn::observation::usage_summary(response);
                     stats["response_status"]=response.get("status").cloned().unwrap_or(serde_json::Value::Null);
                     connection.data("turn.stats",stats);
@@ -222,6 +226,7 @@ async fn operate(cli: Cli) {
             ) {
                 Ok(mut provider) => {
                     provider.correlate(Some(i.trace_id),i.request_id.clone());
+                    provider.select_compact_threshold(i.compact_threshold);
                     if let Some(source)=i.credential_source {
                         provider.select_credential_source(source,i.trace_id,i.output_targets.clone());
                     }

@@ -21,6 +21,7 @@ pub struct OpenAi {
     credentials: Credentials,
     timeout: Duration,
     response_url: Option<String>,
+    compact_threshold: usize,
     reporting:mrc_reporting::Context,
     credential_source: Option<(mrc_wire_provider::auth::CredentialSource, protocol::TraceId, Vec<protocol::output::Target>)>,
 }
@@ -30,6 +31,15 @@ fn request_body_parts(request: &Value, request_bytes: usize) -> mrc_wire_provide
         .map(|(key,value)|(key.clone(),serde_json::to_vec(value).expect("prepared value").len())).collect();
     let object_syntax_bytes=request_bytes-fields.values().sum::<usize>();
     mrc_wire_provider::turn::RequestBodyParts::Fields{fields,object_syntax_bytes}
+}
+
+// The top-level effort belongs to the original prefix. Later changes are
+// applied in order and the latest one is the effort shown at dispatch.
+fn effective_effort(request: &Value) -> Option<&str> {
+    request["input"].as_array().into_iter().flatten().rev()
+        .filter(|item| item["type"] == "configuration_update")
+        .find_map(|item| item["reasoning"]["effort"].as_str())
+        .or_else(|| request["reasoning"]["effort"].as_str())
 }
 
 impl OpenAi {
@@ -43,6 +53,7 @@ impl OpenAi {
             credentials,
             timeout,
             response_url: None,
+            compact_threshold: mrc_wire_provider::turn::default_compact_threshold(),
             credential_source: None,
             reporting:mrc_reporting::Reporter::new("mrc-turn",env!("CARGO_PKG_VERSION")).context(None,None,Some("turn".into())),
         })
@@ -54,6 +65,9 @@ impl OpenAi {
     }
     pub fn correlate(&mut self,trace:Option<protocol::TraceId>,id:Option<String>){self.reporting=mrc_reporting::Reporter::new("mrc-turn",env!("CARGO_PKG_VERSION")).context(trace,id,Some("turn".into()));}
     pub fn select_response_url(&mut self, url: String) { self.response_url=Some(url); }
+    pub fn select_compact_threshold(&mut self, threshold: usize) {
+        self.compact_threshold = threshold;
+    }
     /// Private, explicit acquisition route; no account selection or ambient fallback.
     pub fn select_credential_source(&mut self, source: mrc_wire_provider::auth::CredentialSource,
         trace: protocol::TraceId, targets: Vec<protocol::output::Target>) {
@@ -78,6 +92,7 @@ impl OpenAi {
         let mut v = json!({"model":settings.model,"input":input,"instructions":settings.instructions,
             "reasoning":{"effort":settings.reasoning_effort,"context":settings.reasoning_context},
             "store":false,"stream":true,"parallel_tool_calls":settings.parallel_tool_calls,
+            "context_management":[{"type":"compaction","compact_threshold":self.compact_threshold}],
             "include":["reasoning.encrypted_content"]});
         // Responses represents disabled summaries as null, not the string "none".
         v["reasoning"]["summary"] = match settings.reasoning_summary {
@@ -245,6 +260,9 @@ impl OpenAi {
         if cancel.is_cancelled() {
             return Err(Failure::new("cancelled"));
         }
+        if self.compact_threshold < mrc_wire_provider::turn::MIN_COMPACT_THRESHOLD {
+            return Err(Failure::new("input_invalid"));
+        }
         let summaries = !matches!(request.settings.reasoning_summary, ReasoningSummary::None);
         let prepared = request;
         let request = self.request(&prepared.context, &prepared.settings, &prepared.tools);
@@ -254,6 +272,7 @@ impl OpenAi {
         let size = |key: &str| request.get(key).map(|v| serde_json::to_vec(v).expect("JSON serializes").len());
         let stats = json!({"unit":"serialized_utf8_bytes","request_bytes":body.len(),
             "input_bytes":size("input"),"tools_bytes":size("tools"),"instructions_bytes":size("instructions"),
+            "compact_threshold":self.compact_threshold,
             "invocation":invocation,"body_parts":body_parts,"usage":null});
         observer.emit(crate::observation::Event::RequestStats { stats: &stats });
         let url = "https://api.openai.com/v1/responses";
@@ -332,7 +351,7 @@ impl OpenAi {
                 let dispatch=mrc_wire_provider::turn::Dispatch{
                     invocation, body_parts: body_parts.clone(),
                     attempt,model:request["model"].as_str().unwrap_or_default().into(),
-                    reasoning_effort:request["reasoning"]["effort"].as_str().map(str::to_owned),
+                    reasoning_effort:effective_effort(&request).map(str::to_owned),
                     output_format:request["text"]["format"]["type"].as_str().map(str::to_owned),
                     request_bytes:body.len(),
                 };
@@ -741,7 +760,7 @@ mod tests {
             self.0.push(match e {
                 Event::Dispatch { .. } | Event::RequestStats { .. } => return,
                 Event::Stream { object } => json!({"event":"provider_stream","object":object}),
-                Event::FinalResponse { response } => json!({"event":"provider_response","response":response}),
+                Event::FinalResponse { response, .. } => json!({"event":"provider_response","response":response}),
                 Event::Error {report_id,code} => json!({"event":"provider_error","report_id":report_id,"code":code}),
                 Event::Http {status,headers} => json!({"event":"provider_http","status":status,"headers":headers}),
                 Event::Retry { attempt, delay_seconds, reason, provider_delay_seconds, report_id } => json!({"event":"provider_retry","attempt":attempt,"delay_seconds":delay_seconds,"reason":reason,"provider_delay_seconds":provider_delay_seconds,"report_id":report_id}),
@@ -792,6 +811,32 @@ mod tests {
         assert_eq!(fields.values().sum::<usize>()+object_syntax_bytes,size);
         assert_eq!(fields["input"],serde_json::to_vec(&body["input"]).unwrap().len());
     }
+    #[test]
+    fn automatic_compaction_and_effort_updates_keep_the_original_request_prefix() {
+        let mut provider = OpenAi::new(credentials(), Duration::from_secs(1)).unwrap();
+        let mut r = request();
+        let initial = provider.request(&r.context, &r.settings, &r.tools);
+        assert_eq!(initial["context_management"], json!([{"type":"compaction","compact_threshold":100_000}]));
+        assert_eq!(effective_effort(&initial), Some("low"));
+        provider.select_compact_threshold(16_384);
+        let checkpoint = json!({"version":1,"provider":"openai_responses","output":[
+            {"type":"compaction","id":"cp_1","encrypted_content":"opaque"},
+            {"type":"configuration_update","reasoning":{"effort":"medium"}}
+        ]});
+        let change = mrc_wire_provider::turn::effort_update(&Effort::High);
+        for item in [&checkpoint, &change] {
+            r.context.push(Entry::Continuation {
+                continuation: serde_json::from_value(item.clone()).unwrap()
+            });
+        }
+        let wire = provider.request(&r.context, &r.settings, &r.tools);
+        assert_eq!(wire["context_management"], json!([{"type":"compaction","compact_threshold":16_384}]));
+        assert_eq!(wire["reasoning"], initial["reasoning"]);
+        assert_eq!(wire["input"], json!([initial["input"][0], checkpoint["output"][0],
+            checkpoint["output"][1], change["output"][0]]));
+        assert_eq!(effective_effort(&wire), Some("high"));
+    }
+
     #[test]
     fn multiple_tool_calls_default_on_and_can_be_disabled() {
         let provider = OpenAi::new(credentials(), Duration::from_secs(1)).unwrap();

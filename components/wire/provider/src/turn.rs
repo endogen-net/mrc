@@ -27,6 +27,14 @@ pub enum Effort {
     Max,
     Ultra,
 }
+/// Append a Responses configuration change at its original position in live
+/// input. Keeping the original request settings preserves the earlier prefix.
+pub fn effort_update(effort: &Effort) -> Value {
+    serde_json::json!({"version":1,"provider":"openai_responses","output":[
+        {"type":"configuration_update","reasoning":{"effort":effort}}
+    ]})
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ToolDefinition {
@@ -295,7 +303,14 @@ pub struct Config {
     #[serde(default = "default_timeout")]
     #[schemars(range(min = 1, max = 3600))]
     pub request_timeout_seconds: u64,
+    /// Provider input tokens at which to compact the live Responses context.
+    #[serde(default = "default_compact_threshold")]
+    #[schemars(range(min = 1000))]
+    pub compact_threshold: usize,
 }
+
+pub const MIN_COMPACT_THRESHOLD: usize = 1_000;
+pub fn default_compact_threshold() -> usize { 100_000 }
 
 pub const DEFAULT_TIMEOUT_SECONDS: u64 = 0;
 fn default_timeout() -> u64 { DEFAULT_TIMEOUT_SECONDS }
@@ -306,6 +321,7 @@ impl Validate for Request {
     fn validate(&self) -> Result<(), Invalid> {
         self.0.validate()?;
         if self.0.operation != "turn" || self.0.input.context.is_empty()
+            || self.0.config.compact_threshold < MIN_COMPACT_THRESHOLD
             || !(0..=3600).contains(&self.0.config.request_timeout_seconds) {
             return Err(Invalid("invalid turn invocation shape"));
         }
@@ -530,6 +546,41 @@ pub fn readable_provider_data(value: &Value) -> Value {
 mod readable_projection {
     use super::*;
     #[test]
+    fn trim_only_at_the_last_live_checkpoint_and_preserve_order() {
+        let mut replay = serde_json::json!({"provider":"openai_responses","version":1,"output":[
+            {"type":"compaction","id":"cp_1","encrypted_content":"first"},
+            {"type":"reasoning","encrypted_content":"opaque"},
+            {"type":"compaction","id":"cp_2","encrypted_content":"second"},
+            {"type":"configuration_update","reasoning":{"effort":"high"}},
+            {"type":"function_call","call_id":"c1"}
+        ]});
+        let mut readable = readable_provider_data(&replay);
+        assert!(!trim_before_compaction(&mut readable));
+        let suffix = replay["output"].as_array().unwrap()[2..].to_vec();
+        assert!(trim_before_compaction(&mut replay));
+        assert_eq!(replay["output"], serde_json::json!(suffix));
+        assert!(trim_before_compaction(&mut replay));
+        assert_eq!(replay["output"], serde_json::json!(suffix));
+        assert!(!trim_before_compaction(&mut effort_update(&Effort::Low)));
+    }
+
+    #[test]
+    fn compaction_is_live_only_and_does_not_change_future_run_settings() {
+        let native = serde_json::json!({"provider":"openai_responses","version":1,"output":[
+            {"type":"compaction","id":"cp_1","encrypted_content":"opaque-checkpoint"},
+            {"type":"configuration_update","reasoning":{"effort":"high"}},
+            {"type":"message","content":[]}
+        ]});
+        let mut evidence = serde_json::json!({"result":{"turn":{"continuation":native},
+            "provider_events":[{"type":"response.output_item.done","item":native["output"][0]}],
+            "provider_response":native}});
+        readable_product(&mut evidence);
+        assert!(!evidence.to_string().contains("opaque-checkpoint"));
+        assert_eq!(native["output"][0]["encrypted_content"], "opaque-checkpoint");
+        assert_eq!(historical_continuation(&native)["output"], serde_json::json!([native["output"][2]]));
+    }
+
+    #[test]
     fn native_and_readable_views_are_independent() {
         let native = serde_json::json!({"output":[{"type":"reasoning","encrypted_content":"opaque","summary":["visible"]}],
             "events":[{"type":"response.reasoning.encrypted_content.delta","delta":"opaque","output_index":1}]});
@@ -542,30 +593,38 @@ mod readable_projection {
 }
 
 /// Across Runs only readable public output items can be submitted again.
-/// A Responses reasoning item with its encrypted payload removed is evidence,
-/// not a native input item suitable for a new stateless Responses request.
+/// Reasoning and compaction ciphertext is ephemeral. Configuration changes
+/// apply to the live Run only.
 pub fn historical_continuation(value: &Value) -> Value {
     let mut result = readable_provider_data(value);
     if result["provider"] == "openai_responses" {
         if let Some(output) = result.get_mut("output").and_then(Value::as_array_mut) {
-            output.retain(|item| item["type"] != "reasoning");
+            output.retain(|item| !matches!(item["type"].as_str(),
+                Some("reasoning" | "compaction" | "configuration_update")));
         }
     }
     result
 }
 
+/// Drop only the prefix preceding the newest live Responses checkpoint.
+/// The caller owns the live input projection. Historical evidence is untouched.
+pub fn trim_before_compaction(replay: &mut Value) -> bool {
+    if replay["provider"] != "openai_responses" || replay["version"] != 1 {
+        return false;
+    }
+    let Some(output) = replay.get_mut("output").and_then(Value::as_array_mut) else {
+        return false;
+    };
+    let Some(index) = output.iter().rposition(|item| item["type"] == "compaction"
+        && item["encrypted_content"].as_str().is_some_and(|s| !s.is_empty()))
+    else { return false; };
+    output.drain(..index);
+    true
+}
+
 /// Borrow the original ordered calls in a recorded, readable Turn. No replay.
 pub fn recorded_call_items(value:&Value)->Option<impl Iterator<Item=&Value>> {
     Some(value.get("output")?.as_array()?.iter().filter(|item|item["type"]=="function_call"))
-}
-
-/// Native call provenance outlives the optional reasoning replay window. Keep
-/// only public function-call items, once, in their original order. Results stay
-/// separate tool results; never promote tool-controlled bytes to assistant text.
-pub fn call_continuation(value: &Value) -> Value {
-    let output = value["output"].as_array().into_iter().flatten()
-        .filter(|item| item["type"] == "function_call").cloned().collect::<Vec<_>>();
-    serde_json::json!({"version":value["version"],"provider":value["provider"],"output":output})
 }
 
 /// A provider product also carries decoded model tool arguments. Those are
@@ -576,23 +635,6 @@ pub fn readable_product(product: &mut Value) {
         if let Some(value) = product.pointer_mut(pointer) { omit_replay_payloads(value); }
     }
 }
-
-
-/// Input-only historical call. Keep the native identity paired with its
-/// function_call_output. The marker is never a request to execute the tool.
-/// A Turn number addresses the original call in the current Run.
-pub fn call_reference(item: &Value, turn: usize) -> Value {
-    let mut fields = serde_json::Map::new();
-    for key in ["type", "id", "namespace", "call_id", "name", "status"] {
-        if let Some(value) = item.get(key) {
-            fields.insert(key.into(), value.clone());
-        }
-    }
-    let marker = serde_json::json!({"arguments_omitted":true,"reference":{"turn":turn}});
-    fields.insert("arguments".into(), Value::String(marker.to_string()));
-    Value::Object(fields)
-}
-
 /// The provider representation used for dispatch and byte accounting.
 pub fn provider_result(id: &str, output: &Value) -> Value {
     serde_json::json!({"type":"function_call_output","call_id":id,"output":output.to_string()})

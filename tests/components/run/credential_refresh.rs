@@ -51,11 +51,12 @@ r=json.loads(sys.stdin.readline()); __import__('uuid').UUID(r['request_id']); n=
 assert r['config']['credentials']['access_token']=='secret-sentinel-renewed-'+str(n)
 p=pathlib.Path(sys.argv[1]); p.write_text(str(n))
 if r['config']['credentials']['access_token']=='secret-sentinel-static':
- assert set(r['config'])=={'credentials','settings','request_timeout_seconds'}
+ assert set(r['config'])=={'credentials','settings','compact_threshold','request_timeout_seconds'}
 else:
- assert set(r['config'])=={'credentials','credential_source','settings','request_timeout_seconds'}
+ assert set(r['config'])=={'credentials','credential_source','settings','compact_threshold','request_timeout_seconds'}
  assert r['config']['credential_source']['account_id']=='selected-account'
 assert r['config']['request_timeout_seconds']==0
+assert r['config']['compact_threshold']==100000
 h=r['input']['context']
 if n==1:
  assert not any(e['type']=='tool_result' for e in h)

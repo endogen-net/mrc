@@ -47,9 +47,12 @@ fn public_profile_edit_is_guarded_and_builtin_is_read_only(){
  let dir=tempfile::tempdir().unwrap();let original=include_bytes!("fixtures/runtime.json");std::fs::write(dir.path().join("personal.json"),original).unwrap();
  let request=json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"operation":"profile_get","input":{"directory":dir.path(),"name":"personal"},"config":{}});
  let result=invoke(&request);assert!(result.status.success(),"{}",String::from_utf8_lossy(&result.stderr));let product:Value=serde_json::from_slice(&result.stdout).unwrap();
+ assert_eq!(product["result"]["runtime"]["execution"]["compact_threshold"],100_000);
  let mut document=product["result"]["document"].clone();document["execution"]["settings"]["model"]=json!("edited-model");
+ document["execution"]["compact_threshold"]=json!(75_000);
  let replace=json!({"protocol":"mrc-component","version":1,"trace_id":TRACE,"operation":"profile_replace","input":{"directory":dir.path(),"name":"personal","expected_revision":product["result"]["revision"],"document":document},"config":{}});
  let result=invoke(&replace);assert!(result.status.success(),"{}",String::from_utf8_lossy(&result.stderr));let updated:Value=serde_json::from_slice(&result.stdout).unwrap();assert_eq!(updated["result"]["runtime"]["execution"]["settings"]["model"],"edited-model");assert_ne!(updated["result"]["revision"],product["result"]["revision"]);
+ assert_eq!(updated["result"]["runtime"]["execution"]["compact_threshold"],75_000);
  let stale=invoke(&replace);assert_eq!(stale.status.code(),Some(1));assert_eq!(error_test::terminal(&stale.stderr).unwrap()["code"],"conflict");
  let mut invalid=replace.clone();invalid["input"]["expected_revision"]=updated["result"]["revision"].clone();invalid["input"]["document"]["execution"]["settings"]["unknown"]=json!(true);assert_eq!(invoke(&invalid).status.code(),Some(2));
  std::fs::write(dir.path().join("default.json"),br#"{"builtin":"default","runtime_settings":"compiled-in","description":"synthetic immutable reference"}"#).unwrap();let mut builtin=request;builtin["input"]["name"]=json!("default");builtin["input"]["account"]=json!("synthetic");let result=invoke(&builtin);assert!(result.status.success(),"{}",String::from_utf8_lossy(&result.stderr));let builtin:Value=serde_json::from_slice(&result.stdout).unwrap();assert_eq!(builtin["result"]["writable"],false);

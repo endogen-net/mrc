@@ -6,31 +6,27 @@ fn bytes(value: &impl serde::Serialize) -> usize {
     serde_json::to_vec(value).expect("prepared input serializes").len()
 }
 
-pub(crate) fn body_with_scratch(input: &Input, window: &crate::working_context::Window,
-    call_window: &crate::working_context::Calls, sections: &[crate::scratch::Section]) -> Value {
-    let start = input.origin.expect("Run supplies input origin").initial_entries + sections.len();
-    let mut steering = 0;
-    let mut call_references = 0;
+pub(crate) fn body(input: &Input, scratch: &crate::scratch::Projection,
+    sections: &[crate::scratch::Section], restored: Option<usize>) -> Value {
+    let start = input.origin.expect("Run supplies input origin").initial_entries;
+    let (mut steering, mut restored_bytes, mut results) = (0, 0, 0);
+    let (mut compacted, mut updates) = (0, 0);
+    let mut scratch_positions = sections.iter().peekable();
     let (mut calls, mut arguments, mut messages) = (0, 0, 0);
     let (mut summaries, mut encrypted, mut reasoning_fields) = (0, 0, 0);
-    let (mut full, mut references, mut missing) = (0, 0, 0);
     for (index, entry) in input.context.iter().enumerate().skip(start) {
+        if scratch_positions.next_if(|section| section.index == index).is_some() { continue; }
         match entry {
+            Entry::Message { message } if Some(index) == restored => restored_bytes += bytes(message),
             Entry::Message { message } => steering += bytes(message),
-            Entry::ToolResult { id, output } => {
-                let size = bytes(&turn::provider_result(id, output));
-                if window.is_reference(index - sections.len()) { references += size; }
-                else if window.is_missing(index - sections.len()) { missing += size; }
-                else { full += size; }
-            }
+            Entry::ToolResult { id, output } => results += bytes(&turn::provider_result(id, output)),
             Entry::Continuation { continuation } => {
                 for item in continuation["output"].as_array().into_iter().flatten() {
                     let size = bytes(item);
                     match item["type"].as_str() {
                         Some("message") => messages += size,
-                        Some("function_call") if item["call_id"].as_str().is_some_and(|id| call_window.is_reference(id)) => {
-                            call_references += size;
-                        }
+                        Some("compaction") => compacted += size,
+                        Some("configuration_update") => updates += size,
                         Some("function_call") => {
                             let arg = item.get("arguments").map_or(0, bytes);
                             calls += size - arg;
@@ -43,23 +39,22 @@ pub(crate) fn body_with_scratch(input: &Input, window: &crate::working_context::
                             encrypted += cipher;
                             reasoning_fields += size - summary - cipher;
                         }
-                        _ => unreachable!("validated provider output item"),
+                        _ => reasoning_fields += size,
                     }
                 }
             }
         }
     }
     let tools = if input.tools.is_empty() { 0 } else { bytes(&turn::provider_tools(&input.tools)) };
-    let total = tools + steering + calls + arguments + call_references + full + references + missing + messages
-        + summaries + encrypted + reasoning_fields + sections.iter().map(|s|s.bytes).sum::<usize>();
+    let total = tools + steering + restored_bytes + calls + arguments + results + messages
+        + compacted + updates + summaries + encrypted + reasoning_fields
+        + sections.iter().map(|s| s.bytes).sum::<usize>();
     let mut body = json!({"total_bytes":total,"tools_bytes":tools,"steering_bytes":steering,
-        "calls_bytes":calls,"arguments_bytes":arguments,"call_references_bytes":call_references,
-        "full_results_bytes":full,
-        "references_bytes":references,"unavailable_bytes":missing,"assistant_messages_bytes":messages,
+        "calls_bytes":calls,"arguments_bytes":arguments,"tool_result_bytes":results,
+        "provider_compaction_bytes":compacted,"configuration_update_bytes":updates,
+        "restored_context_bytes":restored_bytes,"assistant_messages_bytes":messages,
         "summaries_bytes":summaries,"encrypted_bytes":encrypted,"reasoning_fields_bytes":reasoning_fields});
-    for section in sections {
-        body[section.name]=json!({"items":section.items,"total":section.total,"bytes":section.bytes});
-    }
+    scratch.complete_stats(&mut body, sections);
     body
 }
 
@@ -68,20 +63,22 @@ mod tests {
     use super::*;
     #[test]
     fn run_bytes_match_projected_provider_items_with_escaping() {
-        let items=json!([{"type":"reasoning","summary":[{"text":"résumé"}],"encrypted_content":"opaque"},
+        let items=json!([{"type":"compaction","encrypted_content":"state"},
+            {"type":"configuration_update","reasoning":{"effort":"high"}},{"type":"reasoning","summary":[{"text":"résumé"}],"encrypted_content":"opaque"},
             {"type":"function_call","arguments":"{\"q\":1}","name":"read","call_id":"c"},
             {"type":"message","role":"assistant","content":[]}]);
         let result=json!({"text":"first line\nsecond"});
-        let mut input=Input{origin:Some(turn::InputOrigin{initial_entries:0,invocation:2}),tools:vec![],
+        let input=Input{origin:Some(turn::InputOrigin{initial_entries:0,invocation:2}),tools:vec![],
             context:vec![Entry::Continuation{continuation:json!({"output":items})},
                          Entry::ToolResult{id:"c".into(),output:result.clone()}]};
-        let window=crate::working_context::apply(&mut input.context,96*1024,1,0);
-        let body=body_with_scratch(&input,&window,&Default::default(),&[]);
+        let body=body(&input,&Default::default(),&[],None);
+        assert_eq!(body["provider_compaction_bytes"],bytes(&items[0]));
+        assert_eq!(body["configuration_update_bytes"],bytes(&items[1]));
         let expected=items.as_array().unwrap().iter().map(bytes).sum::<usize>() + bytes(&turn::provider_result("c",&result));
         assert_eq!(body["total_bytes"],expected);
-        assert_eq!(body["arguments_bytes"],bytes(&items[1]["arguments"]));
-        assert_eq!(body["summaries_bytes"],bytes(&items[0]["summary"]));
-        assert_eq!(body["encrypted_bytes"],bytes(&items[0]["encrypted_content"]));
+        assert_eq!(body["arguments_bytes"],bytes(&items[3]["arguments"]));
+        assert_eq!(body["summaries_bytes"],bytes(&items[2]["summary"]));
+        assert_eq!(body["encrypted_bytes"],bytes(&items[2]["encrypted_content"]));
     }
 }
 
@@ -96,10 +93,9 @@ mod scratch_tests {
             tools: vec![],
             context: vec![],
         };
-        let window = crate::working_context::apply(&mut input.context, 98304, 0, 0);
-        let sections = pad.insert(&mut input.context, 0);
-        let mut body = body_with_scratch(&input, &window, &Default::default(), &sections);
-        pad.complete_stats(&mut body);
+        let mut sections = Vec::new();
+        pad.append_changes(&Projection::default(), &mut input.context, &mut sections);
+        let body = body(&input, pad, &sections, None);
         let messages: Vec<_> = input.context.iter().map(|entry| match entry {
             Entry::Message { message } => serde_json::to_value(message).unwrap(),
             _ => panic!("unexpected Scratch item"),

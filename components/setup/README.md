@@ -116,7 +116,7 @@ path an entry of `{"tmux":{}}` in `tool_config`. Submit and Run supply the
 identities at invocation time. This is a direct tool with no Gate route.
 See [observable Run terminals](../execute/README.md#observable-run-terminals).
 
-## Scratch and live provider continuation defaults
+## Scratch defaults
 
 Setup's built-in `default-tools` includes Run Scratch, Goal Scratch, Inform and
 Compare. `default-custom` is an editable saved runtime composed from these
@@ -126,9 +126,29 @@ Goal-aware Submit binds Goal Scratch to the selected Goal and routes it through
 the owning Gate target. Without a selected Goal, Run Scratch remains available
 but Goal Scratch is omitted rather than assigned an invented Goal.
 
-Ordinary CLI, Wizard and Witch use the [four Run windows](../run/README.md#model-input-during-a-run).
-Saved runtime profiles can configure these separately under `execution`. See
-[private mode defaults](../wizard/README.md#scratch-and-live-provider-continuations).
+## Provider compaction
+
+Ordinary CLI, Wizard and Witch use automatic provider compaction during a Run.
+`execution.compact_threshold` sets the threshold in input tokens. It defaults to
+100,000 and accepts integers of at least 1,000. The provider measures the input.
+The initial interaction history and Scratch retain their own selection rules.
+
+### Migrating saved runtime profiles
+
+Back up the environment’s editable runtime profiles under `paths.runtime_profile_dir`
+(including `default-custom.json`) and any Wizard override at `paths.config/runtime.json`.
+Remove these retired keys from each `execution` object before using the updated
+binaries. Their old values measured bytes or counts and have no direct token equivalent.
+
+- `tool_call_bytes`, `tool_result_bytes`, `tool_interaction_window`
+- `assistant_message_window`, `reasoning_summary_window`, `encrypted_reasoning_window`
+
+Omit `compact_threshold` to use the default. Keep all other settings. Leave the
+`default.json` preset selector and the tool profiles unchanged. Setup rejects
+retired keys and does not rewrite existing files. Verify edited profiles using
+`profile_get` and runtime discovery. If a caller pins a changed runtime profile
+by revision, update its pin after verification. Rebuild and install the matching Witch bundle
+to update its [private defaults](../wizard/README.md#scratch-and-provider-compaction).
 
 ## Provider address
 

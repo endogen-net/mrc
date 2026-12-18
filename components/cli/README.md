@@ -487,24 +487,19 @@ differ slightly from the total.
   quotes. The history subtotal combines recent interactions and older notes.
 - **Run** shows the tool catalogue and the working input for this Turn. Run
   Scratch separates working notes from the combined Progress and Prospect
-  entry. Tool results separate full results from older references. Full tool
-  calls and their arguments have separate sizes. Older tool-call references
-  count each compact call once, including its Turn reference.
-  Input item metadata and framing includes
-  the remaining reasoning item fields and syntax after counting the summaries
-  and encrypted data.
-- **Windows** shows bytes used for full tool results and for full calls
-  including arguments. The tool-interaction count covers both sides of each
-  call, including references. For example, `128/128 · 150 in Run` means the
-  newest 128 of 150 interactions are included automatically. Fresh batches
-  and one-request recalls can temporarily exceed the limits. Assistant-message
-  Turns, reasoning summaries and encrypted items have their own counts.
-  These rows add no bytes to the Run total.
+  entry. Tool results, calls and arguments have separate sizes. Provider
+  compaction counts the bytes of compaction items included in this request.
+  Restored context counts historical input supplied again after compaction.
+  Configuration updates have their own row. The compaction threshold is in
+  tokens and adds no bytes to the Run total.
 - **Turn** shows the serialized request size. The CLI lists the values of
   `request.instructions`, `request.input` and `request.tools` when present.
   Request settings and framing includes all other top-level values, the field
   names and the outer JSON syntax. Each dispatch shows the response format,
-  model and reasoning effort. Provider token counts appear separately.
+  model and reasoning effort. After the response, the CLI shows the
+  provider's token counts, the count and size of any compaction items returned
+  and any reported reasoning removals by cause. A request can include an
+  earlier compaction item without the provider returning a new one.
 
 ## Building
 
